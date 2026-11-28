@@ -36,6 +36,12 @@ def video_project(project, tmp_path):
     make_clip(card / "VID_0001.mp4", seconds=3.0)
     make_clip(card / "VID_0002.mp4", seconds=1.0)
     ingest(project, card)
+    toml = project.root / "vanam.toml"
+    project.config = load_config(project.root)  # parse check on the default template
+    toml.write_text(toml.read_text(encoding="utf-8").replace(
+        "placeholder_thresholds_accepted = false",
+        "placeholder_thresholds_accepted = true"), encoding="utf-8")
+    project.config = load_config(project.root)
     return project
 
 

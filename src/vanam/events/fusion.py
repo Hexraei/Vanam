@@ -13,6 +13,10 @@ Rules (docs/CONTEXT.md section 10 step 5):
   finished model_run that actually analysed that event's frames, and every suggestion records
   the run it came from. Events are never fused by mixing detections across runs, and an event
   covered only by an older run still gets its suggestions instead of going silent.
+- Detection coverage is marked on every event (D-037): 'complete' only when every frame of the
+  event's media has a finished detect pass for the event's run, 'partial' when some do, 'none'
+  when none do (including videos with no frames extracted yet). Partial or zero coverage is
+  never presented as a complete event or an archive recommendation.
 """
 
 from __future__ import annotations
@@ -34,6 +38,7 @@ class FusionResult:
     protection_events: int = 0
     uncertain_events: int = 0
     events_without_detections: int = 0
+    events_partial_coverage: int = 0
 
 
 def _event_run(conn: sqlite3.Connection, event_id: int) -> int | None:
@@ -65,6 +70,26 @@ def fuse_events(proj: Project, run_id: int) -> FusionResult:
         for ev in events:
             eid = ev["id"]
             model_run_id = _event_run(conn, eid)
+            total_frames = conn.execute(
+                """SELECT count(*) FROM frame f
+                   JOIN capture c ON c.media_id = f.media_id
+                   JOIN event_capture ec ON ec.capture_id = c.id
+                   WHERE ec.event_id = ?""", (eid,)).fetchone()[0]
+            analysed_frames = 0 if model_run_id is None else conn.execute(
+                """SELECT count(*) FROM frame_analysis fa
+                   JOIN frame f ON f.id = fa.frame_id
+                   JOIN capture c ON c.media_id = f.media_id
+                   JOIN event_capture ec ON ec.capture_id = c.id
+                   WHERE ec.event_id = ? AND fa.model_run_id = ?
+                     AND fa.stage = 'detect' AND fa.state = 'done'""",
+                (eid, model_run_id)).fetchone()[0]
+            if model_run_id is None or analysed_frames == 0 or total_frames == 0:
+                coverage = "none"
+            elif analysed_frames < total_frames:
+                coverage = "partial"
+                result.events_partial_coverage += 1
+            else:
+                coverage = "complete"
             detections = conn.execute(
                 """SELECT d.id, d.category, d.conf FROM detection d
                    JOIN frame f ON f.id = d.frame_id
@@ -72,6 +97,8 @@ def fuse_events(proj: Project, run_id: int) -> FusionResult:
                    JOIN event_capture ec ON ec.capture_id = c.id
                    WHERE ec.event_id = ? AND d.model_run_id = ?""",
                 (eid, model_run_id)).fetchall() if model_run_id is not None else []
+            conn.execute("UPDATE event SET analysis_coverage=? WHERE id=?",
+                         (coverage, eid))
             if not detections:
                 result.events_without_detections += 1
                 continue
