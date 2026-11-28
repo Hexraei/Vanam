@@ -6,7 +6,7 @@ what matters. Insert an SD card, get a review-ready worklist.
 > **Status: proposal and early code.** Nothing here is field-tested or validated. Vanam makes no
 > claim about accuracy, speed, time saved or adoption by any forest department.
 
-## What works today (milestones M0 to M2)
+## What works today (milestones M0 to M3)
 
 - `vanam init`: creates a project folder with config, a SQLite database and storage folders.
 - `vanam ingest`: copies a card into the project with SHA-256 checksums.
@@ -24,8 +24,12 @@ what matters. Insert an SD card, get a review-ready worklist.
 - `vanam offset`: per-camera clock-drift offsets with a preview and an explicit confirmation.
   Raw times are never overwritten.
 
-Nothing is ever auto-deleted. Not built yet: models (M3; mock models first), video frames and
-events (M4), and the review app (M5).
+- `vanam analyze` and `vanam runs`: run a detector and classifier through the model interfaces
+  (`src/vanam/models/api.py`). Only **mock** models exist so far. Their outputs are fake, and
+  every run says so.
+
+Nothing is ever auto-deleted. Not built yet: real models (M7), video frames and events (M4), and
+the review app (M5).
 
 ## Quick start
 

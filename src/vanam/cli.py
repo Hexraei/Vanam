@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import getpass
+import json
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
+from vanam.analyze import AnalyzeError, AnalyzeResult, analyze
 from vanam.backup import backup_media, backup_project, second_copy_status
 from vanam.batches import BatchError, acknowledge_batch, list_batches
 from vanam.cameras import CameraError, add_camera, assign_batch_camera, list_cameras
@@ -356,6 +358,75 @@ def offset_suggest(ctx: typer.Context) -> None:
         typer.echo("No implausible capture dates found.")
     for s in found:
         typer.echo(f"{s.camera}: {s.reason}")
+
+
+MOCK_BANNER = "MOCK MODEL: outputs are fake. Do not use them for any decision or report."
+
+
+def _echo_analysis(result: AnalyzeResult) -> None:
+    d, c = result.detector, result.classifier
+    assert d is not None and c is not None
+    how = "resumed" if result.resumed else "new"
+    typer.echo(f"Model run {result.run_id} ({how}): detector {d.name} {d.version}; "
+               f"classifier {c.name} {c.version} (labels {c.label_set_id})")
+    typer.echo(f"  frames analysed    {result.frames_todo}")
+    typer.echo(f"  detect errors      {result.detect_errors}")
+    typer.echo(f"  classify errors    {result.classify_errors}")
+    dets = ", ".join(f"{k} {v}" for k, v in sorted(result.detections.items())) or "none"
+    typer.echo(f"  detections (run)   {dets}")
+    typer.echo("  Scores are model scores, not probabilities of being correct.")
+    for stage, name, err in result.errors:
+        typer.echo(f"  {stage} error  {name}  {err}")
+
+
+@app.command("analyze")
+def analyze_cmd(ctx: typer.Context,
+                retry_errors: Annotated[bool, typer.Option(
+                    "--retry-errors", help="Re-attempt frames that failed before.")] = False,
+                batch_size: Annotated[int, typer.Option(min=1)] = 16) -> None:
+    """Run the detector and classifier on frames not yet analysed. Rerun to resume."""
+    proj = _open(ctx)
+    try:
+        result = analyze(proj, actor=_os_actor(), batch_size=batch_size,
+                         retry_errors=retry_errors)
+    except AnalyzeError as e:
+        raise _fail(str(e)) from e
+    if result.is_mock:
+        typer.echo(MOCK_BANNER)
+    if result.run_id is None:
+        typer.echo("Nothing to analyze: every frame was already analysed with this "
+                   "configuration (use --retry-errors to re-attempt failures).")
+    else:
+        _echo_analysis(result)
+    if result.videos_without_frames:
+        typer.echo(f"{result.videos_without_frames} video file(s) wait for frame extraction "
+                   "(milestone M4); they were not analysed.")
+    if result.is_mock:
+        typer.echo(MOCK_BANNER)
+    if result.detect_errors or result.classify_errors:
+        raise typer.Exit(2)
+
+
+@app.command("runs")
+def runs_cmd(ctx: typer.Context) -> None:
+    """List model runs with their components and status."""
+    proj = _open(ctx)
+    rows = proj.conn.execute(
+        "SELECT r.*, (SELECT count(*) FROM frame_analysis a WHERE a.model_run_id=r.id AND "
+        "a.stage='detect' AND a.state='done') AS done, (SELECT count(*) FROM frame_analysis a "
+        "WHERE a.model_run_id=r.id AND a.state='error') AS errors FROM model_run r "
+        "ORDER BY r.id").fetchall()
+    if not rows:
+        typer.echo("No model runs yet.")
+    for r in rows:
+        det = json.loads(r["detector_json"])
+        cls = json.loads(r["classifier_json"]) if r["classifier_json"] else None
+        flag = "MOCK (fake outputs)" if r["is_mock"] else r["adapter"]
+        state = "finished" if r["finished_at"] else "UNFINISHED (rerun analyze to resume)"
+        typer.echo(f"run {r['id']}  {flag}  {state}  started={r['started_at']}")
+        typer.echo(f"        detector {det['name']} {det['version']}"
+                   + (f"; classifier {cls['name']} {cls['version']}" if cls else "")
+                   + f"; frames done {r['done']}, errors {r['errors']}")
 
 
 @app.command("batches")

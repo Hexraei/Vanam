@@ -17,8 +17,9 @@ class LockedError(Exception):
 
 
 class ProjectLock:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, what: str = "ingest"):
         self.path = path
+        self.what = what
         self._fh: IO[bytes] | None = None
 
     def acquire(self) -> None:
@@ -36,7 +37,7 @@ class ProjectLock:
         except OSError as e:
             fh.close()
             raise LockedError(
-                f"another Vanam ingest is running on this project ({self.path})") from e
+                f"another Vanam {self.what} is running on this project ({self.path})") from e
         self._fh = fh
 
     def release(self) -> None:
