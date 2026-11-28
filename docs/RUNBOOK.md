@@ -108,6 +108,31 @@ exact "camera shows / actual" pair.
 - [ ] Manifest JSON Schema validation and weights-hash check (package adapter, M10)
 - [ ] Stock adapters, MDV6-apa-rtdetr-e + SpeciesNet (M7)
 
+### G3 Video and events (M4)
+- [x] Frame extraction from real ffmpeg-generated clips: interval grid plus first and last
+      frame, rule recorded in `frame.extract_rule`, probe columns filled once (D-005), resumable,
+      missing files regenerated in place (frame rows are append-only; D-034). Skipped where
+      ffmpeg/ffprobe are absent (e.g. Windows without ffmpeg installed).
+- [x] Gap grouping is deterministic on fixtures: same inputs produce the same event boundaries;
+      a gap of exactly `event_gap_seconds` stays in the same event; corrected time wins over
+      raw time; cameras group separately.
+- [x] Captures from one video stay in one event; a video's duration extends its event's end.
+- [x] Unknown-time captures become singleton events with `time_unknown=1`, never grouped.
+- [x] A grouping run with review actions is frozen: regrouping starts a new run and leaves the
+      reviewed run's events untouched. Unreviewed runs are rebuilt (their events are replaced;
+      D-035).
+- [x] fuse_v1: person/vehicle above `protection_conf` flags the event (priority `protection`);
+      animal labels accumulate confidence x score across frames, all labels above
+      `suggest_min_score` are written ranked with evidence rows; multi-species events are marked
+      `uncertain`. Thresholds are labelled development placeholders, not validated values.
+
+## Events
+
+```
+uv run vanam extract-frames     # needs ffmpeg/ffprobe on PATH; resumes across reruns
+uv run vanam group              # needs events.event_gap_seconds; prints the gap used
+```
+
 ## Analysis
 
 ```

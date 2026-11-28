@@ -36,6 +36,14 @@ earliest_plausible = "2015-01-01"
 # For development only, 300 is a placeholder; it is not a validated value.
 # event_gap_seconds = 300
 
+[fusion]
+# Confidence at which a person/vehicle detection flags an event for protection review.
+# Development placeholder, not validated: set from Phase 0 calibration on real footage.
+protection_conf = 0.2
+# Minimum score-weighted evidence for a label to be written as an event suggestion.
+# Development placeholder, not validated: set from Phase 0 calibration on real footage.
+suggest_min_score = 0.2
+
 [video]
 # Seconds between extracted frames; the first and last frame are always included.
 # Development placeholder, not validated: set from Phase 0 tests on real clips.
@@ -66,6 +74,8 @@ class Config:
     video_extensions: frozenset[str]
     event_gap_seconds: int | None
     frame_interval_seconds: float | None
+    protection_conf: float | None
+    suggest_min_score: float | None
     video_container_time: str
     earliest_plausible: date
     detector: str
@@ -128,6 +138,13 @@ def load_config(root: str | Path) -> Config:
     except ValueError as e:
         raise ConfigError("timestamps.earliest_plausible must be a YYYY-MM-DD date") from e
 
+    fusion = data.get("fusion", {})
+    for key in ("protection_conf", "suggest_min_score"):
+        val = fusion.get(key)
+        if val is not None and (not isinstance(val, int | float)
+                                or not 0.0 <= float(val) <= 1.0):
+            raise ConfigError(f"fusion.{key} must be a number between 0 and 1")
+
     min_conf = model.get("classify_min_conf")
     if min_conf is not None and (not isinstance(min_conf, int | float)
                                  or not 0.0 <= float(min_conf) <= 1.0):
@@ -144,6 +161,10 @@ def load_config(root: str | Path) -> Config:
         video_extensions=_exts("video_extensions"),
         event_gap_seconds=gap,
         frame_interval_seconds=None if interval is None else float(interval),
+        protection_conf=None if fusion.get("protection_conf") is None
+        else float(fusion.get("protection_conf")),
+        suggest_min_score=None if fusion.get("suggest_min_score") is None
+        else float(fusion.get("suggest_min_score")),
         video_container_time=container,
         earliest_plausible=earliest,
         detector=str(model.get("detector", "mock")),

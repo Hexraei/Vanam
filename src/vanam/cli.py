@@ -11,6 +11,8 @@ from typing import Annotated
 import typer
 
 from vanam.analyze import AnalyzeError, AnalyzeResult, analyze
+from vanam.events.fusion import FusionError, fuse_events
+from vanam.events.grouping import GroupError, group_events
 from vanam.video.frames import ExtractResult, FrameError, extract_frames
 from vanam.backup import backup_media, backup_project, second_copy_status
 from vanam.batches import BatchError, acknowledge_batch, list_batches
@@ -406,6 +408,32 @@ def analyze_cmd(ctx: typer.Context,
         typer.echo(MOCK_BANNER)
     if result.detect_errors or result.classify_errors:
         raise typer.Exit(2)
+
+
+@app.command("group")
+def group_cmd(ctx: typer.Context) -> None:
+    """Group captures into events with the configured time gap, then fuse labels (fuse_v1)."""
+    proj = _open(ctx)
+    try:
+        result = group_events(proj, actor=_os_actor())
+        fusion = fuse_events(proj, result.run_id)
+    except (GroupError, FusionError) as e:
+        raise _fail(str(e)) from e
+    typer.echo(f"Grouping run {result.run_id}: gap {result.gap_seconds}s "
+               f"(from vanam.toml), {result.events_created} event(s) from "
+               f"{result.captures_grouped} capture(s); "
+               f"{result.singletons_time_unknown} time-unknown singleton(s), "
+               f"{result.video_captures} video capture(s) held together.")
+    if result.retired_run_id is not None:
+        note = (f"retired run {result.retired_run_id} "
+                f"({result.retired_events_deleted} unreviewed event(s) removed)"
+                if result.retired_events_deleted else
+                f"retired run {result.retired_run_id} (its reviewed events stay readable)")
+        typer.echo(f"Previous {note}.")
+    typer.echo(f"Fusion fuse_v1: {fusion.suggestions_written} suggestion(s) across "
+               f"{fusion.events_fused} event(s); {fusion.protection_events} protection, "
+               f"{fusion.uncertain_events} uncertain, "
+               f"{fusion.events_without_detections} without detections yet.")
 
 
 @app.command("extract-frames")
