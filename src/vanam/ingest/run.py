@@ -12,7 +12,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from vanam.cameras import camera_id_for
+from vanam.cameras import camera_id_for, flag_cross_camera
 from vanam.db.repo import audit, transaction
 from vanam.ingest import copy
 from vanam.ingest.hash import sha256_file
@@ -26,6 +26,7 @@ from vanam.ingest.resume import (
 )
 from vanam.ingest.scan import Entry, scan
 from vanam.project import Project
+from vanam.timestamps import CaptureTime, resolve_capture_time
 from vanam.timeutil import now_utc
 
 DONE_STATES = ("copied_verified", "duplicate", "skipped_type")
@@ -240,8 +241,9 @@ def _process_file(project: Project, batch_id: int, camera_id: int | None, file_i
             return
 
         _place(project, tmp, dest, sha, actor)
-        _record_new_media(project, batch_id, camera_id, file_id, entry,
-                                                 sha, kind, st.st_size, rel)
+        when = _capture_time(project, dest, kind, st.st_mtime_ns)
+        _record_new_media(project, batch_id, camera_id, file_id, entry, sha, kind, st.st_size,
+                          rel, when)
         result.new_media += 1
         result.new_captures += 1
         return
@@ -260,9 +262,16 @@ def _place(project: Project, tmp: Path, dest: Path, sha: str, actor: str) -> Non
     copy.make_read_only(dest)
 
 
+def _capture_time(project: Project, stored: Path, kind: str,
+                  src_mtime_ns: int | None) -> CaptureTime:
+    cfg = project.config
+    return resolve_capture_time(stored, kind, src_mtime_ns, tz=cfg.timezone,
+                                video_container_time=cfg.video_container_time)
+
+
 def _record_new_media(project: Project, batch_id: int, camera_id: int | None, file_id: int,
                       entry: Entry, sha: str, kind: str, size: int,
-                      rel: str) -> tuple[int, int]:
+                      rel: str, when: CaptureTime) -> tuple[int, int]:
     """media + capture + ledger state in one transaction."""
     with transaction(project.conn) as conn:
         now = now_utc()
@@ -270,20 +279,21 @@ def _record_new_media(project: Project, batch_id: int, camera_id: int | None, fi
             "INSERT INTO media(sha256, kind, size_bytes, stored_relpath, created_at) "
             "VALUES (?, ?, ?, ?, ?)", (sha, kind, size, rel, now)).lastrowid
         assert media_id is not None
-        capture_id = _insert_capture(conn, media_id, batch_id, camera_id, entry, duplicate=False)
+        capture_id = _insert_capture(conn, media_id, batch_id, camera_id, entry, when,
+                                     duplicate=False)
         _set_state(conn, file_id, "copied_verified", media_id=media_id, capture_id=capture_id)
     return media_id, capture_id
 
 
 def _insert_capture(conn: sqlite3.Connection, media_id: int, batch_id: int,
-                    camera_id: int | None, entry: Entry, duplicate: bool) -> int:
-    # Timestamps are read in M2; until then the quality is honestly 'unknown'.
+                    camera_id: int | None, entry: Entry, when: CaptureTime,
+                    duplicate: bool) -> int:
     cid = conn.execute(
         "INSERT INTO capture(media_id, batch_id, camera_id, original_filename, original_relpath, "
-        "captured_source, timestamp_quality, was_duplicate_content, created_at) "
-        "VALUES (?, ?, ?, ?, ?, 'none', 'unknown', ?, ?)",
-        (media_id, batch_id, camera_id, entry.path.name, entry.relpath, int(duplicate),
-         now_utc())).lastrowid
+        "captured_raw, captured_source, timestamp_quality, captured_utc, time_note, "
+        "was_duplicate_content, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (media_id, batch_id, camera_id, entry.path.name, entry.relpath, when.raw, when.source,
+         when.quality, when.utc, when.note, int(duplicate), now_utc())).lastrowid
     assert cid is not None
     return cid
 
@@ -293,26 +303,22 @@ def _record_duplicate(project: Project, batch_id: int, camera_id: int | None, fi
                       result: IngestResult) -> None:
     """Known content. Re-import of the same occurrence adds nothing; a new occurrence adds a
     capture (camera and time belong to the occurrence). See DECISIONS.md D-003."""
-    with transaction(project.conn) as conn:
-        same = conn.execute(
-            "SELECT id FROM capture WHERE media_id=? AND original_relpath=? AND camera_id IS ? "
-            "ORDER BY id LIMIT 1", (media_id, entry.relpath, camera_id)).fetchone()
-        if same is not None:
-            _set_state(conn, file_id, "duplicate", media_id=media_id, capture_id=int(same[0]))
-            return
-        capture_id = _insert_capture(conn, media_id, batch_id, camera_id, entry, duplicate=True)
+    conn = project.conn
+    same = conn.execute(
+        "SELECT id FROM capture WHERE media_id=? AND original_relpath=? AND camera_id IS ? "
+        "ORDER BY id LIMIT 1", (media_id, entry.relpath, camera_id)).fetchone()
+    if same is not None:
+        _set_state(conn, file_id, "duplicate", media_id=media_id, capture_id=int(same[0]))
+        return
+    stored = conn.execute("SELECT kind, stored_relpath FROM media WHERE id=?",
+                          (media_id,)).fetchone()
+    when = _capture_time(project, project.root / stored["stored_relpath"], stored["kind"],
+                         entry.mtime_ns)
+    with transaction(conn):
+        capture_id = _insert_capture(conn, media_id, batch_id, camera_id, entry, when,
+                                     duplicate=True)
         _set_state(conn, file_id, "duplicate", media_id=media_id, capture_id=capture_id)
-        result.new_captures += 1
-        if camera_id is None:
-            return
-        others = [r[0] for r in conn.execute(
-            "SELECT DISTINCT cam.code FROM capture c JOIN camera cam ON cam.id=c.camera_id "
-            "WHERE c.media_id=? AND c.camera_id IS NOT ? ORDER BY cam.code",
-            (media_id, camera_id))]
-        if others:
-            audit(conn, actor, "flag_cross_camera_duplicate", "capture", capture_id,
-                  after={"sha256": sha, "source_relpath": entry.relpath,
-                         "other_cameras": others,
-                         "note": "identical content seen on another camera; possible "
-                                 "mislabelled card. Both captures kept."})
-            result.cross_camera.append(CrossCameraFlag(entry.relpath, sha, others))
+        others = flag_cross_camera(conn, capture_id, actor)
+    result.new_captures += 1
+    if others:
+        result.cross_camera.append(CrossCameraFlag(entry.relpath, sha, others))

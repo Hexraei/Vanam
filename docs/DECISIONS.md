@@ -105,3 +105,62 @@ fsync, and NTFS journals the rename.
 
 **D-018 CLI exit codes.** `ingest`: 0 complete, 2 partial, 1 error. `verify` and `backup`: 1 if
 any problem is found.
+
+## M2 (28 Nov 2026)
+
+**D-019 Capture time stored with its provenance (migration 002 adds `capture.time_note`).**
+- `captured_raw` is the exact string the time came from: EXIF `DateTimeOriginal`, the container
+  `creation_time`, or, for `fs_fallback`, the card file's mtime rendered in UTC.
+- `time_note` explains every fallback (no EXIF, unreadable image, no container time) and keeps any
+  odd raw value that was seen but not used (for example `'0000:00:00 00:00:00'`). That way nothing
+  read from the file is lost.
+
+Times are read at ingest from the stored original. Captures imported before M2 are filled by
+`vanam timestamps`. It only touches captures that were never read, and it audits the run.
+
+**D-020 Only `DateTimeOriginal` is used for images.** `DateTime` (0x0132) and `DateTimeDigitized`
+are not used as substitutes. Subsecond tags are ignored: times are stored at second precision.
+Reading is done with Pillow, which §5 allows when exiftool is absent. exiftool support is deferred
+until real camera files show something Pillow misses (a Phase 0 check). This avoids shipping a code
+path we cannot test here.
+
+**D-021 Accepted EXIF formats.** `YYYY:MM:DD HH:MM:SS` and `YYYY-MM-DD HH:MM:SS`, with optional
+fractional seconds and trailing NULs. Anything else, including impossible dates, is treated as
+"not usable". It is recorded in `time_note` and the capture falls back.
+
+**D-022 Video container time is UTC by default.**
+- `[timestamps] video_container_time = "utc"` is [RECOMMENDED] because the MP4 format specifies
+  UTC. Some cameras write local wall time instead; set `"local"` for those after checking a real
+  clip (Phase 0).
+- Epoch placeholder years (1904, 1970) count as "not set".
+- ffprobe is not installed on the dev machine. The real-ffprobe test runs in CI on Linux, where
+  ffmpeg is installed.
+
+**D-023 `fs_fallback` uses the source card's mtime** recorded at ingest (`ingest_file.src_mtime_ns`).
+On FAT cards this time is written by the camera clock and converted by the OS using the PC's
+timezone, so it is low quality. It is labelled as `fs_fallback` everywhere and never shown as a
+capture time.
+
+**D-024 Clock-offset rules.**
+- The operator gives seconds directly, or a clock reading (`--camera-shows` / `--actual`, where
+  offset = actual - shown), plus a reason and their user name.
+- A before/after preview is always shown, with sample times in project local time.
+- Confirming needs an explicit "y" **and** the user's password. Any authenticated role may confirm.
+  The `confirmed_by` user and the full list of affected capture ids are audited.
+- Scope: one camera, optionally one batch and/or a time range. The range is inclusive and compared
+  with the *uncorrected* camera time.
+- An offset applies to exactly the captures in its preview. If the set changed since the preview
+  (for example a new import), confirmation is refused. Captures imported later are **not** corrected
+  automatically; they need their own confirmed offset (§10 step 2: never automatic).
+- `fs_fallback` captures are included, because the card's file times come from the same camera
+  clock. Captures with no time at all are never offset.
+- Offsets never stack. If any capture in scope already has an active offset, `offset set` is
+  refused; `offset replace <id>` creates a new row with the same captures and marks the old row
+  `superseded_by` (the only change the trigger allows). Old values stay readable.
+- `vanam offset suggest` lists cameras with dates before `[timestamps] earliest_plausible` (a
+  placeholder, default 2015-01-01) or in the future. It changes nothing.
+
+**D-025 Camera assignment after ingest.** `vanam batch set-camera <batch> <code>` sets the camera
+of a batch imported without one, and of its captures. It runs cross-camera duplicate checks and is
+audited. It refuses to *reassign* a batch that already has a camera. Correcting a mislabelled card
+is a separate, later decision because it affects events and reviews.
