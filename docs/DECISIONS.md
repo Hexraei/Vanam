@@ -628,3 +628,14 @@ Sources: https://www.kaggle.com/models/google/speciesnet and
 https://github.com/google/cameratrapai . Weight licence per the Kaggle/Zenodo
 listings is not settled for redistribution (see D-043 and the D-051 note); the stack
 is not distribution-cleared.
+
+## D-053: Review UI returns to React + JSON API
+
+Date: 2026-11-29 (Navin)
+
+Review UI returns to React + JSON API per CONTEXT §5; the M5–M8 server-rendered pages were an
+unrecorded deviation and are retired at parity (plan
+`docs/superpowers/plans/2026-11-29-ui-foundation-and-review-loop.md`, Task 14). Design:
+`docs/superpowers/specs/2026-11-29-ui-ux-design.md`. The JSON API lives under `/api`
+(`src/vanam/web/api/`); sessions keep the HMAC-signed HttpOnly SameSite=Strict cookie, and
+state-changing API calls send the CSRF token in an `X-CSRF-Token` header plus the Origin check.
