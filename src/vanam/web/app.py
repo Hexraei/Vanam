@@ -49,7 +49,7 @@ header .who { margin-left: auto; }
 .banner { background: #b3261e; color: #fff; padding: 10px 20px; font-weight: bold; }
 .cov { padding: 4px 20px; font-size: 14px; }
 .cov.partial, .cov.none { background: #8a6d00; color: #fff; }
-main { padding: 16px 20px; }
+main { padding: 16px 20px 160px; }
 main.queue a.card { display: block; background: #fff; border: 1px solid #ccc; border-radius: 8px;
   padding: 14px 18px; margin: 10px 0; text-decoration: none; color: #222; font-size: 18px; }
 .prio { display: inline-block; padding: 2px 10px; border-radius: 12px; color: #fff;
@@ -421,6 +421,27 @@ def create_app(project: Project) -> FastAPI:
         cov_badge = ("" if e["analysis_coverage"] == "complete" else
                      f" <span class='prio incomplete'>analysis "
                      f"{e['analysis_coverage']}</span>")
+        if restricted and not may_view:
+            body = f"""
+<h1>Event #{e['id']} <span class="prio {e['priority_class']}">{e['priority_class']}</span>
+{cov_badge}</h1>
+<p class="flags">Camera: {_esc(e['camera_code'] or 'unknown')} |
+ start: {_esc(e['start_utc'] or 'unknown')} | state: {_esc(e['review_state'])}</p>
+<p><small>{times}</small></p>
+{frames_html}
+<p><b>Restricted event.</b> Your role may not view this imagery, so Accept, Reject,
+Correct and Mark empty are disabled: they would be blind labels. Skip to route this
+event to a role that may view restricted imagery.</p>
+<div class="reviewbar">
+<form method="post" action="/events/{e['id']}/review">
+<input type="hidden" name="csrf" value="{csrf}">
+<button class="act" name="action" value="skip">{_esc(t(lang, "skip"))}
+ <small class="key">[s]</small></button>
+</form>
+</div>
+<p><a href="/">Back to queue</a></p>"""
+            return page(t(lang, "app_event"), body, user=user, lang=lang,
+                        mock=bool(mock), main_class="event")
         body = f"""
 <h1>Event #{e['id']} <span class="prio {e['priority_class']}">{e['priority_class']}</span>
 {cov_badge}</h1>
@@ -515,6 +536,16 @@ document.addEventListener('keydown', (ev) => {{
                       else "application/octet-stream")
         return Response(path.read_bytes(), media_type=media_type)
 
+    def _hidden_restricted(user: sqlite3.Row, event_id: int) -> bool:
+        e = web.conn.execute("SELECT has_person, has_vehicle FROM event WHERE id=?",
+                             (event_id,)).fetchone()
+        if e is None:
+            return False
+        restricted = bool(e["has_person"] or e["has_vehicle"] or web.conn.execute(
+            "SELECT 1 FROM event_capture ec JOIN capture c ON c.id=ec.capture_id "
+            "WHERE ec.event_id=? AND c.restricted=1 LIMIT 1", (event_id,)).fetchone())
+        return restricted and user["role"] not in RESTRICTED_VIEW_ROLES
+
     # --- review actions -------------------------------------------------
     @app.post("/events/{event_id}/review")
     async def review(request: Request, event_id: int, action: str = Form(""),
@@ -527,6 +558,17 @@ document.addEventListener('keydown', (ev) => {{
         token = request.cookies.get(SESSION_COOKIE, "")
         if not check_origin(request) or not web.check_csrf(token, csrf):
             return HTMLResponse(page("Forbidden", "<h1>Forbidden</h1>"), status_code=403)
+        if action not in ("accept", "reject", "correct", "skip", "mark_empty"):
+            return HTMLResponse(page("Cannot save", "<h1>Cannot save</h1>"
+                                     "<p>Unknown action.</p>"), status_code=400)
+        if action != "skip" and _hidden_restricted(user, event_id):
+            return HTMLResponse(
+                page("Cannot save",
+                     "<h1>Cannot save</h1><p>This event contains restricted "
+                     "(person/vehicle) imagery that your role may not view, so you cannot "
+                     "accept, reject, correct or mark it empty: those actions would be blind "
+                     "labels. Skip it so it is routed to a role that may view it.</p>"),
+                status_code=400)
         chosen = [str(lbl) for lbl in labels]
         chosen += [x.strip() for x in extra_labels.split(",") if x.strip()]
         rejected_ids = None
