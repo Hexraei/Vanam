@@ -305,3 +305,22 @@ either component is a package, else `stock`.
 - Sessions: HMAC-signed cookie (user id, expiry, nonce), 12 h TTL, secret generated once into
   app_setting. CSRF token derived from the session cookie; Origin checked against Host when
   present.
+**D-039 Auto-archive policy (M6).**
+- The operative empty threshold comes from the calibration file under calibration/
+  (written by 'vanam calibrate', Phase 0 / M10). archive.empty_max_conf in vanam.toml stays a
+  labelled development placeholder and is only a fallback when a calibration file omits the
+  value. No threshold here is a validated number.
+- apply_archive refuses unless BOTH archive.enabled=true (a range officer's explicit switch,
+  default false) AND a parseable calibration file exists. It also refuses when no finished
+  model run exists, so "empty" never means "never analyzed".
+- An event archives only when review_state='pending', analysis_coverage='complete' (D-037),
+  and every frame of every capture has no detection above the threshold. Partial coverage or
+  reviewed events are skipped and counted in the plan output.
+- Archive is a database state only (review_state='archived_auto' + archive_decision rows);
+  files are never moved or deleted. Restore is one logged review_action
+  ('restore_from_archive') plus restored_at stamps; archive_decision rows are kept.
+- archive_decision.model_run_id is the frame's own analyzing run (frame_analysis), falling
+  back to the latest finished run.
+- Audit sample: draw_sample marks archive_decision.audit_sampled so one frame is never drawn
+  twice; the report gives a Wilson 95% interval and states that the miss estimate covers the
+  archived set only, not the overall miss rate and not grouping errors.

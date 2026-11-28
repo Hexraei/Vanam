@@ -51,6 +51,16 @@ protection_conf = 0.2
 # Development placeholder, not validated: set from Phase 0 calibration on real footage.
 suggest_min_score = 0.2
 
+[archive]
+# Frames whose detector finds nothing above this confidence are archivable.
+# Development placeholder, not validated: calibrate per division in Phase 0 (vanam calibrate).
+empty_max_conf = 0.1
+# Auto-archive stays DISABLED until a local calibration file exists in calibration/ AND a
+# range officer sets this true. Safety default from the spec: never enable on a guess.
+enabled = false
+# Frames per audit sample (vanam audit-sample).
+audit_sample_size = 30
+
 [video]
 # Seconds between extracted frames; the first and last frame are always included.
 # Development placeholder, not validated: set from Phase 0 tests on real clips.
@@ -82,6 +92,9 @@ class Config:
     event_gap_seconds: int | None
     frame_interval_seconds: float | None
     placeholder_thresholds_accepted: bool
+    archive_empty_max_conf: float | None
+    archive_enabled: bool
+    audit_sample_size: int
     protection_conf: float | None
     suggest_min_score: float | None
     video_container_time: str
@@ -146,6 +159,18 @@ def load_config(root: str | Path) -> Config:
     except ValueError as e:
         raise ConfigError("timestamps.earliest_plausible must be a YYYY-MM-DD date") from e
 
+    archive = data.get("archive", {})
+    empty_max = archive.get("empty_max_conf")
+    if empty_max is not None and (not isinstance(empty_max, int | float)
+                                  or not 0.0 <= float(empty_max) <= 1.0):
+        raise ConfigError("archive.empty_max_conf must be a number between 0 and 1")
+    arch_enabled = archive.get("enabled", False)
+    if not isinstance(arch_enabled, bool):
+        raise ConfigError("archive.enabled must be true or false")
+    sample_size = archive.get("audit_sample_size", 30)
+    if not isinstance(sample_size, int) or not 1 <= sample_size <= 10000:
+        raise ConfigError("archive.audit_sample_size must be an integer in [1, 10000]")
+
     acceptance = data.get("acceptance", {})
     accepted = acceptance.get("placeholder_thresholds_accepted", False)
     if not isinstance(accepted, bool):
@@ -175,6 +200,9 @@ def load_config(root: str | Path) -> Config:
         event_gap_seconds=gap,
         frame_interval_seconds=None if interval is None else float(interval),
         placeholder_thresholds_accepted=accepted,
+        archive_empty_max_conf=None if empty_max is None else float(empty_max),
+        archive_enabled=arch_enabled,
+        audit_sample_size=sample_size,
         protection_conf=None if fusion.get("protection_conf") is None
         else float(fusion.get("protection_conf")),
         suggest_min_score=None if fusion.get("suggest_min_score") is None

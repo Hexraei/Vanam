@@ -41,6 +41,9 @@ The rest of the work is yours.
 | M1 Safe ingest | Done | G1 passed (tests) |
 | M2 Timestamps + cameras | Done | G2 passed (tests) |
 | M3 Mock model + analyze | Done | G4 mock part passed; manifest/weights-hash (M10) and stock (M7) still open |
+| M4 Video frame extraction + event grouping + fuse_v1 | Done | G3 passed (tests) |
+| M5 Review app v0 | Done | G6 partial (privacy roles/Tamil in M8) |
+| M6 Triage, archive, audit | Done | G5 passed (tests) |
 
 "Passed" means the automated tests pass. Nothing is validated on real data, hardware or users,
 and section 12 still applies in full.
@@ -146,8 +149,6 @@ Full text is in `docs/DECISIONS.md`.
 - **M5 Review app v0** (FastAPI + React on 127.0.0.1; gate G6 partial).
   - Users and scrypt auth with lockout already exist in `src/vanam/users.py`; reuse them.
   - Show the MOCK banner whenever the run is mock (`model_run.is_mock`).
-- **M6 Triage, archive, audit (gate G5).** Auto-archive stays disabled until a local calibration
-  exists and a range officer enables it.
 - **M7 Stock adapters (gate G4).**
   - Verify PytorchWildlife's licence and dependencies, and whether
     `run_md_and_speciesnet` supports MDV6-apa-rtdetr-e and videos.

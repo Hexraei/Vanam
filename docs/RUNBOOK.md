@@ -153,6 +153,18 @@ uv run vanam extract-frames     # needs ffmpeg/ffprobe on PATH; resumes across r
 uv run vanam group              # needs events.event_gap_seconds; prints the gap used
 ```
 
+## Triage and audit
+
+```
+uv run vanam archive                     # preview only
+uv run vanam archive --apply             # refuses unless archive.enabled=true AND a
+                                         # calibration file exists under calibration/
+uv run vanam archive-restore 42 demo-ranger   # one logged action back to pending
+uv run vanam audit-sample --size 30      # draws archived frames not sampled before
+uv run vanam audit-record 12 empty_confirmed demo-ranger
+uv run vanam audit-report                # estimate WITH uncertainty; archived set only
+```
+
 ## Analysis
 
 ```
