@@ -368,3 +368,45 @@ either component is a package, else `stock`.
 - State-changing archive CLI commands (archive --apply, archive-restore, audit-record)
   authenticate a range_officer/admin account with a password before changing anything; the
   audit actor is user:<name>. Read-only commands (archive preview, audit-report) do not.
+
+## D-042: Stock detector loads the Apache RT-DETRv2 subtree directly, memory-mapped and offline
+
+Date: 2026-11-29 (overnight build, provisional - Navin to review)
+
+PytorchWildlife 1.3.1's `MegaDetectorV6Apache` wrapper class is not used at runtime:
+
+- Its plain `torch.load` materializes the full 1.2 GB MDV6-apa-rtdetr-e checkpoint; on a
+  2 GB RAM machine the load is OOM-killed. The checkpoint is now loaded with
+  `mmap=True` and only the EMA/module state dict is copied into the model.
+- Its constructor downloads a 163 MB ResNet101 backbone from GitHub that the checkpoint
+  then fully overwrites (999/999 matching keys, verified). `PResNet: pretrained False`
+  is merged into the YAML config so loading never touches the network (contract test
+  `test_detector_makes_no_network_calls[stock]` proves it).
+- Importing the wrapper pulls in PytorchWildlife's eager top-level imports of
+  ultralytics / yolov5 (AGPL). Loading the `rtdetrv2_pytorch` subtree directly avoids
+  importing them at runtime. This is NOT a distribution claim: ultralytics and yolov5
+  remain install-time dependencies of the stock extra until the isolation research
+  (D-039 follow-up) lands; PytorchWildlife itself is unmaintained and its successor
+  sparrow-engine (onnxruntime-only deps, no PyTorch) is a migration candidate.
+
+Also in this change:
+
+- MDV6 boxes can extend past the image edge; detections are clipped to the frame so the
+  Detector contract's 0..1 invariant holds for real model output.
+- speciesnet 5.0.6's `classifications_list` entries are `{"classes": [...], "scores":
+  [...]}` dicts, not (label, score) pairs; the wrapper reads that shape and sorts top_k
+  descending.
+- SpeciesNet silently accepts crop boxes that leave the image; the stock classifier now
+  validates boxes with the same `box_is_valid` rule as the mock adapter.
+- The stock extra needed two undeclared PytorchWildlife runtime dependencies added
+  (soundfile, librosa), and the venv moved to Python 3.11 (no scipy/pandas/ml-dtypes
+  wheels for 3.15).
+
+Verified: contract suite passes for both adapters against the real downloaded weights
+(MDV6-apa-rtdetr-e sha from Zenodo, SpeciesNet v4.0.3b), including a real CPU forward
+pass through the full detector pipeline.
+
+Alternatives considered: monkeypatching torch.load inside the wrapper (fragile across
+their releases); vendoring the rtdetrv2_pytorch subtree into vanam (still possible if
+the AGPL install-time isolation lands that way); switching to sparrow-engine now
+(0.1.x, unverified label/output parity - deferred).
