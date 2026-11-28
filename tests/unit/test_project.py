@@ -16,7 +16,7 @@ def test_init_creates_layout_config_and_migrated_db(tmp_path):
         assert (root / folder).is_dir()
     assert (root / "vanam.toml").is_file()
     conn = connect(root / "vanam.sqlite")
-    assert current_version(conn) == 1
+    assert current_version(conn) == 2
     conn.close()
 
 

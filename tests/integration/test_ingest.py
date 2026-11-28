@@ -52,7 +52,7 @@ def test_original_name_kept_as_capture_metadata(project, card):
     cap = rows(project, "SELECT * FROM capture WHERE original_relpath=?",
                "DCIM/100MEDIA/IMG_0005.JPG")[0]
     assert cap["original_filename"] == "IMG_0005.JPG"
-    assert cap["timestamp_quality"] == "unknown"          # filled in M2, never guessed here
+    assert cap["timestamp_quality"] == "exif"             # read at ingest since M2
 
 
 def test_originals_are_read_only(project, card):

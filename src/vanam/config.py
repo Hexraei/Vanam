@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import tomllib
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -21,6 +22,14 @@ timezone = "Asia/Kolkata"
 [ingest]
 image_extensions = [".jpg", ".jpeg", ".png"]
 video_extensions = [".mp4", ".avi", ".mov", ".mts", ".m4v"]
+
+[timestamps]
+# How to read a video's container creation_time: "utc" (what the MP4 format specifies) or
+# "local" (some cameras write local wall time). [RECOMMENDED] "utc"; check per camera model.
+video_container_time = "utc"
+# Capture dates before this are reported as implausible by 'vanam offset suggest' (a likely
+# clock reset). Suggestions only; nothing is changed automatically. Placeholder value.
+earliest_plausible = "2015-01-01"
 
 [events]
 # [UNKNOWN] Time gap (seconds) that separates detection events. Required before grouping.
@@ -45,6 +54,8 @@ class Config:
     image_extensions: frozenset[str]
     video_extensions: frozenset[str]
     event_gap_seconds: int | None
+    video_container_time: str
+    earliest_plausible: date
     detector: str
     classifier: str
 
@@ -75,6 +86,7 @@ def load_config(root: str | Path) -> Config:
     project = data.get("project", {})
     ingest = data.get("ingest", {})
     events = data.get("events", {})
+    times = data.get("timestamps", {})
     model = data.get("model", {})
 
     tz = project.get("timezone", "Asia/Kolkata")
@@ -87,6 +99,14 @@ def load_config(root: str | Path) -> Config:
     if gap is not None and (not isinstance(gap, int) or gap <= 0):
         raise ConfigError("events.event_gap_seconds must be a positive integer")
 
+    container = times.get("video_container_time", "utc")
+    if container not in ("utc", "local"):
+        raise ConfigError('timestamps.video_container_time must be "utc" or "local"')
+    try:
+        earliest = date.fromisoformat(str(times.get("earliest_plausible", "2015-01-01")))
+    except ValueError as e:
+        raise ConfigError("timestamps.earliest_plausible must be a YYYY-MM-DD date") from e
+
     def _exts(key: str) -> frozenset[str]:
         values = ingest.get(key, [])
         return frozenset(v.lower() if v.startswith(".") else "." + v.lower() for v in values)
@@ -97,6 +117,8 @@ def load_config(root: str | Path) -> Config:
         image_extensions=_exts("image_extensions"),
         video_extensions=_exts("video_extensions"),
         event_gap_seconds=gap,
+        video_container_time=container,
+        earliest_plausible=earliest,
         detector=str(model.get("detector", "mock")),
         classifier=str(model.get("classifier", "mock")),
     )

@@ -6,7 +6,7 @@ what matters. Insert an SD card, get a review-ready worklist.
 > **Status: proposal and early code.** Nothing here is field-tested or validated. Vanam makes no
 > claim about accuracy, speed, time saved or adoption by any forest department.
 
-## What works today (milestones M0 and M1)
+## What works today (milestones M0 to M2)
 
 - `vanam init`: creates a project folder with config, a SQLite database and storage folders.
 - `vanam ingest`: copies a card into the project with SHA-256 checksums.
@@ -19,9 +19,13 @@ what matters. Insert an SD card, get a review-ready worklist.
 - `vanam verify`: re-hashes originals and reports problems loudly. It never repairs anything.
 - `vanam backup` and `ingest --backup-to`: write hash-verified second copies.
 - `vanam batches` and `vanam batch ack`: show batch status and the partial-import banner.
+- Capture times are read at ingest (EXIF, or the video container time) with their quality
+  recorded. Fallbacks are labelled and never shown as true capture times.
+- `vanam offset`: per-camera clock-drift offsets with a preview and an explicit confirmation.
+  Raw times are never overwritten.
 
-Nothing is ever auto-deleted. Not built yet: timestamps (M2), models (M3; mock models first), video
-frames and events (M4), and the review app (M5).
+Nothing is ever auto-deleted. Not built yet: models (M3; mock models first), video frames and
+events (M4), and the review app (M5).
 
 ## Quick start
 
