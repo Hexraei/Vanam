@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import signal
 import subprocess
 import sys
 import time
@@ -10,7 +12,7 @@ from pathlib import Path
 from vanam.ingest.run import ingest
 
 CHILD = r"""
-import sys, time
+import os, sys, time
 from pathlib import Path
 from vanam.ingest import copy as copy_mod
 from vanam.ingest.run import ingest
@@ -24,7 +26,7 @@ def slow(src, tmp):
     if n["calls"] == 4:
         tmp.parent.mkdir(parents=True, exist_ok=True)
         tmp.write_bytes(src.read_bytes()[:7])
-        Path(marker).write_text("ready")
+        Path(marker).write_text(str(os.getpid()))
         time.sleep(120)
     real(src, tmp)
 copy_mod.copy_to_temp = slow
@@ -38,13 +40,18 @@ def test_killed_process_is_recovered_on_next_run(project, card, tmp_path):
                              str(marker)])
     try:
         deadline = time.monotonic() + 60
-        while not marker.exists():
+        while not (marker.exists() and marker.read_text()):
             assert proc.poll() is None, "child exited early"
             assert time.monotonic() < deadline, "child never reached the copy"
             time.sleep(0.05)
-    finally:
-        proc.kill()
+        # On Windows, a venv's python.exe is a launcher that runs the interpreter as a child
+        # process; kill the interpreter that holds the lock, as a crash would.
+        os.kill(int(marker.read_text()), getattr(signal, "SIGKILL", signal.SIGTERM))
         proc.wait(timeout=30)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=30)
 
     status = project.conn.execute("SELECT status FROM import_batch").fetchone()[0]
     assert status == "running"

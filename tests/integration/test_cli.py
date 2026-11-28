@@ -175,3 +175,17 @@ def test_batch_set_camera_and_timestamps_backfill(tmp_path, card):
     r = run("--project", proj, "timestamps")
     assert r.exit_code == 0, r.output
     assert "0 capture(s) needed reading" in r.output and "exif" in r.output
+
+
+def test_analyze_with_mock_models_is_labelled_fake_everywhere(tmp_path, card):
+    proj = tmp_path / "proj"
+    run("init", proj, "--name", "Demo")
+    run("--project", proj, "ingest", "--source", card.root)
+    r = run("--project", proj, "analyze")
+    assert r.exit_code == 2, r.output                    # two unreadable images
+    assert r.output.count("MOCK MODEL: outputs are fake") >= 2
+    assert "detect errors" in r.output and "IMG_9001.JPG" in r.output
+    r = run("--project", proj, "runs")
+    assert "MOCK" in r.output and "mock-detector" in r.output
+    r = run("--project", proj, "analyze")
+    assert r.exit_code == 0 and "Nothing to analyze" in r.output

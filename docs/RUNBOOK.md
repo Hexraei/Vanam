@@ -96,3 +96,23 @@ uv run vanam offset replace 1 --seconds 1700 --reason "re-checked" --user ravi
 ```
 Tip for field staff: at card pickup, photograph a phone clock with the camera trap. That gives an
 exact "camera shows / actual" pair.
+
+### G4 Models (M3: mock part)
+- [x] Contract tests for `Detector` and `Classifier` (`tests/contract/`) pass for the mock adapters:
+      order, one result per input, per-item errors (corrupt, truncated, missing, bad box), output
+      ranges, sorted top-k, same-machine repeatability (1e-4), no network calls. Stock adapters are
+      skipped until M7.
+- [x] `analyze` records `model_run` (components, params, hardware, `is_mock`). Results are shared
+      per content. Resume works after a crash in detect or classify with no duplicates. Contract
+      violations stop the run. Per-file errors are counted, never fatal.
+- [ ] Manifest JSON Schema validation and weights-hash check (package adapter, M10)
+- [ ] Stock adapters, MDV6-apa-rtdetr-e + SpeciesNet (M7)
+
+## Analysis
+
+```
+uv run vanam analyze            # resumes automatically if interrupted
+uv run vanam analyze --retry-errors
+uv run vanam runs
+```
+While `[model]` uses `mock`, every output is FAKE and is labelled that way.

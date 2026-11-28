@@ -4,7 +4,7 @@ import sqlite3
 
 import pytest
 
-from vanam.db.repo import connect, current_version, migrate
+from vanam.db.repo import _migrations, connect, current_version, migrate
 
 NOW = "2026-11-28T00:00:00+00:00"
 
@@ -84,10 +84,10 @@ def test_migrate_creates_every_baseline_table(db):
 
 
 def test_migrate_records_version_and_is_idempotent(db):
-    assert current_version(db) == 2
+    assert current_version(db) == len(_migrations())
     migrate(db)
-    assert current_version(db) == 2
-    assert db.execute("SELECT count(*) FROM schema_version").fetchone()[0] == 2
+    assert current_version(db) == len(_migrations())
+    assert db.execute("SELECT count(*) FROM schema_version").fetchone()[0] == len(_migrations())
 
 
 def test_connection_enforces_foreign_keys_and_uses_wal(db):

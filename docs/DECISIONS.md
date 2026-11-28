@@ -164,3 +164,69 @@ capture time.
 of a batch imported without one, and of its captures. It runs cross-camera duplicate checks and is
 audited. It refuses to *reassign* a batch that already has a camera. Correcting a mislabelled card
 is a separate, later decision because it affects events and reviews.
+
+## M3 (28 Nov 2026)
+
+**D-026 `frame_analysis` table (migration 003).**
+- §6 can't record "frame analysed, found nothing" or "frame failed in this run": detection rows
+  exist only when something was found. Without that, `analyze` could neither resume nor tell
+  analysed frames from unanalysed ones. `frame_analysis` holds one row per (frame, run, stage)
+  with state `done` or `error`.
+- The same migration adds a partial unique index: exactly one still frame per image, because
+  `frame_index` is NULL for stills and NULLs are distinct in UNIQUE.
+- Model runs, frames, detections, classifications and `frame_analysis` rows are never deleted.
+  Detections and classifications are never edited.
+
+**D-027 What "unanalysed" means.**
+- A frame is unanalysed if no run with the *same configuration* (detector `ComponentInfo`,
+  classifier `ComponentInfo`, and params) has a detect row for it. Params are
+  `classify_min_conf`, `country`, `admin1` and the model specs.
+- A different model or threshold starts a new run over all frames. Old runs stay readable.
+- Frames that errored are not retried automatically; `--retry-errors` re-attempts them.
+- An unfinished run with the same configuration is resumed, not duplicated.
+- Detect and classify are separate passes, each recorded per frame, so a crash in either resumes
+  cleanly (tested with simulated crashes in both passes).
+- Classify errors inside a *finished* run are not retried yet. That only matters for real models
+  (for example out-of-memory) and will be added in M7 if needed.
+
+**D-028 Analysis unit and video.**
+- Stills get one `frame` row (`frame_index` NULL, `extract_rule='still'`) per content. Results are
+  therefore shared by every capture of that content (§10 step 4).
+- Videos are not analysed until frames are extracted in M4; `analyze` reports how many are waiting.
+- A capture becomes `analyzed` once every frame of its media has a successful detect row.
+
+**D-029 The pipeline enforces the model contract.** Wrong result count, results for other paths
+or boxes, malformed detections, or unsorted or out-of-range scores stop the run with an error, and
+nothing from that batch is stored. Per-item `error`s are recorded and counted; they are never
+fatal.
+
+**D-030 Mock adapters.**
+- Outputs are a seeded function of file *content* (plus the box, for the classifier). Renamed
+  copies therefore get identical fake results.
+- Images are fully decoded first, so corrupt or truncated files give per-item errors like a real
+  model would.
+- The classifier emits 5 real Indian taxon names with fake scores, so label mapping and the UI get
+  exercised later.
+- `model_run.is_mock=1`; the CLI prints "MOCK MODEL: outputs are fake" before and after; `vanam
+  runs` labels the run MOCK. Export refusal arrives with export (M9).
+
+**D-031 `[model] classify_min_conf` must be set.** New projects get `0.1` written into
+`vanam.toml` with a comment saying it is a development placeholder, not validated. Projects
+created before M3 lack the key, so `analyze` refuses and explains (no silent default).
+`country = "IND"` is in the config ([RECOMMENDED], §10 step 4).
+
+**D-032 `model_run.adapter`** is `mock` if either component is a mock. Otherwise it is `package` if
+either component is a package, else `stock`.
+
+**D-033 Lock acquisition waits briefly (fix for an intermittent Windows CI failure).**
+- `test_real_kill` failed once on Windows CI with "another Vanam ingest is running".
+- Root cause:
+  - On Windows a venv's `python.exe` is a launcher that runs the real interpreter as a child
+    process. The test killed the launcher, so the interpreter holding the lock died a moment later.
+  - Windows then releases a dead process's byte-range locks asynchronously; the LockFileEx docs
+    say the timing "depends upon available system resources".
+  - The test re-ran ingest immediately and sometimes lost that race.
+- Fixes:
+  1. The test now kills the interpreter itself, using the PID it reports.
+  2. `ProjectLock` retries for up to 5 s (polling every 0.1 s) before reporting a concurrent run.
+     This also spares users a false "already running" message when they rerun right after a crash.

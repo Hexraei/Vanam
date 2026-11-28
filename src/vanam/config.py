@@ -40,6 +40,12 @@ earliest_plausible = "2015-01-01"
 # "mock" | "stock" | "package:<path>". Mock outputs are fake and cannot be exported.
 detector = "mock"
 classifier = "mock"
+# Geographic filter passed to the classifier (ISO country code; admin1 is optional).
+country = "IND"
+# admin1 = "TN"
+# Detections below this score are not sent to the classifier. Development placeholder, not
+# validated: set from Phase 0 calibration data.
+classify_min_conf = 0.1
 """
 
 
@@ -58,6 +64,9 @@ class Config:
     earliest_plausible: date
     detector: str
     classifier: str
+    country: str
+    admin1: str | None
+    classify_min_conf: float | None
 
     def kind_for(self, path: str | Path) -> str | None:
         """'image', 'video', or None for unsupported file types."""
@@ -107,6 +116,11 @@ def load_config(root: str | Path) -> Config:
     except ValueError as e:
         raise ConfigError("timestamps.earliest_plausible must be a YYYY-MM-DD date") from e
 
+    min_conf = model.get("classify_min_conf")
+    if min_conf is not None and (not isinstance(min_conf, int | float)
+                                 or not 0.0 <= float(min_conf) <= 1.0):
+        raise ConfigError("model.classify_min_conf must be a number between 0 and 1")
+
     def _exts(key: str) -> frozenset[str]:
         values = ingest.get(key, [])
         return frozenset(v.lower() if v.startswith(".") else "." + v.lower() for v in values)
@@ -121,4 +135,7 @@ def load_config(root: str | Path) -> Config:
         earliest_plausible=earliest,
         detector=str(model.get("detector", "mock")),
         classifier=str(model.get("classifier", "mock")),
+        country=str(model.get("country", "IND")),
+        admin1=model.get("admin1"),
+        classify_min_conf=None if min_conf is None else float(min_conf),
     )
