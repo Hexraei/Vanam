@@ -262,3 +262,33 @@ def test_language_links_present_and_offline(webenv):
     # no external resources: the app must render fully offline
     assert "http://" not in q.text.replace("http://www.w3.org", "")
     assert "https://" not in q.text
+
+
+def test_event_page_has_focus_frame_thumbstrip_and_sticky_controls(webenv):
+    project, client = webenv
+    # add captures close in time so they join event 1 as extra frames, regroup
+    c1 = add_capture(project, utc=ts(10))
+    add_detection(project, c1, "animal", 0.8)
+    c2 = add_capture(project, utc=ts(20))
+    add_detection(project, c2, "animal", 0.7)
+    run = group_events(project).run_id
+    fuse_events(project, run)
+    login(client, "rani", "rani-password-1")
+    multi = project.conn.execute(
+        "SELECT event_id, count(*) AS n FROM event_capture GROUP BY event_id "
+        "ORDER BY n DESC LIMIT 1").fetchone()
+    assert multi["n"] >= 3
+    r = client.get(f"/events/{multi['event_id']}")
+    assert r.status_code == 200
+    assert "focusbox" in r.text and "thumbstrip" in r.text
+    assert "reviewbar" in r.text            # sticky review controls
+    assert "frame 1 of" in r.text           # prev/next counter
+    assert "ArrowLeft" in r.text and "ArrowRight" in r.text
+    # exactly one full-size focus frame, not a vertical stack
+    assert r.text.count("class='focusbox'") == 1
+    # frames after the first are lazy thumbnails linking ?f=N
+    assert "?f=1" in r.text
+    r2 = client.get(f"/events/{multi['event_id']}?f=1")
+    assert r2.status_code == 200 and "frame 2 of" in r2.text
+    r3 = client.get(f"/events/{multi['event_id']}?f=99")  # out of range clamps
+    assert r3.status_code == 200
