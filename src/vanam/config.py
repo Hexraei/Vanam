@@ -36,6 +36,13 @@ earliest_plausible = "2015-01-01"
 # For development only, 300 is a placeholder; it is not a validated value.
 # event_gap_seconds = 300
 
+[acceptance]
+# All thresholds and the frame interval in this file are DEVELOPMENT PLACEHOLDERS, not
+# validated values. Keeping this true acknowledges that and lets the pipeline run with them.
+# Set it to false to block the commands that use placeholder values until real Phase 0
+# calibration replaces them.
+placeholder_thresholds_accepted = true
+
 [fusion]
 # Confidence at which a person/vehicle detection flags an event for protection review.
 # Development placeholder, not validated: set from Phase 0 calibration on real footage.
@@ -74,6 +81,7 @@ class Config:
     video_extensions: frozenset[str]
     event_gap_seconds: int | None
     frame_interval_seconds: float | None
+    placeholder_thresholds_accepted: bool
     protection_conf: float | None
     suggest_min_score: float | None
     video_container_time: str
@@ -138,6 +146,11 @@ def load_config(root: str | Path) -> Config:
     except ValueError as e:
         raise ConfigError("timestamps.earliest_plausible must be a YYYY-MM-DD date") from e
 
+    acceptance = data.get("acceptance", {})
+    accepted = acceptance.get("placeholder_thresholds_accepted", False)
+    if not isinstance(accepted, bool):
+        raise ConfigError("acceptance.placeholder_thresholds_accepted must be true or false")
+
     fusion = data.get("fusion", {})
     for key in ("protection_conf", "suggest_min_score"):
         val = fusion.get(key)
@@ -161,6 +174,7 @@ def load_config(root: str | Path) -> Config:
         video_extensions=_exts("video_extensions"),
         event_gap_seconds=gap,
         frame_interval_seconds=None if interval is None else float(interval),
+        placeholder_thresholds_accepted=accepted,
         protection_conf=None if fusion.get("protection_conf") is None
         else float(fusion.get("protection_conf")),
         suggest_min_score=None if fusion.get("suggest_min_score") is None

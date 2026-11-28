@@ -247,11 +247,10 @@ either component is a package, else `stock`.
   clips everywhere stays open until Phase 0 on Navin's Windows PC.
 **D-035 Event grouping and fuse_v1 mechanics.**
 - Captures with no camera form their own grouping bucket (camera_id NULL); they are never
-  merged into another camera's events.
+  merged into another camera's events. Refined by D-036: NULL-camera buckets are per batch.
 - A gap of exactly event_gap_seconds stays in the same event; only a larger gap splits.
-- Every `vanam group` run retires the previous active run. An unreviewed retired run's events
-  and suggestions are deleted (nothing referenced them; reviews are impossible by definition);
-  a reviewed run's events are never touched and stay readable and exportable.
+- Every `vanam group` run retires the previous active run. ~~An unreviewed retired run's
+  events are deleted~~ Superseded by D-036: no run's events are ever deleted.
 - "Captures from one video belong to one event" is enforced with union-find over shared video
   media, so duplicate imports of the same clip cannot split it across events.
 - A video capture's event end includes the probed container duration when known.
@@ -263,3 +262,19 @@ either component is a package, else `stock`.
   is not a probability of correctness.
 - protection_conf and suggest_min_score are labelled development placeholders in vanam.toml
   (both 0.2); they are not validated values.
+**D-036 Grouping conservatism, fusion run provenance, no destructive rebuilds, placeholder gate.**
+- NULL-camera captures are bucketed per import batch, not project-wide: batch provenance is the
+  only evidence they share a camera, so two unknown-camera batches never merge into one event.
+- A retired grouping run keeps its events, suggestions and evidence whether reviewed or not.
+  Event history is never deleted; "current" always means the active run. This replaces the
+  D-035 clause that deleted unreviewed runs' events, which conflicted with the
+  nothing-is-deleted commitment.
+- fuse_v1 picks, per event, the newest finished model_run that analysed that event's frames,
+  and every suggestion records its run. Events covered only by an older run still get
+  suggestions; detections from different runs are never mixed within one fusion pass.
+- `acceptance.placeholder_thresholds_accepted` (default true in new configs, with a warning
+  comment) gates `extract-frames` and `group`: set false, the commands refuse rather than run
+  on unvalidated development thresholds. Configs predating the key are treated as false for
+  these commands until the key is added explicitly.
+- Unknown-time captures that share one video stay one singleton event (video unity beats the
+  singleton rule).
