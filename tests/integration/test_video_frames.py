@@ -66,7 +66,8 @@ def test_grid_frames_plus_first_and_last_are_extracted(video_project):
     result = extract_frames(video_project)
     assert result.media_processed == 2 and result.errors == []
     media_id = scalar(video_project,
-                      "SELECT m.id FROM media m JOIN capture c ON c.media_id = m.id WHERE c.original_filename = 'VID_0001.mp4'")
+                      "SELECT m.id FROM media m JOIN capture c ON c.media_id = m.id "
+                      "WHERE c.original_filename = 'VID_0001.mp4'")
     frames = q(video_project,
                "SELECT * FROM frame WHERE media_id=? ORDER BY frame_index", media_id)
     assert len(frames) >= 3  # t=0,1,2 grid plus the final frame
@@ -83,8 +84,9 @@ def test_grid_frames_plus_first_and_last_are_extracted(video_project):
 def test_probe_fields_fill_once_from_null(video_project):
     extract_frames(video_project)
     row = q(video_project,
-            "SELECT width, height, duration_s, fps FROM media m JOIN capture c ON c.media_id = m.id WHERE c.original_filename = "
-            "'VID_0001.mp4'")[0]
+            "SELECT width, height, duration_s, fps FROM media m "
+            "JOIN capture c ON c.media_id = m.id "
+            "WHERE c.original_filename = 'VID_0001.mp4'")[0]
     assert (row["width"], row["height"]) == (128, 96)
     assert abs(row["fps"] - 5.0) < 0.1
     # A second run must not try to change them (schema trigger would refuse; COALESCE avoids it)
@@ -102,7 +104,8 @@ def test_rerun_skips_completed_media(video_project):
 def test_missing_frame_files_are_regenerated(video_project):
     extract_frames(video_project)
     media_id = scalar(video_project,
-                      "SELECT m.id FROM media m JOIN capture c ON c.media_id = m.id WHERE c.original_filename = 'VID_0001.mp4'")
+                      "SELECT m.id FROM media m JOIN capture c ON c.media_id = m.id "
+                      "WHERE c.original_filename = 'VID_0001.mp4'")
     victim = q(video_project,
                "SELECT frame_relpath FROM frame WHERE media_id=? LIMIT 1", media_id)[0]
     (video_project.root / victim["frame_relpath"]).unlink()

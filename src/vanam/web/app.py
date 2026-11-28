@@ -1,0 +1,430 @@
+"""FastAPI review app v0: event queue, event card, Accept/Correct/Skip/Mark empty/Undo.
+
+Security (section 10 step 8): every page and frame route requires a session; sessions are
+HMAC-signed HttpOnly SameSite=Strict cookies; state-changing POSTs require a CSRF token and a
+matching Origin/Host; passwords are scrypt via vanam.users with lockout; originals and frames
+are served only through role- and restriction-checked routes. English only for now (M8 adds
+Tamil). Runs fully offline: no external assets.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import html
+import json
+import secrets
+import sqlite3
+import threading
+import time
+from dataclasses import replace
+
+from fastapi import FastAPI, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+
+from vanam.db.repo import connect
+from vanam.project import DB_FILE, Project
+from vanam.review import (
+    PRIORITY_ORDER,
+    RESTRICTED_VIEW_ROLES,
+    ReviewError,
+    queue_events,
+    record_review,
+    undo_last,
+)
+from vanam.users import AuthError, authenticate
+
+SESSION_COOKIE = "vanam_session"
+SESSION_TTL_S = 12 * 3600
+
+CSS = """
+body { font-family: sans-serif; margin: 0; background: #f4f1ea; color: #222; }
+header { background: #2d5a34; color: #fff; padding: 12px 20px; display: flex;
+         justify-content: space-between; align-items: center; }
+header a { color: #cfe6cf; }
+.banner { background: #b3261e; color: #fff; padding: 10px 20px; font-weight: bold; }
+.cov { padding: 4px 20px; font-size: 14px; }
+.cov.partial, .cov.none { background: #8a6d00; color: #fff; }
+main { padding: 16px 20px; }
+.queue a.card { display: block; background: #fff; border: 1px solid #ccc; border-radius: 8px;
+  padding: 14px 18px; margin: 10px 0; text-decoration: none; color: #222; font-size: 18px; }
+.prio { display: inline-block; padding: 2px 10px; border-radius: 12px; color: #fff;
+  font-size: 14px; margin-right: 8px; }
+.prio.protection { background: #b3261e; } .prio.uncertain { background: #8a6d00; }
+.prio.normal { background: #2d5a34; } .prio.low { background: #777; }
+.flags { color: #555; font-size: 14px; }
+.framebox { position: relative; display: inline-block; margin: 6px; }
+.framebox img { max-width: 640px; display: block; border: 1px solid #999; }
+.box { position: absolute; border: 3px solid #e02020; box-sizing: border-box; }
+.boxlabel { position: absolute; background: #e02020; color: #fff; font-size: 12px;
+  padding: 0 4px; }
+button.act { font-size: 22px; padding: 14px 26px; margin: 6px; border-radius: 8px;
+  border: 2px solid #2d5a34; background: #fff; cursor: pointer; }
+button.act:hover { background: #e3efe3; }
+.sugg { font-size: 18px; margin: 4px 0; }
+label.lab { font-size: 18px; display: block; margin: 4px 0; }
+small.key { color: #666; }
+form.inline { display: inline; }
+"""
+
+
+def _esc(value) -> str:
+    return html.escape(str(value))
+
+
+class WebApp:
+    def __init__(self, project: Project):
+        # Own connection usable from the ASGI thread pool; the lock below serializes all
+        # request handling so SQLite never sees concurrent use (D-038). self.project carries
+        # this connection so helpers (users, review) stay in the web thread's connection too.
+        self.conn = connect(project.root / DB_FILE, any_thread=True)
+        self.project = replace(project, conn=self.conn)
+        self.lock = threading.RLock()
+        secret = self.conn.execute(
+            "SELECT value FROM app_setting WHERE key='web_secret'").fetchone()
+        if secret is None:
+            with self.conn:
+                self.conn.execute("INSERT INTO app_setting(key, value) VALUES ('web_secret', ?)",
+                                  (secrets.token_hex(32),))
+            secret = self.conn.execute(
+                "SELECT value FROM app_setting WHERE key='web_secret'").fetchone()
+        self.secret = bytes.fromhex(secret[0])
+
+    # --- sessions -----------------------------------------------------
+    def _sign(self, payload: str) -> str:
+        return hmac.new(self.secret, payload.encode(), hashlib.sha256).hexdigest()
+
+    def make_session(self, user_id: int) -> str:
+        payload = f"{user_id}:{int(time.time()) + SESSION_TTL_S}:{secrets.token_hex(8)}"
+        return f"{payload}:{self._sign(payload)}"
+
+    def read_session(self, token: str | None) -> sqlite3.Row | None:
+        if not token:
+            return None
+        try:
+            user_id, expiry, _nonce, sig = token.rsplit(":", 3)
+            payload = f"{user_id}:{expiry}:{_nonce}"
+            if not hmac.compare_digest(sig, self._sign(payload)):
+                return None
+            if int(expiry) < time.time():
+                return None
+            return self.conn.execute("SELECT * FROM app_user WHERE id=?",
+                                     (int(user_id),)).fetchone()
+        except (ValueError, AttributeError):
+            return None
+
+    def csrf_token(self, token: str) -> str:
+        return self._sign("csrf:" + token)[:32]
+
+    def check_csrf(self, session_token: str, supplied: str) -> bool:
+        return hmac.compare_digest(self.csrf_token(session_token), supplied or "")
+
+    # --- data ---------------------------------------------------------
+    def event_detail(self, event_id: int) -> dict | None:
+        e = self.conn.execute(
+            """SELECT e.*, c.code AS camera_code FROM event e
+               LEFT JOIN camera c ON c.id = e.camera_id WHERE e.id=?""",
+            (event_id,)).fetchone()
+        if e is None:
+            return None
+        suggestions = self.conn.execute(
+            """SELECT es.*, mr.is_mock FROM event_suggestion es
+               JOIN model_run mr ON mr.id = es.model_run_id
+               WHERE es.event_id=? ORDER BY es.rank""", (event_id,)).fetchall()
+        frames = self.conn.execute(
+            """SELECT DISTINCT f.id, f.frame_relpath, f.t_offset_s, m.stored_relpath,
+                      m.kind, c.restricted, c.captured_utc, c.captured_corrected_utc,
+                      c.timestamp_quality
+               FROM event_capture ec
+               JOIN capture c ON c.id = ec.capture_id
+               JOIN media m ON m.id = c.media_id
+               LEFT JOIN frame f ON f.media_id = m.id
+               WHERE ec.event_id=? ORDER BY f.id IS NULL, f.id LIMIT 6""",
+            (event_id,)).fetchall()
+        detections = {}
+        for f in frames:
+            if f["id"] is None:
+                continue
+            dets = self.conn.execute(
+                "SELECT category, conf, bbox_json FROM detection WHERE frame_id=?",
+                (f["id"],)).fetchall()
+            detections[f["id"]] = dets
+        captures = self.conn.execute(
+            """SELECT c.captured_utc, c.captured_corrected_utc, c.timestamp_quality
+               FROM event_capture ec JOIN capture c ON c.id=ec.capture_id
+               WHERE ec.event_id=? ORDER BY c.id""", (event_id,)).fetchall()
+        return {"event": e, "suggestions": suggestions, "frames": frames,
+                "detections": detections, "captures": captures}
+
+
+def create_app(project: Project) -> FastAPI:
+    web = WebApp(project)
+    app = FastAPI(title="Vanam review", docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.middleware("http")
+    async def serialize(request, call_next):
+        with web.lock:
+            return await call_next(request)
+
+    def current_user(request: Request) -> sqlite3.Row | None:
+        return web.read_session(request.cookies.get(SESSION_COOKIE))
+
+    def require_user(request: Request) -> sqlite3.Row | RedirectResponse:
+        user = current_user(request)
+        if user is None:
+            return RedirectResponse("/login", status_code=303)
+        return user
+
+    def check_origin(request: Request) -> bool:
+        origin = request.headers.get("origin")
+        if origin is None:
+            return True  # non-browser clients; CSRF token still required
+        host = request.headers.get("host", "")
+        scheme, _, rest = origin.partition("://")
+        return scheme in ("http", "https") and rest == host
+
+    def page(title: str, body: str, user=None, mock: bool = False,
+             coverage: str | None = None) -> str:
+        banner = ('<div class="banner">MOCK MODEL OUTPUT - fake data for pipeline testing; '
+                  'nothing here is a real detection</div>') if mock else ""
+        cov = (f'<div class="cov {_esc(coverage)}">Detection coverage: {_esc(coverage)}'
+               + (" - do not treat as a complete review or archive basis"
+                  if coverage in ("partial", "none") else "") + "</div>") if coverage else ""
+        who = (f'{_esc(user["name"])} ({_esc(user["role"])}) '
+               '<form class="inline" method="post" action="/logout">'
+               '<button type="submit">Log out</button></form>') if user else ""
+        return (f"<!doctype html><html><head><meta charset='utf-8'><title>{_esc(title)}</title>"
+                f"<style>{CSS}</style></head><body>"
+                f"<header><b>Vanam</b> <a href='/'>Queue</a><span>{who}</span></header>"
+                f"{banner}{cov}<main>{body}</main></body></html>")
+
+    # --- auth ---------------------------------------------------------
+    @app.get("/login", response_class=HTMLResponse)
+    async def login_form(request: Request):
+        return page("Log in", """
+<h1>Log in</h1>
+<form method="post" action="/login">
+<label class="lab">Name <input name="username" autofocus></label>
+<label class="lab">Password <input name="password" type="password"></label>
+<button class="act" type="submit">Log in</button>
+</form>""")
+
+    @app.post("/login")
+    async def login(request: Request, username: str = Form(""), password: str = Form("")):
+        try:
+            user = authenticate(web.project, username.strip(), password)
+        except AuthError as e:
+            return HTMLResponse(page("Log in",
+                                     f"<h1>Log in</h1><p>{_esc(e)}</p>"
+                                     "<p><a href='/login'>Try again</a></p>"),
+                                status_code=403)
+        token = web.make_session(user.id)
+        resp = RedirectResponse("/", status_code=303)
+        resp.set_cookie(SESSION_COOKIE, token, httponly=True, samesite="strict")
+        return resp
+
+    @app.post("/logout")
+    async def logout(request: Request):
+        resp = RedirectResponse("/login", status_code=303)
+        resp.delete_cookie(SESSION_COOKIE)
+        return resp
+
+    # --- queue --------------------------------------------------------
+    @app.get("/", response_class=HTMLResponse)
+    async def queue(request: Request):
+        user = require_user(request)
+        if not isinstance(user, sqlite3.Row):
+            return user
+        items = queue_events(web.project)
+        mock = web.conn.execute(
+            "SELECT is_mock FROM model_run ORDER BY id DESC LIMIT 1").fetchone()
+        rows = []
+        for it in items:
+            flags = []
+            if it.has_person:
+                flags.append("person")
+            if it.has_vehicle:
+                flags.append("vehicle")
+            if it.time_unknown:
+                flags.append("time unknown")
+            if it.analysis_coverage != "complete":
+                flags.append(f"coverage: {it.analysis_coverage}")
+            label = (f"{_esc(it.top_label)} ({it.top_score:.2f})" if it.top_label
+                     else "no suggestion")
+            rows.append(
+                f"<a class='card' href='/events/{it.event_id}'>"
+                f"<span class='prio {it.priority_class}'>{it.priority_class}</span>"
+                f"#{it.event_id} {label} "
+                f"<span class='flags'>{_esc(it.camera_code or 'no camera')} | "
+                f"{_esc(it.start_utc or 'time unknown')} | "
+                f"{', '.join(flags) or 'no flags'}</span></a>")
+        body = ("<h1>Review queue</h1>" + ("".join(rows) if rows else
+                "<p>Nothing pending. Run 'vanam group' after ingest and analysis.</p>"))
+        return page("Queue", body, user=user, mock=bool(mock and mock[0]))
+
+    # --- event card ---------------------------------------------------
+    @app.get("/events/{event_id}", response_class=HTMLResponse)
+    async def event_card(request: Request, event_id: int):
+        user = require_user(request)
+        if not isinstance(user, sqlite3.Row):
+            return user
+        detail = web.event_detail(event_id)
+        if detail is None:
+            return HTMLResponse(page("Not found", "<h1>Event not found</h1>"), status_code=404)
+        e = detail["event"]
+        token = request.cookies.get(SESSION_COOKIE, "")
+        csrf = web.csrf_token(token)
+        restricted = bool(e["has_person"] or e["has_vehicle"]
+                          or any(f["restricted"] for f in detail["frames"]))
+        may_view = user["role"] in RESTRICTED_VIEW_ROLES
+        mock = any(s["is_mock"] for s in detail["suggestions"])
+
+        sugg_html = "".join(
+            f"<div class='sugg'>#{s['rank']} {_esc(s['label'])} "
+            f"(score {s['fused_score']:.2f} - a fused score is not a probability of correctness)"
+            f"</div>" for s in detail["suggestions"]) or "<p>No suggestions.</p>"
+        frames_html = ""
+        for f in detail["frames"]:
+            if f["id"] is None:
+                frames_html += "<p>(no frames extracted yet)</p>"
+                continue
+            if restricted and not may_view:
+                frames_html += ("<p><b>Restricted image</b> (person/vehicle): hidden for your "
+                                "role.</p>")
+                continue
+            boxes = ""
+            for d in detail["detections"].get(f["id"], []):
+                try:
+                    x, y, w, hbox = json.loads(d["bbox_json"])
+                except (ValueError, TypeError):
+                    continue
+                boxes += (f"<div class='box' style='left:{x*100:.2f}%;top:{y*100:.2f}%;"
+                          f"width:{w*100:.2f}%;height:{hbox*100:.2f}%'>"
+                          f"<span class='boxlabel'>{_esc(d['category'])} "
+                          f"{d['conf']:.2f}</span></div>")
+            frames_html += (f"<div class='framebox'><img src='/frames/{f['id']}' loading='lazy'>"
+                            f"{boxes}</div>")
+        times = " | ".join(
+            f"raw {_esc(c['captured_utc'] or '?')} corrected "
+            f"{_esc(c['captured_corrected_utc'] or '-')} ({_esc(c['timestamp_quality'])})"
+            for c in detail["captures"])
+        labels = [s["label"] for s in detail["suggestions"]]
+        checks = "".join(
+            f"<label class='lab'><input type='checkbox' name='labels' value='{_esc(lbl)}' "
+            f"checked> {_esc(lbl)}</label>" for lbl in labels)
+        body = f"""
+<h1>Event #{e['id']} <span class="prio {e['priority_class']}">{e['priority_class']}</span></h1>
+<p class="flags">Camera: {_esc(e['camera_code'] or 'unknown')} |
+ start: {_esc(e['start_utc'] or 'unknown')} | state: {_esc(e['review_state'])}
+ {"| TIME UNKNOWN" if e['time_unknown'] else ""}</p>
+<p><small>{times}</small></p>
+{frames_html}
+<h2>Suggestions</h2>{sugg_html}
+<form method="post" action="/events/{e['id']}/review">
+<input type="hidden" name="csrf" value="{csrf}">
+{checks}
+<label class="lab">Other label (comma separated, for Correct)
+ <input name="extra_labels"></label>
+<button class="act" name="action" value="accept">Accept <small class="key">[a]</small></button>
+<button class="act" name="action" value="correct">Correct <small class="key">[c]</small></button>
+<button class="act" name="action" value="skip">Skip <small class="key">[s]</small></button>
+<button class="act" name="action" value="mark_empty">Mark empty
+ <small class="key">[e]</small></button>
+</form>
+<form method="post" action="/events/{e['id']}/undo">
+<input type="hidden" name="csrf" value="{csrf}">
+<button class="act" type="submit">Undo <small class="key">[u]</small></button>
+</form>
+<p><a href="/">Back to queue</a></p>
+<script>
+document.addEventListener('keydown', (ev) => {{
+  if (ev.target.tagName === 'INPUT' && ev.target.type === 'text') return;
+  const map = {{'a':'accept','c':'correct','s':'skip','e':'mark_empty'}};
+  if (map[ev.key]) {{
+    const f = document.querySelector('form[action$="/review"]');
+    const b = document.createElement('input');
+    b.type='hidden'; b.name='action'; b.value=map[ev.key]; f.appendChild(b); f.submit();
+  }}
+  if (ev.key === 'u') document.querySelector('form[action$="/undo"]').submit();
+}});
+</script>"""
+        nxt = web.conn.execute(
+            f"""SELECT id FROM event WHERE grouping_run_id=? AND review_state='pending'
+                ORDER BY {PRIORITY_ORDER}, start_utc IS NULL, start_utc, id LIMIT 1""",
+            (e["grouping_run_id"],)).fetchone()
+        if nxt:
+            body = f"<link rel='prefetch' href='/events/{nxt[0]}'>" + body
+        return page(f"Event {event_id}", body, user=user, mock=mock,
+                    coverage=e["analysis_coverage"])
+
+    # --- frame serving --------------------------------------------------
+    @app.get("/frames/{frame_id}")
+    async def frame_image(request: Request, frame_id: int):
+        user = require_user(request)
+        if not isinstance(user, sqlite3.Row):
+            return user
+        row = web.conn.execute(
+            """SELECT f.frame_relpath, m.stored_relpath, m.kind, c.restricted, c.id AS cap_id
+               FROM frame f
+               JOIN media m ON m.id=f.media_id JOIN capture c ON c.media_id=m.id
+               WHERE f.id=? LIMIT 1""", (frame_id,)).fetchone()
+        if row is None:
+            return Response("frame not found", status_code=404)
+        restricted = bool(row["restricted"]) or web.conn.execute(
+            """SELECT 1 FROM event_capture ec JOIN event e ON e.id=ec.event_id
+               WHERE ec.capture_id=? AND (e.has_person=1 OR e.has_vehicle=1) LIMIT 1""",
+            (row["cap_id"],)).fetchone()
+        if restricted and user["role"] not in RESTRICTED_VIEW_ROLES:
+            return Response("restricted", status_code=403)
+        # Image captures are their own frame (frame_relpath NULL); videos use extracted JPEGs.
+        relpath = row["frame_relpath"] or (
+            row["stored_relpath"] if row["kind"] == "image" else None)
+        if relpath is None:
+            return Response("frame not found", status_code=404)
+        path = web.project.root / relpath
+        if not path.is_file() or not path.resolve().is_relative_to(web.project.root):
+            return Response("frame not found", status_code=404)
+        media_type = ("image/jpeg" if relpath.lower().endswith((".jpg", ".jpeg"))
+                      else "application/octet-stream")
+        return Response(path.read_bytes(), media_type=media_type)
+
+    # --- review actions -------------------------------------------------
+    @app.post("/events/{event_id}/review")
+    async def review(request: Request, event_id: int, action: str = Form(""),
+                     csrf: str = Form(""),  # noqa: B008 - FastAPI form defaults are idiomatic
+                     labels: list[str] = Form([]),  # noqa: B008
+                     extra_labels: str = Form("")):
+        user = require_user(request)
+        if not isinstance(user, sqlite3.Row):
+            return user
+        token = request.cookies.get(SESSION_COOKIE, "")
+        if not check_origin(request) or not web.check_csrf(token, csrf):
+            return HTMLResponse(page("Forbidden", "<h1>Forbidden</h1>"), status_code=403)
+        chosen = [str(lbl) for lbl in labels]
+        chosen += [x.strip() for x in extra_labels.split(",") if x.strip()]
+        if action == "skip" or action == "mark_empty":
+            chosen = []
+        try:
+            record_review(web.project, event_id, action, user_id=user["id"], labels=chosen,
+                          actor=f"web:{user['name']}")
+        except ReviewError as exc:
+            return HTMLResponse(page("Cannot save", f"<h1>Cannot save</h1><p>{_esc(exc)}</p>"),
+                                status_code=400)
+        return RedirectResponse("/", status_code=303)
+
+    @app.post("/events/{event_id}/undo")
+    async def undo(request: Request, event_id: int, csrf: str = Form("")):
+        user = require_user(request)
+        if not isinstance(user, sqlite3.Row):
+            return user
+        token = request.cookies.get(SESSION_COOKIE, "")
+        if not check_origin(request) or not web.check_csrf(token, csrf):
+            return HTMLResponse(page("Forbidden", "<h1>Forbidden</h1>"), status_code=403)
+        try:
+            undo_last(web.project, event_id, user_id=user["id"], actor=f"web:{user['name']}")
+        except ReviewError as exc:
+            return HTMLResponse(page("Cannot undo", f"<h1>Cannot undo</h1><p>{_esc(exc)}</p>"),
+                                status_code=400)
+        return RedirectResponse("/", status_code=303)
+
+    return app

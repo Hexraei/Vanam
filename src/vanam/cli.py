@@ -11,12 +11,11 @@ from typing import Annotated
 import typer
 
 from vanam.analyze import AnalyzeError, AnalyzeResult, analyze
-from vanam.events.fusion import FusionError, fuse_events
-from vanam.events.grouping import GroupError, group_events
-from vanam.video.frames import ExtractResult, FrameError, extract_frames
 from vanam.backup import backup_media, backup_project, second_copy_status
 from vanam.batches import BatchError, acknowledge_batch, list_batches
 from vanam.cameras import CameraError, add_camera, assign_batch_camera, list_cameras
+from vanam.events.fusion import FusionError, fuse_events
+from vanam.events.grouping import GroupError, group_events
 from vanam.ingest.run import DONE_STATES, IngestError, ingest
 from vanam.offsets import (
     OffsetError,
@@ -37,6 +36,7 @@ from vanam.timestamps import (
 )
 from vanam.users import ROLES, AuthError, UserError, add_user, authenticate
 from vanam.verify import verify
+from vanam.video.frames import ExtractResult, FrameError, extract_frames
 
 app = typer.Typer(no_args_is_help=True, add_completion=False,
                   help="Vanam: offline camera-trap ingest and review (proposal stage).")
@@ -408,6 +408,21 @@ def analyze_cmd(ctx: typer.Context,
         typer.echo(MOCK_BANNER)
     if result.detect_errors or result.classify_errors:
         raise typer.Exit(2)
+
+
+@app.command("serve")
+def serve_cmd(ctx: typer.Context,
+              host: Annotated[str, typer.Option()] = "127.0.0.1",
+              port: Annotated[int, typer.Option(min=1, max=65535)] = 8090) -> None:
+    """Serve the local review web app (offline; log in with a 'vanam user add' account)."""
+    import uvicorn
+
+    from vanam.web.app import create_app
+    proj = _open(ctx)
+    typer.echo(f"Serving the review app on http://{host}:{port} (Ctrl+C to stop).")
+    typer.echo("Note: anyone with OS access to the project folder can read its files "
+               "directly; Vanam's role checks do not replace OS permissions.")
+    uvicorn.run(create_app(proj), host=host, port=port, log_level="warning")
 
 
 @app.command("group")
