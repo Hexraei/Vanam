@@ -53,11 +53,17 @@ main.queue a.card { display: block; background: #fff; border: 1px solid #ccc; bo
 .prio.protection { background: #b3261e; } .prio.uncertain { background: #8a6d00; }
 .prio.normal { background: #2d5a34; } .prio.low { background: #777; }
 .flags { color: #555; font-size: 14px; }
-.framebox { position: relative; display: inline-block; margin: 6px; }
-.framebox img { max-width: 640px; display: block; border: 1px solid #999; }
-.box { position: absolute; border: 3px solid #e02020; box-sizing: border-box; }
-.boxlabel { position: absolute; background: #e02020; color: #fff; font-size: 12px;
-  padding: 0 4px; }
+.framebox { position: relative; display: block; margin: 14px 0; max-width: 960px; }
+.framebox img { width: 100%; display: block; border: 1px solid #999; cursor: zoom-in;
+  image-rendering: auto; }
+.framebox.zoomed { max-width: none; overflow: auto; }
+.framebox.zoomed img { width: auto; max-width: none; cursor: zoom-out; }
+.zoomhint { font-size: 13px; color: #555; }
+.box { position: absolute; border: 3px solid #e02020; box-sizing: border-box;
+  overflow: hidden; }
+.boxlabel { position: absolute; top: 0; left: 0; background: #e02020; color: #fff;
+  font-size: 12px; padding: 0 4px; white-space: nowrap; }
+.prio.incomplete { background: #8a6d00; }
 button.act { font-size: 22px; padding: 14px 26px; margin: 6px; border-radius: 8px;
   border: 2px solid #2d5a34; background: #fff; cursor: pointer; }
 button.act:hover { background: #e3efe3; }
@@ -248,12 +254,16 @@ def create_app(project: Project) -> FastAPI:
             if it.time_unknown:
                 flags.append("time unknown")
             if it.analysis_coverage != "complete":
-                flags.append(f"coverage: {it.analysis_coverage}")
-            label = (f"{_esc(it.top_label)} ({it.top_score:.2f})" if it.top_label
-                     else "no suggestion")
+                flags.append(f"analysis {it.analysis_coverage}")
+            label = (f"{_esc(it.top_label)} (fused score {it.top_score:.2f})"
+                     if it.top_label else "no suggestion")
+            cov_badge = ("" if it.analysis_coverage == "complete" else
+                         "<span class='prio incomplete'>analysis "
+                         f"{it.analysis_coverage}</span>")
             rows.append(
                 f"<a class='card' href='/events/{it.event_id}'>"
                 f"<span class='prio {it.priority_class}'>{it.priority_class}</span>"
+                f"{cov_badge}"
                 f"#{it.event_id} {label} "
                 f"<span class='flags'>{_esc(it.camera_code or 'no camera')} | "
                 f"{_esc(it.start_utc or 'time unknown')} | "
@@ -303,8 +313,11 @@ def create_app(project: Project) -> FastAPI:
                           f"width:{w*100:.2f}%;height:{hbox*100:.2f}%'>"
                           f"<span class='boxlabel'>{_esc(d['category'])} "
                           f"{d['conf']:.2f}</span></div>")
-            frames_html += (f"<div class='framebox'><img src='/frames/{f['id']}' loading='lazy'>"
-                            f"{boxes}</div>")
+            frames_html += (
+                f"<div class='framebox'><img src='/frames/{f['id']}' loading='lazy'>"
+                f"{boxes}</div>"
+                "<div class='zoomhint'>Click the image to zoom to full resolution and back."
+                "</div>")
         caps = detail["captures"]
         qualities = sorted({c["timestamp_quality"] for c in caps})
         raws = sorted(c["captured_utc"] for c in caps if c["captured_utc"])
@@ -318,8 +331,12 @@ def create_app(project: Project) -> FastAPI:
         checks = "".join(
             f"<label class='lab'><input type='checkbox' name='labels' value='{_esc(lbl)}' "
             f"checked> {_esc(lbl)}</label>" for lbl in labels)
+        cov_badge = ("" if e["analysis_coverage"] == "complete" else
+                     f" <span class='prio incomplete'>analysis "
+                     f"{e['analysis_coverage']}</span>")
         body = f"""
-<h1>Event #{e['id']} <span class="prio {e['priority_class']}">{e['priority_class']}</span></h1>
+<h1>Event #{e['id']} <span class="prio {e['priority_class']}">{e['priority_class']}</span>
+{cov_badge}</h1>
 <p class="flags">Camera: {_esc(e['camera_code'] or 'unknown')} |
  start: {_esc(e['start_utc'] or 'unknown')} | state: {_esc(e['review_state'])}
  {"| TIME UNKNOWN" if e['time_unknown'] else ""}</p>
@@ -343,6 +360,8 @@ def create_app(project: Project) -> FastAPI:
 </form>
 <p><a href="/">Back to queue</a></p>
 <script>
+document.querySelectorAll('.framebox').forEach((el) =>
+  el.addEventListener('click', () => el.classList.toggle('zoomed')));
 document.addEventListener('keydown', (ev) => {{
   if (ev.target.tagName === 'INPUT' && ev.target.type === 'text') return;
   const map = {{'a':'accept','c':'correct','s':'skip','e':'mark_empty'}};
