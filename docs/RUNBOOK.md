@@ -119,12 +119,14 @@ exact "camera shows / actual" pair.
 - [x] Captures from one video stay in one event; a video's duration extends its event's end.
 - [x] Unknown-time captures become singleton events with `time_unknown=1`, never grouped.
 - [x] A grouping run with review actions is frozen: regrouping starts a new run and leaves the
-      reviewed run's events untouched. Unreviewed runs are rebuilt (their events are replaced;
-      D-035).
+      reviewed run's events untouched. Retired runs keep their events as history; nothing is
+      deleted (D-036). Unknown-camera captures never merge across import batches.
 - [x] fuse_v1: person/vehicle above `protection_conf` flags the event (priority `protection`);
       animal labels accumulate confidence x score across frames, all labels above
       `suggest_min_score` are written ranked with evidence rows; multi-species events are marked
-      `uncertain`. Thresholds are labelled development placeholders, not validated values.
+      `uncertain`. Each event is fused from its own newest covering model run, recorded per
+      suggestion. Thresholds are labelled development placeholders, gated by
+      `acceptance.placeholder_thresholds_accepted`, not validated values.
 
 ## Events
 

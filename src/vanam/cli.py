@@ -425,11 +425,8 @@ def group_cmd(ctx: typer.Context) -> None:
                f"{result.singletons_time_unknown} time-unknown singleton(s), "
                f"{result.video_captures} video capture(s) held together.")
     if result.retired_run_id is not None:
-        note = (f"retired run {result.retired_run_id} "
-                f"({result.retired_events_deleted} unreviewed event(s) removed)"
-                if result.retired_events_deleted else
-                f"retired run {result.retired_run_id} (its reviewed events stay readable)")
-        typer.echo(f"Previous {note}.")
+        typer.echo(f"Previous run {result.retired_run_id} retired; its "
+                   f"{result.retired_events_kept} event(s) stay in the database as history.")
     typer.echo(f"Fusion fuse_v1: {fusion.suggestions_written} suggestion(s) across "
                f"{fusion.events_fused} event(s); {fusion.protection_events} protection, "
                f"{fusion.uncertain_events} uncertain, "

@@ -42,7 +42,7 @@ def gproject(project):
 
 
 def add_capture(gproject, *, camera="C1", utc=None, corrected=None, kind="image",
-                duration=None, media_id=None):
+                duration=None, media_id=None, batch_id=1):
     conn = gproject.conn
     with conn:
         if media_id is None:
@@ -57,8 +57,8 @@ def add_capture(gproject, *, camera="C1", utc=None, corrected=None, kind="image"
             "INSERT INTO capture(media_id, batch_id, camera_id, original_filename, "
             "captured_utc, captured_corrected_utc, timestamp_quality, "
             "was_duplicate_content, state, created_at) "
-            "VALUES (?, 1, ?, ?, ?, ?, ?, 0, 'imported', ?)",
-            (media_id, cam_id, f"F{next(_seq)}.jpg", utc, corrected,
+            "VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'imported', ?)",
+            (media_id, batch_id, cam_id, f"F{next(_seq)}.jpg", utc, corrected,
              'unknown' if (utc or corrected) is None else 'exif', now_utc()))
         return cur.lastrowid
 
@@ -110,11 +110,13 @@ def test_gap_grouping_is_deterministic(gproject):
     events = q(gproject, "SELECT * FROM event ORDER BY start_utc")
     assert events[0]["start_utc"] == ts(0) and events[0]["end_utc"] == ts(60)
     assert events[1]["start_utc"] == ts(420) and events[1]["end_utc"] == ts(480)
-    # Regrouping an unreviewed run rebuilds identical events.
+    # Regrouping supersedes the old run with identical events; old events stay as history.
     again = group_events(gproject)
-    assert again.events_created == 2 and again.retired_events_deleted == 2
+    assert again.events_created == 2 and again.retired_events_kept == 2
     assert scalar(gproject, "SELECT count(*) FROM grouping_run WHERE status='active'") == 1
-    events2 = q(gproject, "SELECT * FROM event ORDER BY start_utc")
+    assert scalar(gproject, "SELECT count(*) FROM event") == 4  # nothing is ever deleted
+    events2 = q(gproject, "SELECT * FROM event WHERE grouping_run_id=? ORDER BY start_utc",
+                again.run_id)
     assert [e["start_utc"] for e in events2] == [e["start_utc"] for e in events]
 
 
@@ -176,9 +178,37 @@ def test_reviewed_run_is_frozen_and_never_rebuilt(gproject):
         gproject.conn.execute("UPDATE grouping_run SET has_reviews=1 WHERE id=?", (run_id,))
     before = q(gproject, "SELECT * FROM event WHERE grouping_run_id=?", run_id)
     result = group_events(gproject)
-    assert result.run_id != run_id and result.retired_events_deleted == 0
+    assert result.run_id != run_id and result.retired_events_kept == 1
     after = q(gproject, "SELECT * FROM event WHERE grouping_run_id=?", run_id)
     assert [e["id"] for e in after] == [e["id"] for e in before]  # untouched
+
+
+def test_null_camera_captures_never_merge_across_batches(gproject):
+    with gproject.conn:
+        gproject.conn.execute(
+            "INSERT INTO import_batch(started_at, finished_at, source_label, status) "
+            "VALUES (?, ?, 'test2', 'complete')", (now_utc(), now_utc()))
+    add_capture(gproject, camera=None, utc=ts(0), batch_id=1)
+    add_capture(gproject, camera=None, utc=ts(60), batch_id=2)  # close in time, other batch
+    result = group_events(gproject)
+    assert result.events_created == 2  # no shared-camera assumption across batches
+    assert all(e["camera_id"] is None for e in q(gproject, "SELECT * FROM event"))
+
+
+def test_null_camera_captures_in_one_batch_group_by_time(gproject):
+    add_capture(gproject, camera=None, utc=ts(0))
+    add_capture(gproject, camera=None, utc=ts(60))
+    result = group_events(gproject)
+    assert result.events_created == 1
+
+
+def test_unknown_time_video_stays_one_singleton_event(gproject):
+    cap = add_capture(gproject, kind="video", duration=30.0)
+    media_id = scalar(gproject, "SELECT media_id FROM capture WHERE id=?", cap)
+    add_capture(gproject, kind="video", duration=30.0, media_id=media_id)  # same clip, no time
+    result = group_events(gproject)
+    assert result.events_created == 1 and result.singletons_time_unknown == 1
+    assert scalar(gproject, "SELECT count(*) FROM event_capture") == 2
 
 
 def test_grouping_requires_gap_config(project):
@@ -234,6 +264,32 @@ def test_fuse_marks_multi_species_events_uncertain(gproject):
     assert fusion.suggestions_written == 2
     ranks = q(gproject, "SELECT label, rank FROM event_suggestion ORDER BY rank")
     assert ranks[0]["label"] == "tiger"
+
+
+def test_fuse_picks_each_events_own_latest_covering_run(gproject):
+    cap_a = add_capture(gproject, utc=ts(0))
+    cap_b = add_capture(gproject, utc=ts(3600))
+    det_a = add_detection(gproject, cap_a, "animal", 0.9, labels=[("deer", 0.9)])
+    run_old = scalar(gproject, "SELECT model_run_id FROM detection WHERE id=?", det_a)
+    # A newer run analyses only event B's frames (partial coverage).
+    det_b = add_detection(gproject, cap_b, "animal", 0.9, labels=[("tiger", 0.9)])
+    run_new = scalar(gproject, "SELECT model_run_id FROM detection WHERE id=?", det_b)
+    assert run_new > run_old
+    run_id = group_events(gproject).run_id
+    fuse_events(gproject, run_id)
+    sugs = q(gproject, "SELECT label, model_run_id FROM event_suggestion")
+    by_label = {r["label"]: r["model_run_id"] for r in sugs}
+    assert by_label == {"deer": run_old, "tiger": run_new}  # event A not silenced
+
+
+def test_group_refuses_when_placeholders_not_acknowledged(gproject):
+    toml = gproject.root / "vanam.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace(
+        "placeholder_thresholds_accepted = true",
+        "placeholder_thresholds_accepted = false"), encoding="utf-8")
+    gproject.config = load_config(gproject.root)
+    with pytest.raises(GroupError, match="placeholder_thresholds_accepted"):
+        group_events(gproject)
 
 
 def test_fuse_drops_labels_below_suggest_min_score(gproject):

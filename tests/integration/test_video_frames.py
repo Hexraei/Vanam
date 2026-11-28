@@ -116,3 +116,13 @@ def test_refuses_without_frame_interval_config(video_project):
     video_project.config = load_config(video_project.root)
     with pytest.raises(FrameError, match="frame_interval_seconds"):
         extract_frames(video_project)
+
+
+def test_extract_refuses_when_placeholders_not_acknowledged(video_project):
+    toml = video_project.root / "vanam.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace(
+        "placeholder_thresholds_accepted = true",
+        "placeholder_thresholds_accepted = false"), encoding="utf-8")
+    video_project.config = load_config(video_project.root)
+    with pytest.raises(FrameError, match="placeholder_thresholds_accepted"):
+        extract_frames(video_project)

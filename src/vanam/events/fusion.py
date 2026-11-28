@@ -9,6 +9,10 @@ Rules (docs/CONTEXT.md section 10 step 5):
 - Events with several species suggested are marked priority_class='uncertain'.
 - A fused score is not a probability of correctness. The rule is versioned (fuse_v1); it is
   never edited in place.
+- Model-run provenance is per event and explicit (D-036): each event is fused from the newest
+  finished model_run that actually analysed that event's frames, and every suggestion records
+  the run it came from. Events are never fused by mixing detections across runs, and an event
+  covered only by an older run still gets its suggestions instead of going silent.
 """
 
 from __future__ import annotations
@@ -32,10 +36,17 @@ class FusionResult:
     events_without_detections: int = 0
 
 
-def _latest_finished_run(conn: sqlite3.Connection) -> int | None:
+def _event_run(conn: sqlite3.Connection, event_id: int) -> int | None:
+    """Newest finished model_run with detections on this event's frames (D-036)."""
     row = conn.execute(
-        "SELECT id FROM model_run WHERE finished_at IS NOT NULL ORDER BY id DESC LIMIT 1"
-    ).fetchone()
+        """SELECT d.model_run_id FROM detection d
+           JOIN frame f ON f.id = d.frame_id
+           JOIN capture c ON c.media_id = f.media_id
+           JOIN event_capture ec ON ec.capture_id = c.id
+           JOIN model_run mr ON mr.id = d.model_run_id
+           WHERE ec.event_id = ? AND mr.finished_at IS NOT NULL
+           GROUP BY d.model_run_id ORDER BY d.model_run_id DESC LIMIT 1""",
+        (event_id,)).fetchone()
     return row[0] if row else None
 
 
@@ -47,13 +58,13 @@ def fuse_events(proj: Project, run_id: int) -> FusionResult:
             "fusion.protection_conf and fusion.suggest_min_score must be set in vanam.toml "
             "before grouping (see the labelled placeholders in the template).")
     conn = proj.conn
-    model_run_id = _latest_finished_run(conn)
     result = FusionResult()
     events = conn.execute(
         "SELECT id FROM event WHERE grouping_run_id=? ORDER BY id", (run_id,)).fetchall()
     with conn:
         for ev in events:
             eid = ev["id"]
+            model_run_id = _event_run(conn, eid)
             detections = conn.execute(
                 """SELECT d.id, d.category, d.conf FROM detection d
                    JOIN frame f ON f.id = d.frame_id

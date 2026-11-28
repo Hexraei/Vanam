@@ -6,9 +6,11 @@ Rules (docs/CONTEXT.md section 10 step 5):
 - Captures from one video belong to one event (union-find over shared video media).
 - Captures with unknown timestamps are never grouped: each becomes a singleton event with
   time_unknown=1.
+- Captures without a camera are never grouped across import batches: batch provenance is the
+  only signal that they came from one camera, so each batch forms its own bucket (D-036).
 - Events belong to a grouping_run. A run with any review action is frozen and never touched;
-  regrouping creates a new run and retires the old one. An unreviewed run being replaced has
-  its events and suggestions deleted (nothing referenced them; D-035).
+  regrouping creates a new run and retires the old one. Retired runs keep their events: event
+  history is never deleted, reviewed or not (D-036). "Current" always means the active run.
 """
 
 from __future__ import annotations
@@ -35,7 +37,7 @@ class GroupResult:
     singletons_time_unknown: int = 0
     video_captures: int = 0
     retired_run_id: int | None = None
-    retired_events_deleted: int = 0
+    retired_events_kept: int = 0
     warnings: list[str] = field(default_factory=list)
 
 
@@ -64,23 +66,21 @@ class _UnionFind:
             self.parent[max(ra, rb)] = min(ra, rb)
 
 
-def _retire_unreviewed_run(conn: sqlite3.Connection, run_id: int) -> int:
-    """Retire an active run with no reviews, deleting its events and suggestions. Returns the
-    number of events deleted."""
-    event_ids = [r[0] for r in conn.execute(
-        "SELECT id FROM event WHERE grouping_run_id=?", (run_id,)).fetchall()]
-    for eid in event_ids:
-        conn.execute(
-            "DELETE FROM event_suggestion_evidence WHERE suggestion_id IN "
-            "(SELECT id FROM event_suggestion WHERE event_id=?)", (eid,))
-        conn.execute("DELETE FROM event_suggestion WHERE event_id=?", (eid,))
-        conn.execute("DELETE FROM event_capture WHERE event_id=?", (eid,))
-        conn.execute("DELETE FROM event WHERE id=?", (eid,))
+def _retire_run(conn: sqlite3.Connection, run_id: int) -> int:
+    """Retire an active run. Its events, suggestions and evidence stay in the database as the
+    history of that run; nothing is deleted (D-036). Returns the event count for reporting."""
+    count = conn.execute("SELECT count(*) FROM event WHERE grouping_run_id=?",
+                         (run_id,)).fetchone()[0]
     conn.execute("UPDATE grouping_run SET status='retired' WHERE id=?", (run_id,))
-    return len(event_ids)
+    return count
 
 
 def group_events(proj: Project, *, actor: str = "cli") -> GroupResult:
+    if not proj.config.placeholder_thresholds_accepted:
+        raise GroupError(
+            "acceptance.placeholder_thresholds_accepted is false in vanam.toml: grouping and "
+            "fusion use development placeholder thresholds, which are not validated values. "
+            "Re-enable the acknowledgement or calibrate first (Phase 0).")
     gap = proj.config.event_gap_seconds
     if gap is None:
         raise GroupError(
@@ -93,14 +93,9 @@ def group_events(proj: Project, *, actor: str = "cli") -> GroupResult:
         "SELECT id, has_reviews FROM grouping_run WHERE status='active'").fetchone()
     with conn:
         if active is not None:
-            if active["has_reviews"]:
-                # Frozen run: retire it (events stay readable/exportable), start a new run.
-                conn.execute("UPDATE grouping_run SET status='retired' WHERE id=?",
-                             (active["id"],))
-                result.retired_run_id = active["id"]
-            else:
-                result.retired_events_deleted = _retire_unreviewed_run(conn, active["id"])
-                result.retired_run_id = active["id"]
+            # Reviewed or not, the old run's events are history, never deleted (D-036).
+            result.retired_events_kept = _retire_run(conn, active["id"])
+            result.retired_run_id = active["id"]
         cur = conn.execute(
             "INSERT INTO grouping_run(created_at, created_by, scope_batch_id, gap_seconds, "
             "fusion_rule, status) VALUES (?, NULL, NULL, ?, 'fuse_v1', 'active')",
@@ -112,7 +107,7 @@ def group_events(proj: Project, *, actor: str = "cli") -> GroupResult:
                      "retired_run_id": result.retired_run_id})
 
         captures = conn.execute(
-            """SELECT c.id, c.camera_id, c.captured_utc, c.captured_corrected_utc,
+            """SELECT c.id, c.camera_id, c.batch_id, c.captured_utc, c.captured_corrected_utc,
                       m.kind, m.duration_s, m.id AS media_id
                FROM capture c JOIN media m ON m.id = c.media_id
                WHERE c.state != 'quarantined'""").fetchall()
@@ -133,18 +128,23 @@ def group_events(proj: Project, *, actor: str = "cli") -> GroupResult:
         def capture_time(c: sqlite3.Row) -> str | None:
             return c["captured_corrected_utc"] or c["captured_utc"]
 
-        # Per camera (NULL camera is its own bucket), split known-time from unknown-time.
-        known: dict[int | None, list[dict]] = {}
+        # Per camera. Captures with no camera are bucketed per import batch: batch provenance
+        # is the only evidence they share a camera (D-036), so batches never merge.
+        def bucket(c: sqlite3.Row) -> tuple:
+            return ("camera", c["camera_id"]) if c["camera_id"] is not None else \
+                ("batch", c["batch_id"])
+
+        known: dict[tuple, list[dict]] = {}
         unknown: list[dict] = []
         for members in groups.values():
             times = [capture_time(c) for c in members]
             representative = members[0]
             if any(t is None for t in times):
-                unknown.extend(members)
+                unknown.append(members)  # whole union group: one video stays one event
             else:
-                known.setdefault(representative["camera_id"], []).append(
+                known.setdefault(bucket(representative), []).append(
                     {"members": members, "time": min(t for t in times if t)})
-        for cam_id, items in known.items():
+        for buck, items in known.items():
             items.sort(key=lambda it: (it["time"], min(m["id"] for m in it["members"])))
             events: list[list[dict]] = []
             for item in items:
@@ -164,6 +164,7 @@ def group_events(proj: Project, *, actor: str = "cli") -> GroupResult:
                     start + timedelta(seconds=m["duration_s"])
                     if m["kind"] == "video" and m["duration_s"] else start
                     for m, start in zip(members, starts, strict=True))
+                cam_id = buck[1] if buck[0] == "camera" else None
                 cur = conn.execute(
                     "INSERT INTO event(grouping_run_id, camera_id, start_utc, end_utc, "
                     "time_unknown) VALUES (?, ?, ?, ?, 0)",
@@ -175,15 +176,15 @@ def group_events(proj: Project, *, actor: str = "cli") -> GroupResult:
                 result.events_created += 1
                 result.captures_grouped += len(members)
                 result.video_captures += sum(1 for m in members if m["kind"] == "video")
-        for c in unknown:
+        for members in unknown:
             cur = conn.execute(
                 "INSERT INTO event(grouping_run_id, camera_id, start_utc, end_utc, "
-                "time_unknown) VALUES (?, ?, NULL, NULL, 1)", (run_id, c["camera_id"]))
-            conn.execute("INSERT INTO event_capture(event_id, capture_id) VALUES (?, ?)",
-                         (cur.lastrowid, c["id"]))
+                "time_unknown) VALUES (?, ?, NULL, NULL, 1)", (run_id, members[0]["camera_id"]))
+            conn.executemany(
+                "INSERT INTO event_capture(event_id, capture_id) VALUES (?, ?)",
+                [(cur.lastrowid, m["id"]) for m in members])
             result.events_created += 1
-            result.captures_grouped += 1
+            result.captures_grouped += len(members)
             result.singletons_time_unknown += 1
-            if c["kind"] == "video":
-                result.video_captures += 1
+            result.video_captures += sum(1 for m in members if m["kind"] == "video")
     return result

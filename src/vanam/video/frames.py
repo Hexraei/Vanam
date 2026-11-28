@@ -105,6 +105,11 @@ def extract_frames(proj: Project, *, batch_size: int = 50) -> ExtractResult:
         raise FrameError(
             "ffmpeg and ffprobe are required for video frame extraction but were not found on "
             "PATH. Install them (Windows: choco install ffmpeg) and rerun.")
+    if not proj.config.placeholder_thresholds_accepted:
+        raise FrameError(
+            "acceptance.placeholder_thresholds_accepted is false in vanam.toml: frame "
+            "extraction uses the development placeholder video.frame_interval_seconds, which is "
+            "not a validated value. Re-enable the acknowledgement or calibrate first (Phase 0).")
     interval = proj.config.frame_interval_seconds
     if interval is None:
         raise FrameError(
