@@ -49,6 +49,16 @@ def inspect_package(root: Path, role: str | None = None) -> dict[str, Any]:
         jsonschema.validate(data, SCHEMA)
         if role and data['role'] != role:
             raise ValueError('package role mismatch')
+        for section in ('base_model', 'input', 'runtime'):
+            for key, value in data[section].items():
+                if isinstance(value, str) and (not value.strip() or 'TO_FILL' in value):
+                    raise ValueError(f'{section}.{key} is unresolved')
+        if data['input']['color'] != 'RGB':
+            raise ValueError('only RGB model inputs are supported')
+        resize = data['input']['resize']
+        if not isinstance(resize, list) or len(resize) != 2 or any(
+                not isinstance(v, int) or isinstance(v, bool) or v < 1 for v in resize):
+            raise ValueError('resize must contain two positive integers')
         for entry in data['weights']:
             path = (root / entry['file']).resolve()
             if not path.is_relative_to(root) or not path.is_file():
@@ -61,9 +71,14 @@ def inspect_package(root: Path, role: str | None = None) -> dict[str, Any]:
                 raise ValueError('weight hash mismatch')
         if not (root / 'LICENSE_NOTES.md').read_text(encoding='utf-8').strip():
             raise ValueError('LICENSE_NOTES.md is empty')
+        if data['role'] == 'detector' and set(data.get('output_categories', [])) != {
+                'animal', 'person', 'vehicle'}:
+            raise ValueError('detector must declare animal/person/vehicle output categories')
         if data['role'] == 'classifier':
             if not data.get('label_set_id') or not (root / 'labels.json').is_file():
                 raise ValueError('classifier requires label_set_id and labels.json')
+            if not isinstance(json.loads((root / 'labels.json').read_text()), (list, dict)):
+                raise ValueError('classifier labels.json must contain labels')
             if 'crop_padding_fraction' not in data['input']:
                 raise ValueError('classifier crop padding rule required')
         return dict(data)

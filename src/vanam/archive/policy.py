@@ -55,6 +55,7 @@ class Calibration:
     sample_size: int
     sample_misses: int
     path: str
+    weights_sha256: tuple[str, ...] = ()
 
 
 def _validate_calibration(data: object, path: Path) -> Calibration:
@@ -112,7 +113,9 @@ def _validate_calibration(data: object, path: Path) -> Calibration:
     return Calibration(calibration_id=cal_id, empty_max_conf=float(cast(float, raw_conf)),
                        model_name=model_name, model_version=model_version,
                        approved_by=approved_by, approved_at=approved_at, split=split,
-                       sample_size=size, sample_misses=misses, path=str(path))
+                       sample_size=size, sample_misses=misses, path=str(path),
+                       weights_sha256=tuple(data.get("detector_metadata", {}).get(
+                           "weights_sha256", [])))
 
 
 def load_calibration(proj: Project) -> Calibration:
@@ -207,7 +210,9 @@ def plan_archive(proj: Project) -> ArchivePlan:
             plan.skipped_stale_run += 1
             continue
         if str(det_info.get("name")) != cal.model_name \
-                or str(det_info.get("version")) != cal.model_version:
+                or str(det_info.get("version")) != cal.model_version \
+                or (cal.weights_sha256 and tuple(det_info.get("weights_sha256", []))
+                    != cal.weights_sha256):
             plan.skipped_model_mismatch += 1
             continue
         frames = proj.conn.execute(
