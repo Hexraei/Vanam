@@ -353,3 +353,18 @@ either component is a package, else `stock`.
   at call time; absent weights mean ModelUnavailable, never a silent swap to another model.
 - The detector records every box above a 0.01 floor; Vanam's own configured thresholds decide
   what matters downstream. Scores remain model scores, not probabilities.
+**D-041 Auto-archive hardening (M6 rework).**
+- A calibration file is the newest *.json under calibration/, strictly validated: id,
+  empty_max_conf, model name AND version it calibrates, approver and ISO approval time,
+  split='calibration', and the sample behind it (size, misses). Any missing/invalid field
+  refuses the operation; an unparseable newest file refuses rather than falling back to an
+  older approval. [The exact file schema is provisional until M10 builds vanam calibrate.]
+- Mock runs never archive, even with a valid file and archive.enabled: mock outputs are fake.
+- An event archives only when its covering analysis run IS the newest finished run (an older
+  run's complete coverage never justifies archiving under a newer analysis), the run's
+  detector name+version match the calibration, every frame has a finished detect pass for
+  that run (zero detections without analysis is not empty), and no detection from THAT run
+  exceeds the threshold.
+- State-changing archive CLI commands (archive --apply, archive-restore, audit-record)
+  authenticate a range_officer/admin account with a password before changing anything; the
+  audit actor is user:<name>. Read-only commands (archive preview, audit-report) do not.
