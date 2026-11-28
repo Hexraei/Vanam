@@ -167,15 +167,17 @@ class WebApp:
                JOIN capture c ON c.id = ec.capture_id
                JOIN media m ON m.id = c.media_id
                LEFT JOIN frame f ON f.media_id = m.id
-               WHERE ec.event_id=? ORDER BY f.id IS NULL, f.id LIMIT 6""",
+               WHERE ec.event_id=? ORDER BY f.id IS NULL, f.id""",
             (event_id,)).fetchall()
         detections = {}
         for f in frames:
             if f["id"] is None:
                 continue
             dets = self.conn.execute(
-                "SELECT id, category, conf, bbox_json FROM detection WHERE frame_id=?",
-                (f["id"],)).fetchall()
+                "SELECT id, category, conf, bbox_json FROM detection WHERE frame_id=? "
+                "AND model_run_id=(SELECT max(model_run_id) FROM frame_analysis "
+                "WHERE frame_id=? AND stage='detect' AND state='done')",
+                (f["id"], f["id"])).fetchall()
             detections[f["id"]] = dets
         captures = self.conn.execute(
             """SELECT c.captured_utc, c.captured_corrected_utc, c.timestamp_quality
@@ -330,7 +332,10 @@ def create_app(project: Project) -> FastAPI:
         restricted = bool(e["has_person"] or e["has_vehicle"]
                           or any(f["restricted"] for f in detail["frames"]))
         may_view = user["role"] in RESTRICTED_VIEW_ROLES
-        mock = any(s["is_mock"] for s in detail["suggestions"])
+        newest_run = web.conn.execute(
+            "SELECT is_mock FROM model_run ORDER BY id DESC LIMIT 1").fetchone()
+        mock = bool(newest_run and newest_run[0]) or any(
+            s["is_mock"] for s in detail["suggestions"])
 
         sugg_html = "".join(
             f"<div class='sugg'>#{s['rank']} {_esc(s['label'])} "

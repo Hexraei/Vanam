@@ -59,8 +59,16 @@ def _frozen(p: Project) -> dict[int, tuple[set[str], str, int]]:
             continue
         labels = {r[0] for r in p.conn.execute(
             "SELECT COALESCE(s.scientific_name,eo.free_text_label) FROM event_observation eo "
-            "LEFT JOIN species s ON s.id=eo.species_id WHERE eo.review_action_id=?",
+            "LEFT JOIN species s ON s.id=eo.species_id WHERE eo.review_action_id=? "
+            "AND eo.detection_id IS NULL",
             (action['id'],))}
+        if action['action'] != 'mark_empty' and not labels:
+            continue  # crop labels do not establish the full event label set
+        disagreed = p.conn.execute(
+            'SELECT 1 FROM second_review WHERE primary_action_id=? AND agrees=0',
+            (action['id'],)).fetchone()
+        if disagreed:
+            continue
         truth[e['id']] = (labels, str(e['camera_id']), action['id'])
     return truth
 

@@ -206,8 +206,9 @@ class StockClassifier(Classifier):
 
     def info(self) -> ComponentInfo:
         return ComponentInfo(
-            role="classifier", name="SpeciesNet", version=SPECIESNET_VERSION,
-            label_set_id=f"speciesnet-{SPECIESNET_VERSION}",
+            role="classifier", name="SpeciesNet",
+            version=f"{self._model.model_info.version}+vanam-crop-v1",
+            label_set_id=f"speciesnet-{self._model.model_info.version}",
             weights_sha256=[_sha256(Path(self._model.model_info.classifier))],
             license="Apache-2.0", use_restriction=None, source_url=SPECIESNET_SOURCE)
 
@@ -229,8 +230,18 @@ class StockClassifier(Classifier):
                     img = im.convert("RGB")
                 bboxes = None
                 if item.box is not None:
-                    bboxes = [BBox(xmin=item.box[0], ymin=item.box[1],
-                                   width=item.box[2], height=item.box[3])]
+                    if self._model.model_info.type_ == "full_image":
+                        # SpeciesNet full_image ignores bboxes. Honor our crop contract
+                        # before its own border-crop/resize preprocessing (D-051).
+                        x, y, w, h = item.box
+                        width, height = img.size
+                        left, top = int(x * width), int(y * height)
+                        right = max(left + 1, min(width, int((x + w) * width)))
+                        bottom = max(top + 1, min(height, int((y + h) * height)))
+                        img = img.crop((left, top, right, bottom))
+                    else:
+                        bboxes = [BBox(xmin=item.box[0], ymin=item.box[1],
+                                       width=item.box[2], height=item.box[3])]
                 crops = self._model.preprocess(img, bboxes)
                 predictions = self._model.batch_predict([item.path], [crops],
                                                         num_classes=5)

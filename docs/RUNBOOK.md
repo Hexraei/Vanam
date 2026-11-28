@@ -248,3 +248,35 @@ subsequent analysis. Package loaders never execute arbitrary package-supplied Py
 Procedure pack: `docs/PHASE0.md`. **NOT PASSED**: needs real department-authorized data,
 independent sampling/calibration, office hardware records and real ranger usability checks.
 Stock adapter contract success and synthetic tests are not substitutes.
+
+
+## Verified build checks, 2026-11-29
+
+Default environment (no stock weight variables): `uv run pytest -q` passes 292 tests,
+with 13 stock contract tests skipped because weights are not configured. Ruff and mypy
+are separate checks. Explicit downloaded-weight checks are separate, not contradictory:
+
+```
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+VANAM_STOCK_DETECTOR_WEIGHTS=/path/MDV6-apa-rtdetr-e.pth \
+uv run pytest tests/contract/test_model_contract.py -q -k 'stock and detector'
+# 7 passed, 19 deselected
+
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+VANAM_STOCK_CLASSIFIER_DIR=/path/speciesnet \
+uv run pytest tests/contract/test_model_contract.py -q -k 'stock and classifier'
+# 6 passed, 20 deselected
+```
+
+Measured test environment: Linux CPU, Python 3.11.18, torch 2.15.0, torchvision 0.29.2,
+PytorchWildlife 1.3.1, speciesnet 5.0.6. Model folder v4.0.3b, adapter version
+4.0.3b+vanam-crop-v1 (D-051). Adapter contract success is not accuracy validation.
+The downloaded full-image classifier is explicitly cropped for Vanam's detection-box
+contract. This differs from upstream full-image preprocessing expectations; evaluate
+on local data before treating it as an appropriate operational baseline.
+
+Weight sources: https://zenodo.org/records/15398270 and
+https://www.kaggle.com/models/google/speciesnet . Upstream recipe:
+https://github.com/google/cameratrapai . Zenodo's collection licence says CC BY 4.0,
+so weight-level licence interpretation remains open, alongside D-043's AGPL dependency
+closure. The stack is not distribution-cleared.

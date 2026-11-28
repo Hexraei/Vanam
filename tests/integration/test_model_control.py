@@ -102,3 +102,17 @@ def test_metrics_preserve_per_class_camera_and_confusions(labelled):  # noqa: F8
     assert metrics['candidate']['per_class']['elephant']['recall'] == 1
     assert metrics['candidate']['by_camera']
     assert metrics['candidate']['confusions'] == []
+
+
+def test_crop_only_annotation_is_not_full_event_truth(labelled):  # noqa: F811
+    p, eid, aid, uid = labelled
+    # Existing dataset tests cover valid box FKs. Here force no event observation,
+    # as a mark-empty review is the only legitimate empty target.
+    from vanam.review import record_review
+    record_review(p, eid, 'reject', user_id=uid)
+    a, b = candidate(p, 'old'), candidate(p, 'new')
+    p.conn.execute("UPDATE split_assignment SET split='test_frozen'")
+    p.conn.commit()
+    with pytest.raises(ControlError, match='frozen'):
+        compare_models(p, a=a, b=b, predictions_a={eid: []}, predictions_b={eid: []},
+                       min_accuracy=0.5, max_regression=0, user_id=None)

@@ -573,3 +573,27 @@ invalidations and excludes the primary action from future exports. This is not a
 claim that agreement establishes truth. Event labels remain weak even after agreement.
 The small-screen action bar now bounds the checkbox list and uses compact controls;
 desktop and 390px screenshots were inspected. No second-review UI is claimed.
+
+## D-051: Final provenance review found full-image crop semantics
+
+Date: 2026-11-29 (implementation correction)
+
+The downloaded SpeciesNet folder is v4.0.3b, type full_image. Upstream preprocessing
+ignores supplied detection boxes in that mode. Vanam now explicitly crops to the
+requested detection before upstream full-image preprocessing, and records component
+version 4.0.3b+vanam-crop-v1 so old analysis is not silently reused. This honors the
+Vanam crop interface but is a different input distribution from the publisher's full
+image recipe: it is not validated and the always-crop v4.0.3a may be the better future
+baseline. Do not substitute publisher ensemble accuracy for this adapter's results.
+Sources: https://github.com/google/cameratrapai and local speciesnet 5.0.6 classifier
+preprocess implementation, lines 128-196; downloaded info.json declares full_image.
+
+The Zenodo collection page https://zenodo.org/records/15398270 lists CC BY 4.0 for
+the collection, while the chosen MDV6 architecture/code was described as Apache-2.0.
+Weight-level licence interpretation needs review, in addition to D-043's AGPL closure.
+Do not call the downloaded detector weights distribution-cleared based on its name.
+
+Final checks also prevent crop labels becoming event ground truth, show a mock banner
+on no-suggestion event pages, remove the six-frame UI cap, show only current-run boxes,
+and bind newly generated archive calibration to detector weight hashes. Contract
+fixtures now cache each adapter for the session, avoiding repeated heavy model loads.

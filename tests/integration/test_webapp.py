@@ -325,3 +325,11 @@ def test_box_specific_correction_validates_event_and_saves_link(webenv):
         'csrf': csrf_from(body), 'action': 'correct', 'extra_labels': 'elephant',
         'detection_id': str(foreign)})
     assert response.status_code == 400
+
+
+def test_mock_banner_even_without_suggestions(webenv):
+    p, client = webenv
+    login(client, 'rani', 'rani-password-1')
+    # Person-only event can have no species suggestions; it is still mock analysis.
+    body = client.get('/events/2').text
+    assert 'MOCK MODEL OUTPUT' in body
