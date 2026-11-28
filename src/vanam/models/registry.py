@@ -40,8 +40,30 @@ def _stock_paths(project: Any) -> tuple[Path | None, Path | None]:
     return (det or env_det, cls or env_cls)
 
 
+def _active_spec(project: Any, role: str, fallback: str) -> str:
+    if project is None:
+        return fallback
+    row = project.conn.execute(
+        "SELECT ma.candidate_id, cm.licence_chain_ok, cm.weights_sha256 "
+        "FROM model_activation ma JOIN candidate_model cm ON cm.id=ma.candidate_id "
+        "WHERE ma.role=? ORDER BY ma.id DESC LIMIT 1", (role,)).fetchone()
+    if row is None:
+        return fallback
+    if not row["licence_chain_ok"]:
+        raise ModelUnavailable("active candidate licence chain is no longer approved")
+    path = project.conn.execute("SELECT value FROM app_setting WHERE key=?",
+                                (f"candidate_path:{row['candidate_id']}",)).fetchone()
+    if path is None:
+        raise ModelUnavailable("active candidate has no verified package path; refusing fallback")
+    from vanam.models.package import inspect_package
+    manifest = inspect_package(Path(path["value"]), role)
+    if manifest["weights"][0]["sha256"] != row["weights_sha256"]:
+        raise ModelUnavailable("active package changed since registration")
+    return "package:" + path["value"]
+
+
 def load_detector(spec: str, project: Any = None) -> Detector:
-    spec = _check(spec)
+    spec = _check(_active_spec(project, "detector", spec))
     if spec == "mock":
         return MockDetector()
     if spec == "stock":
@@ -54,11 +76,16 @@ def load_detector(spec: str, project: Any = None) -> Detector:
                 "model.stock_detector_weights in vanam.toml (or "
                 "VANAM_STOCK_DETECTOR_WEIGHTS)")
         return StockDetector(det)
-    raise ModelUnavailable("the model-package loader arrives in milestone M10")
+    from vanam.models.package import load_package
+
+    path = Path(spec.removeprefix("package:"))
+    if project is not None and not path.is_absolute():
+        path = project.root / path
+    return load_package(path, "detector")
 
 
 def load_classifier(spec: str, project: Any = None) -> Classifier:
-    spec = _check(spec)
+    spec = _check(_active_spec(project, "classifier", spec))
     if spec == "mock":
         return MockClassifier()
     if spec == "stock":
@@ -70,7 +97,12 @@ def load_classifier(spec: str, project: Any = None) -> Classifier:
                 "the stock SpeciesNet adapter needs its model folder: set "
                 "model.stock_classifier_dir in vanam.toml (or VANAM_STOCK_CLASSIFIER_DIR)")
         return StockClassifier(cls)
-    raise ModelUnavailable("the model-package loader arrives in milestone M10")
+    from vanam.models.package import load_package
+
+    path = Path(spec.removeprefix("package:"))
+    if project is not None and not path.is_absolute():
+        path = project.root / path
+    return load_package(path, "classifier")
 
 
 def is_mock(component: Any) -> bool:

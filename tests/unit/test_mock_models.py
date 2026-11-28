@@ -63,7 +63,7 @@ def test_registry_flags_mock_and_explains_unavailable_adapters():
         load_detector("stock")
     with pytest.raises(ModelUnavailable, match="model folder"):
         load_classifier("stock")
-    with pytest.raises(ModelUnavailable, match="M10"):
+    with pytest.raises(ModelUnavailable, match="invalid model package"):
         load_classifier("package:models/x/0.1.0")
     with pytest.raises(ValueError, match="unknown"):
         load_detector("magic")
