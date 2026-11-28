@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# Vanam project roots and demo output must never be committed (may hold department data)
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+demo/
+projects/

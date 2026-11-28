@@ -1,0 +1,60 @@
+"""Project root creation, config loading and discovery."""
+
+import pytest
+
+from vanam.config import ConfigError, load_config
+from vanam.db.repo import connect, current_version
+from vanam.project import ProjectError, find_project_root, init_project
+
+FOLDERS = ["originals", "frames", "exports", "calibration", "logs", "backups", "quarantine"]
+
+
+def test_init_creates_layout_config_and_migrated_db(tmp_path):
+    root = tmp_path / "division"
+    init_project(root, name="Test Division")
+    for folder in FOLDERS:
+        assert (root / folder).is_dir()
+    assert (root / "vanam.toml").is_file()
+    conn = connect(root / "vanam.sqlite")
+    assert current_version(conn) == 1
+    conn.close()
+
+
+def test_init_refuses_to_overwrite_existing_project(tmp_path):
+    init_project(tmp_path / "p", name="P")
+    (tmp_path / "p" / "vanam.toml").write_text("# edited by operator\n", encoding="utf-8")
+    with pytest.raises(ProjectError, match="already"):
+        init_project(tmp_path / "p", name="P")
+    assert (tmp_path / "p" / "vanam.toml").read_text(encoding="utf-8") == "# edited by operator\n"
+
+
+def test_default_config_values(tmp_path):
+    init_project(tmp_path / "p", name="P")
+    cfg = load_config(tmp_path / "p")
+    assert cfg.name == "P"
+    assert cfg.timezone == "Asia/Kolkata"
+    assert ".jpg" in cfg.image_extensions and ".mp4" in cfg.video_extensions
+    # [UNKNOWN] values must not get silent defaults.
+    assert cfg.event_gap_seconds is None
+    assert cfg.detector == "mock" and cfg.classifier == "mock"
+
+
+def test_config_rejects_unknown_timezone(tmp_path):
+    init_project(tmp_path / "p", name="P")
+    toml = tmp_path / "p" / "vanam.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace("Asia/Kolkata", "Mars/Base"),
+                    encoding="utf-8")
+    with pytest.raises(ConfigError, match="timezone"):
+        load_config(tmp_path / "p")
+
+
+def test_find_project_root_walks_up(tmp_path):
+    init_project(tmp_path / "p", name="P")
+    nested = tmp_path / "p" / "exports" / "deep"
+    nested.mkdir(parents=True)
+    assert find_project_root(nested) == (tmp_path / "p").resolve()
+
+
+def test_find_project_root_errors_outside_project(tmp_path):
+    with pytest.raises(ProjectError, match="vanam init"):
+        find_project_root(tmp_path)
