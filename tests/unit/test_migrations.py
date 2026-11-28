@@ -84,10 +84,10 @@ def test_migrate_creates_every_baseline_table(db):
 
 
 def test_migrate_records_version_and_is_idempotent(db):
-    assert current_version(db) == 1
+    assert current_version(db) == 2
     migrate(db)
-    assert current_version(db) == 1
-    assert db.execute("SELECT count(*) FROM schema_version").fetchone()[0] == 1
+    assert current_version(db) == 2
+    assert db.execute("SELECT count(*) FROM schema_version").fetchone()[0] == 2
 
 
 def test_connection_enforces_foreign_keys_and_uses_wal(db):
@@ -163,3 +163,16 @@ def test_occurrence_and_ledger_rows_are_never_deleted(db, table):
                (ids["batch"],))
     with pytest.raises(sqlite3.DatabaseError, match="never deleted"):
         db.execute(f"DELETE FROM {table}")
+
+
+def test_existing_version_1_database_upgrades_and_keeps_data(tmp_path, monkeypatch):
+    from vanam.db import repo
+    all_migrations = repo._migrations()
+    monkeypatch.setattr(repo, "_migrations", lambda: all_migrations[:1])
+    conn = connect(tmp_path / "old.sqlite")
+    migrate(conn)
+    conn.execute("INSERT INTO camera(code) VALUES ('OLD')")
+    monkeypatch.undo()
+    assert migrate(conn) == len(all_migrations)
+    assert conn.execute("SELECT code FROM camera").fetchone()[0] == "OLD"
+    conn.close()

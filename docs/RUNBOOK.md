@@ -67,3 +67,32 @@ checks do not replace them.
       shown until done
 - [x] `vanam verify` clean after ingest; reports changed, missing, orphan and temp files and repairs
       nothing
+
+### G2 Timestamps (M2)
+- [x] EXIF present → `exif` quality, raw string kept, interpreted in the project timezone, stored
+      as UTC (DST-aware zones tested)
+- [x] EXIF missing, odd or unreadable → `fs_fallback` from the card file time, with the reason (and
+      any odd raw value) in `time_note`; no file time either → `unknown`
+- [x] Video container time via ffprobe (`utc`/`local` interpretation); falls back when absent
+      (the real-ffprobe test runs where ffmpeg is installed, such as CI on Linux)
+- [x] Offset preview changes nothing; confirmation needs "y" plus a password; raw values are never
+      overwritten
+- [x] Offsets are limited by camera, batch and range; unknown-time captures are never offset;
+      no stacking; replacement supersedes; stale previews are refused; later imports are not
+      auto-corrected
+- [x] Drift suggestions report only; camera assignment never reassigns
+- [x] Databases created at M1 upgrade to schema 2 (`vanam timestamps` fills their times)
+
+## Timestamps and clock offsets
+
+```
+uv run vanam timestamps                    # fill times for old captures; show quality summary
+uv run vanam batch set-camera 3 CAM-01     # batch imported without --camera
+uv run vanam offset suggest                # cameras with impossible dates (report only)
+uv run vanam offset set --camera CAM-01 --camera-shows "2026-03-05 09:00:00" \
+    --actual "2026-03-05 09:30:00" --reason "photographed phone clock at pickup" --user ravi
+uv run vanam offset list
+uv run vanam offset replace 1 --seconds 1700 --reason "re-checked" --user ravi
+```
+Tip for field staff: at card pickup, photograph a phone clock with the camera trap. That gives an
+exact "camera shows / actual" pair.
