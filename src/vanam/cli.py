@@ -48,7 +48,6 @@ from vanam.users import (
     UserError,
     add_user,
     authenticate,
-    user_id_by_name,
 )
 from vanam.verify import verify
 from vanam.video.frames import ExtractResult, FrameError, extract_frames
@@ -573,11 +572,30 @@ def backup_cmd(ctx: typer.Context,
         raise typer.Exit(1)
 
 
+def _officer_auth(proj: Project, user: str | None) -> tuple[int, str]:
+    """Authenticate a range officer / admin for a state-changing archive command.
+
+    Returns (user_id, actor). Refuses wrong passwords, unknown users and other roles."""
+    if not user:
+        raise _fail("this command changes state: pass --user and enter the password")
+    password = getpass.getpass(f"Password for {user}: ")
+    try:
+        account = authenticate(proj, user, password)
+    except AuthError as e:
+        raise _fail(str(e)) from e
+    if account.role not in ("range_officer", "admin"):
+        raise _fail(f"role {account.role} may not run archive operations; "
+                    "a range officer or admin must authenticate")
+    return account.id, f"user:{account.name}"
+
+
 @app.command("archive")
 def archive_cmd(ctx: typer.Context,
                 apply: Annotated[bool, typer.Option("--apply",
                     help="Archive qualifying events. Refuses unless archive.enabled=true "
-                         "and a calibration file exists.")] = False) -> None:
+                         "and a validated calibration file exists. Requires --user.")] = False,
+                user: Annotated[str | None, typer.Option(
+                    help="Range officer / admin account (asked for the password)")] = None) -> None:
     """Show which events would auto-archive; with --apply, archive them.
 
     Auto-archive only marks events archived_auto in the database (files stay where they
@@ -585,6 +603,8 @@ def archive_cmd(ctx: typer.Context,
     """
     proj = _open(ctx)
     actor = _os_actor()
+    if apply:
+        _uid, actor = _officer_auth(proj, user)
     try:
         if apply:
             plan = apply_archive(proj, actor=actor)
@@ -593,7 +613,15 @@ def archive_cmd(ctx: typer.Context,
     except ArchiveError as e:
         raise _fail(str(e)) from e
     typer.echo(f"Archive rule: no detection above {plan.threshold} "
-               f"(calibration {plan.calibration_id})")
+               f"(calibration {plan.calibration.calibration_id}, approved by "
+               f"{plan.calibration.approved_by} on {plan.calibration.approved_at}, "
+               f"for {plan.calibration.model_name} {plan.calibration.model_version})")
+    if plan.skipped_stale_run:
+        typer.echo(f"{plan.skipped_stale_run} event(s) skipped: covered by an older run "
+                   "than the newest finished run")
+    if plan.skipped_model_mismatch:
+        typer.echo(f"{plan.skipped_model_mismatch} event(s) skipped: covering run is not "
+                   f"{plan.calibration.model_name} {plan.calibration.model_version}")
     typer.echo(f"{len(plan.events)} event(s) qualify: "
                + (", ".join(str(e) for e in plan.events) if plan.events else "none"))
     if plan.skipped_partial_coverage:
@@ -611,12 +639,14 @@ def archive_cmd(ctx: typer.Context,
 
 @app.command("archive-restore")
 def archive_restore_cmd(ctx: typer.Context, event_id: int, user: str) -> None:
-    """Restore one archived event to the pending queue (one logged action)."""
+    """Restore one archived event to the pending queue (one logged action).
+
+    USER is a range officer / admin account; the password is asked for."""
     proj = _open(ctx)
+    uid, actor = _officer_auth(proj, user)
     try:
-        uid = user_id_by_name(proj.conn, user)
-        restore_event(proj, event_id, user_id=uid, actor=_os_actor())
-    except (ArchiveError, UserError) as e:
+        restore_event(proj, event_id, user_id=uid, actor=actor)
+    except ArchiveError as e:
         raise _fail(str(e)) from e
     typer.echo(f"Event {event_id} restored to pending.")
 
@@ -638,12 +668,13 @@ def audit_sample_cmd(ctx: typer.Context,
 def audit_record_cmd(ctx: typer.Context, decision_id: int, result: str, user: str) -> None:
     """Record what a sampled archived frame actually contains.
 
-    Result is one of: empty_confirmed, animal_found, person_found, vehicle_found."""
+    Result is one of: empty_confirmed, animal_found, person_found, vehicle_found.
+    USER is a range officer / admin account; the password is asked for."""
     proj = _open(ctx)
+    uid, actor = _officer_auth(proj, user)
     try:
-        uid = user_id_by_name(proj.conn, user)
-        record_result(proj, decision_id, result, user_id=uid, actor=_os_actor())
-    except (AuditError, UserError) as e:
+        record_result(proj, decision_id, result, user_id=uid, actor=actor)
+    except AuditError as e:
         raise _fail(str(e)) from e
     typer.echo(f"Audit result recorded for archived frame {decision_id}: {result}")
 
