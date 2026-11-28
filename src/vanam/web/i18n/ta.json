@@ -1,5 +1,7 @@
 {
-  "_meta": {"status": "PLACEHOLDER - English shown. Tamil strings need a verified source and native review before use (D-044). Do not machine-translate."},
+  "_meta": {
+    "status": "PLACEHOLDER - English shown. Tamil strings need a verified source and native review before use (D-044). Do not machine-translate."
+  },
   "app_queue": "Queue",
   "log_in": "Log in",
   "log_out": "Log out",
@@ -24,5 +26,26 @@
   "restricted_badge": "restricted",
   "mock_banner": "MOCK MODEL OUTPUT - fake data for pipeline testing; nothing here is a real detection",
   "coverage_note": "do not treat as a complete review or archive basis",
-  "detection_coverage": "Detection coverage"
+  "detection_coverage": "Detection coverage",
+  "nav_review": "Review",
+  "nav_home": "Home",
+  "left": "{n} left",
+  "confirm": "Confirm",
+  "wrong": "Wrong",
+  "empty": "Empty",
+  "saved_undo": "Saved",
+  "what_is_it": "What is it?",
+  "cant_tell": "Can't tell",
+  "add_species": "Add species",
+  "model_score_hint": "model score, not a probability",
+  "no_images_yet": "No images yet",
+  "time_unknown_chip": "Time unknown",
+  "clock_fallback": "Clock fallback",
+  "partly_analysed": "Partly analysed",
+  "second_review_chip": "Second review",
+  "all_done": "All done",
+  "skipped_tab": "Skipped",
+  "pending_tab": "To review",
+  "ta_awaiting_review": "Tamil text awaiting review",
+  "login_title": "Log in"
 }
