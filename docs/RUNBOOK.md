@@ -200,6 +200,17 @@ stock_detector_weights = "weights/MDV6-apa-rtdetr-e.pth"
 stock_classifier_dir = "weights/speciesnet"
 ```
 
+Verify the downloads before first use (sha256):
+
+```
+MDV6-apa-rtdetr-e.pth                              8017129225455be75998195453282f1984aa1c46ebb77b05dd7db97f1bf79117
+speciesnet/full_image_88545560_22x8_v12_epoch_00153.pt  da4a3010e5d47cecd7db4936ddccd7f444ca6024df8e5bbe9cdd624c92277f7f
+```
+
+Model versions and sources: MegaDetector MDV6-apa-rtdetr-e (Zenodo record 15398270,
+Apache-2.0) and SpeciesNet v4.0.3b model folder via the speciesnet 5.0.6 package
+(google/cameratrapai, Apache-2.0; kaggle.com/models/google/speciesnet).
+
 Then `uv run vanam analyze` runs the stock models. The contract tests exercise the stock
 adapters when the weights exist (set VANAM_STOCK_DETECTOR_WEIGHTS and
 VANAM_STOCK_CLASSIFIER_DIR), and skip cleanly when they do not. Licences and the AGPL
