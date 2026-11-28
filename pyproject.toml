@@ -46,6 +46,7 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/vanam"]
+artifacts = ["src/vanam/web/static/**"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

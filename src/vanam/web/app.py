@@ -12,9 +12,17 @@ from __future__ import annotations
 import html
 import json
 import sqlite3
+from pathlib import Path
 
 from fastapi import FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    PlainTextResponse,
+    RedirectResponse,
+    Response,
+)
 
 from vanam.project import Project
 from vanam.review import (
@@ -93,7 +101,8 @@ def _esc(value) -> str:
     return html.escape(str(value))
 
 
-def create_app(project: Project) -> FastAPI:
+def create_app(project: Project, static_dir: Path | None = None) -> FastAPI:
+    static = static_dir if static_dir is not None else Path(__file__).parent / "static"
     web = WebApp(project)
     app = FastAPI(title="Vanam review", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.web = web
@@ -566,5 +575,23 @@ document.addEventListener('keydown', (ev) => {{
             return HTMLResponse(page("Cannot undo", f"<h1>Cannot undo</h1><p>{_esc(exc)}</p>"),
                                 status_code=400)
         return RedirectResponse("/", status_code=303)
+
+    # --- built SPA (registered last: the routes above take precedence) -----
+    @app.get("/{full_path:path}", response_model=None)
+    async def spa(full_path: str):
+        if full_path == "api" or full_path.startswith("api/"):
+            return JSONResponse({"detail": "Not Found"}, status_code=404)
+        index = static / "index.html"
+        if not index.is_file():
+            return PlainTextResponse(
+                'Frontend not built: run "npm --prefix frontend run build".', status_code=503)
+        if full_path.startswith("assets/"):
+            assets_root = (static / "assets").resolve()
+            target = (static / full_path).resolve()
+            if not target.is_relative_to(assets_root) or not target.is_file():
+                return JSONResponse({"detail": "Not Found"}, status_code=404)
+            return FileResponse(target)
+        return HTMLResponse(index.read_text(encoding="utf-8"),
+                            headers={"Cache-Control": "no-cache"})
 
     return app
