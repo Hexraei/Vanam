@@ -597,3 +597,34 @@ Final checks also prevent crop labels becoming event ground truth, show a mock b
 on no-suggestion event pages, remove the six-frame UI cap, show only current-run boxes,
 and bind newly generated archive calibration to detector weight hashes. Contract
 fixtures now cache each adapter for the session, avoiding repeated heavy model loads.
+
+## D-052: Publisher always-crop path is the evaluation baseline candidate
+
+Date: 2026-11-29 (baseline choice, no silent swap)
+
+SpeciesNet publishes two classifier variants: v4.0.3a (type always_crop, crops per
+supplied detection box in upstream preprocessing) and v4.0.3b (type full_image,
+ignores supplied boxes upstream; D-051). Vanam's adapter contract feeds detection
+boxes, so the always-crop variant is the publisher's own recipe for that contract and
+needs no Vanam-specific preprocessing. It is therefore the preferred baseline
+candidate for local frozen evaluation, ahead of 4.0.3b+vanam-crop-v1, whose explicit
+crop is a different input distribution from the publisher's full-image recipe (D-051).
+This is a packaging/baseline decision, not an accuracy claim: neither variant has been
+validated on Vanam's frozen local data, and publisher ensemble numbers do not transfer
+to either adapter path. Adoption still requires trusted generated prediction sets and
+officer activation (activation gating is now enforced on trusted prediction_set rows).
+
+No silent swap: existing 4.0.3b+vanam-crop-v1 analysis keeps its recorded component
+version, and the adapter reports 4.0.3a plainly because it follows the publisher
+path. Both variants remain usable; old results are not reattributed.
+
+Verified facts: classifier weight sha256
+d099632044e92a0446869e06e5eb282e24706d5266b4acf5b42f5f23e2b50ade (v4.0.3a
+always_crop_99710272_22x8_v12_epoch_00148.pt, downloaded via kagglehub
+google/speciesnet/pyTorch/v4.0.3a); upstream classifier source (speciesnet 5.0.6,
+preprocess lines 128-196) crops per box only in always_crop mode; stock contract
+suite passes against the 4.0.3a folder (6 passed, 20 deselected, CPU).
+Sources: https://www.kaggle.com/models/google/speciesnet and
+https://github.com/google/cameratrapai . Weight licence per the Kaggle/Zenodo
+listings is not settled for redistribution (see D-043 and the D-051 note); the stack
+is not distribution-cleared.
