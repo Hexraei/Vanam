@@ -7,42 +7,12 @@ from __future__ import annotations
 import re
 from urllib.parse import urlencode
 
-import pytest
 from fastapi.testclient import TestClient
 from test_grouping import add_capture, add_detection, ts
 
-from vanam.config import load_config
 from vanam.events.fusion import fuse_events
 from vanam.events.grouping import group_events
-from vanam.timeutil import now_utc
-from vanam.users import add_user
 from vanam.web.app import create_app
-
-
-@pytest.fixture
-def webenv(project):
-    toml = project.root / "vanam.toml"
-    toml.write_text(toml.read_text(encoding="utf-8").replace(
-        "# event_gap_seconds = 300", "event_gap_seconds = 300").replace(
-        "placeholder_thresholds_accepted = false",
-        "placeholder_thresholds_accepted = true"), encoding="utf-8")
-    project.config = load_config(project.root)
-    with project.conn:
-        project.conn.execute(
-            "INSERT INTO import_batch(started_at, finished_at, source_label, status) "
-            "VALUES (?, ?, 'test', 'complete')", (now_utc(), now_utc()))
-        project.conn.execute("INSERT INTO camera(code, name) VALUES ('C1', 'Cam One')")
-    add_user(project, "rani", "ranger", "rani-password-1")
-    add_user(project, "perumal", "protection", "perumal-password-1")
-    # A normal event with a suggestion, and a protection event.
-    cap1 = add_capture(project, utc=ts(0))
-    add_detection(project, cap1, "animal", 0.9, labels=[("deer", 0.9)])
-    cap2 = add_capture(project, utc=ts(3600))
-    add_detection(project, cap2, "person", 0.8)
-    run_id = group_events(project).run_id
-    fuse_events(project, run_id)
-    client = TestClient(create_app(project))
-    return project, client
 
 
 def login(client, name, password):
