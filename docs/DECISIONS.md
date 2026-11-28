@@ -410,3 +410,42 @@ Alternatives considered: monkeypatching torch.load inside the wrapper (fragile a
 their releases); vendoring the rtdetrv2_pytorch subtree into vanam (still possible if
 the AGPL install-time isolation lands that way); switching to sparrow-engine now
 (0.1.x, unverified label/output parity - deferred).
+
+## D-043: AGPL dependency exposure of the stock extra - facts, isolation done, distribution UNKNOWN
+
+Date: 2026-11-29 (overnight build, provisional - Navin to review; distribution question is
+Navin's call, possibly with legal advice)
+
+Facts (verified 2026-11-29 against the installed stock extra):
+
+- The stock extra installs two AGPL-3.0 packages: ultralytics 8.4.220 (required by
+  PytorchWildlife 1.3.1) and yolov5 7.0.10 (required by BOTH PytorchWildlife and
+  speciesnet 5.0.6). pip/uv cannot exclude them: they are hard install-time requirements.
+- Runtime import exposure after D-042: Vanam's detector path (MDV6) imports only the
+  Apache-2.0 rtdetrv2_pytorch subtree; neither ultralytics nor yolov5 is imported when
+  the detector loads or runs (verified: module list checked after load).
+- The classifier path is different: `from speciesnet import SpeciesNetClassifier` imports
+  yolov5 at runtime even though Vanam never runs SpeciesNet's bundled MDv5a detector
+  (verified: yolov5.* modules present in sys.modules after the import). yolov5 7.0.10 is
+  AGPL-3.0.
+- The model weights themselves are Apache-2.0 (MDV6 from Zenodo; SpeciesNet from
+  google/cameratrapai) with sha256 hashes pinned in docs/RUNBOOK.md.
+
+What this does and does not mean:
+
+- Vanam's own code is Navin's; the AGPL question is about distributing/operating a
+  combined work that includes ultralytics/yolov5. Whether a SaaS/backend deployment or a
+  distributed tool triggers AGPL obligations is a legal judgment this project does NOT
+  make. Distribution status: UNKNOWN, flagged for Navin.
+- Candidates to remove the AGPL chain entirely, NOT yet evaluated beyond surface facts:
+  - sparrow-engine 0.1.32 (Microsoft's stated successor to PytorchWildlife): top-level
+    deps are onnxruntime + numpy only, but its transitive dependency closure, model
+    support (MDV6-apa-rtdetr-e, SpeciesNet parity) and output compatibility are
+    UNVERIFIED. Its PyPI metadata carries no license expression; its repo license was
+    not re-checked this session. Do not treat it as AGPL-free on this evidence.
+  - Vendoring the rtdetrv2_pytorch subtree (Apache-2.0) for detection and replacing the
+    speciesnet package with a direct torch load of the classifier .pt (weights are
+    Apache-2.0) would remove both AGPL packages; this is real work and changes the
+    support boundary, deferred until Navin decides whether it is needed.
+- For now the stock extra is documented as containing AGPL-3.0 components; the mock
+  adapters remain the zero-AGPL default.
