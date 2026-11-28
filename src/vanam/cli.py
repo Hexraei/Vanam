@@ -807,26 +807,42 @@ def calibrate_cmd(ctx: typer.Context, labels: Path, run_id: int,
 def compare_models_cmd(ctx: typer.Context,
                        a: Annotated[int, typer.Option("--a")],
                        b: Annotated[int, typer.Option("--b")],
-                       predictions_a: Annotated[Path, typer.Option("--predictions-a")],
-                       predictions_b: Annotated[Path, typer.Option("--predictions-b")],
-                       min_accuracy: Annotated[float, typer.Option("--min-accuracy")],
-                       max_regression: Annotated[float, typer.Option("--max-regression")],
-                       test: str = "frozen") -> None:
+                       predictions_a: Annotated[Path | None,
+                                                typer.Option("--predictions-a")] = None,
+                       predictions_b: Annotated[Path | None,
+                                                typer.Option("--predictions-b")] = None,
+                       min_accuracy: Annotated[float, typer.Option("--min-accuracy")] = 0.0,
+                       max_regression: Annotated[float, typer.Option("--max-regression")] = 0.0,
+                       test: str = "frozen",
+                       set_a: Annotated[int | None, typer.Option("--set-a")] = None,
+                       set_b: Annotated[int | None, typer.Option("--set-b")] = None) -> None:
     """Compare registered classifiers on all labelled frozen events, no fitting.
 
     Prediction JSON maps event ids to lists of predicted labels. Keep these local.
     """
     from vanam.model_control import ControlError, compare_models
+    from vanam.predictions import PredictError
 
     if test != "frozen":
         raise _fail("only --test frozen is allowed")
     p = _open(ctx)
     try:
-        pa = {int(k): v for k, v in json.loads(predictions_a.read_text()).items()}
-        pb = {int(k): v for k, v in json.loads(predictions_b.read_text()).items()}
+        if (set_a is None) != (set_b is None):
+            raise ControlError("pass both --set-a and --set-b, or neither")
+        if set_a is None and (predictions_a is None or predictions_b is None):
+            raise ControlError("pass --predictions-a/--predictions-b JSON files, or "
+                               "trusted --set-a/--set-b ids from vanam model predict")
+        pa: dict[int, list] = {}
+        pb: dict[int, list] = {}
+        if predictions_a is not None:
+            pa = {int(k): v for k, v in json.loads(predictions_a.read_text()).items()}
+        if predictions_b is not None:
+            pb = {int(k): v for k, v in json.loads(predictions_b.read_text()).items()}
+        sets = (set_a, set_b) if set_a is not None and set_b is not None else None
         eid = compare_models(p, a=a, b=b, predictions_a=pa, predictions_b=pb,
-                             min_accuracy=min_accuracy, max_regression=max_regression, user_id=None)
-    except (ControlError, OSError, ValueError, AttributeError) as e:
+                             min_accuracy=min_accuracy, max_regression=max_regression,
+                             user_id=None, prediction_sets=sets)
+    except (ControlError, PredictError, OSError, ValueError, AttributeError) as e:
         raise _fail(str(e)) from e
     row = p.conn.execute("SELECT passed,metrics_json FROM evaluation_result WHERE id=?",
                          (eid,)).fetchone()
@@ -861,6 +877,20 @@ def model_register_cmd(ctx: typer.Context, package: Path) -> None:
                        (f"candidate_manifest_sha256:{candidate}", hashlib.sha256(
                            (package / "manifest.json").read_bytes()).hexdigest()))
     typer.echo(f"Candidate {candidate} registered; licence approval required before activation.")
+
+
+@model_app.command("predict")
+def model_predict_cmd(ctx: typer.Context, candidate: int, user: str) -> None:
+    """Generate trusted frozen predictions for a registered package (authenticated)."""
+    from vanam.predictions import PredictError, generate_predictions
+
+    p = _open(ctx)
+    uid, _actor = _officer_auth(p, user)
+    try:
+        set_id = generate_predictions(p, candidate, user_id=uid)
+    except PredictError as e:
+        raise _fail(str(e)) from e
+    typer.echo(f"prediction_set {set_id} generated and recorded (append-only).")
 
 
 @model_app.command("licence-approve")

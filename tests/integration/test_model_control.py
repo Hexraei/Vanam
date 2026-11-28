@@ -6,7 +6,15 @@ from test_calibration import sample  # noqa: F401
 from test_datasets import labelled  # noqa: F401
 from test_splits import sproject  # noqa: F401
 
-from vanam.model_control import ControlError, activate, compare_models, register_candidate, rollback
+from vanam.model_control import (
+    ControlError,
+    _frozen,
+    activate,
+    compare_models,
+    register_candidate,
+    rollback,
+    truth_snapshot_sha256,
+)
 
 
 def candidate(p, name, ok=True):
@@ -15,13 +23,48 @@ def candidate(p, name, ok=True):
                               licence_chain_ok=ok)
 
 
+def _synthetic_set(p, candidate_id, weights):
+    truth = _frozen(p)
+    payload = {'schema_version': 1, 'candidate_id': candidate_id,
+               'truth_snapshot_sha256': truth_snapshot_sha256(truth),
+               'predictions': {str(k): sorted(v[0]) for k, v in truth.items()}}
+    import hashlib as _h
+    sha = _h.sha256(json.dumps(payload['predictions'], sort_keys=True).encode()).hexdigest()
+    cur = p.conn.execute(
+        "INSERT INTO prediction_set(candidate_id, role, generated_at, generated_by, "
+        "generator_version, schema_version, weights_sha256, truth_snapshot_sha256, "
+        "predictions_json, predictions_sha256, model_run_id) VALUES (?, 'classifier', "
+        "'2026-01-01', NULL, 'vanam-predict-1', 1, ?, ?, ?, ?, NULL)",
+        (candidate_id, weights, payload['truth_snapshot_sha256'],
+         json.dumps(payload, sort_keys=True), sha))
+    return cur.lastrowid
+
+
 def compare(p, a, b):
     eid = p.conn.execute('SELECT id FROM event').fetchone()[0]
     p.conn.execute("UPDATE split_assignment SET split='test_frozen'")
     p.conn.commit()
+    weights = {r['id']: r['weights_sha256'] for r in p.conn.execute(
+        'SELECT id, weights_sha256 FROM candidate_model')}
+    sa = _synthetic_set(p, a, weights[a])
+    sb = _synthetic_set(p, b, weights[b])
     return compare_models(p, a=a, b=b, predictions_a={eid: ['elephant']},
                           predictions_b={eid: ['elephant']},
-                          min_accuracy=0.5, max_regression=0, user_id=None)
+                          min_accuracy=0.5, max_regression=0, user_id=None,
+                          prediction_sets=(sa, sb))
+
+
+def test_raw_json_evaluation_cannot_activate(labelled):  # noqa: F811
+    p, eid, aid, uid = labelled
+    a, b = candidate(p, 'old'), candidate(p, 'new')
+    p.conn.execute("UPDATE app_user SET role='range_officer' WHERE id=?", (uid,))
+    p.conn.execute("UPDATE split_assignment SET split='test_frozen'")
+    p.conn.commit()
+    compare_models(p, a=a, b=b, predictions_a={eid: ['elephant']},
+                   predictions_b={eid: ['elephant']}, min_accuracy=0.5,
+                   max_regression=0, user_id=None)
+    with pytest.raises(ControlError, match='trusted prediction_set'):
+        activate(p, b, user_id=uid)
 
 
 def test_activation_needs_officer_and_passed_gate(labelled):  # noqa: F811

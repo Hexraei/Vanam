@@ -207,7 +207,9 @@ class StockClassifier(Classifier):
     def info(self) -> ComponentInfo:
         return ComponentInfo(
             role="classifier", name="SpeciesNet",
-            version=f"{self._model.model_info.version}+vanam-crop-v1",
+            version=(self._model.model_info.version + "+vanam-crop-v1"
+                     if self._model.model_info.type_ == "full_image"
+                     else self._model.model_info.version),
             label_set_id=f"speciesnet-{self._model.model_info.version}",
             weights_sha256=[_sha256(Path(self._model.model_info.classifier))],
             license="Apache-2.0", use_restriction=None, source_url=SPECIESNET_SOURCE)
@@ -229,19 +231,22 @@ class StockClassifier(Classifier):
                 with Image.open(item.path) as im:
                     img = im.convert("RGB")
                 bboxes = None
-                if item.box is not None:
+                box = item.box
+                if self._model.model_info.type_ == "always_crop" and box is None:
+                    box = (0.0, 0.0, 1.0, 1.0)  # contract: no box = whole image
+                if box is not None:
                     if self._model.model_info.type_ == "full_image":
                         # SpeciesNet full_image ignores bboxes. Honor our crop contract
                         # before its own border-crop/resize preprocessing (D-051).
-                        x, y, w, h = item.box
+                        x, y, w, h = box
                         width, height = img.size
                         left, top = int(x * width), int(y * height)
                         right = max(left + 1, min(width, int((x + w) * width)))
                         bottom = max(top + 1, min(height, int((y + h) * height)))
                         img = img.crop((left, top, right, bottom))
                     else:
-                        bboxes = [BBox(xmin=item.box[0], ymin=item.box[1],
-                                       width=item.box[2], height=item.box[3])]
+                        bboxes = [BBox(xmin=box[0], ymin=box[1],
+                                       width=box[2], height=box[3])]
                 crops = self._model.preprocess(img, bboxes)
                 predictions = self._model.batch_predict([item.path], [crops],
                                                         num_classes=5)
