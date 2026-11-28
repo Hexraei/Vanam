@@ -42,6 +42,7 @@ from vanam.timestamps import (
     time_quality_summary,
     utc_iso_to_local,
 )
+from vanam.timeutil import now_utc
 from vanam.users import (
     ROLES,
     AuthError,
@@ -499,6 +500,31 @@ def runs_cmd(ctx: typer.Context) -> None:
         typer.echo(f"        detector {det['name']} {det['version']}"
                    + (f"; classifier {cls['name']} {cls['version']}" if cls else "")
                    + f"; frames done {r['done']}, errors {r['errors']}")
+
+
+export_app = typer.Typer(no_args_is_help=True, help="Export reports and datasets.")
+app.add_typer(export_app, name="export")
+
+
+@export_app.command("report")
+def export_report_cmd(ctx: typer.Context,
+                      out: Annotated[Path | None, typer.Option(
+                          help="Output folder (default exports/<date>/report).")] = None
+                      ) -> None:
+    """Range report (CSV + HTML). Refuses mock analysis; person/vehicle events counted,
+    never imaged."""
+    from vanam.export.report import ExportError, export_report
+
+    proj = _open(ctx)
+    out_dir = out or (proj.root / "exports" / now_utc()[:10] / "report")
+    try:
+        res = export_report(proj, out_dir)
+    except ExportError as e:
+        raise _fail(str(e), code=2) from e
+    typer.echo(f"Wrote {res.csv_path}")
+    typer.echo(f"Wrote {res.html_path}")
+    for item in res.checklist:
+        typer.echo(f"checklist: {item}")
 
 
 @app.command("batches")
