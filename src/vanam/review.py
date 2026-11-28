@@ -94,7 +94,8 @@ def _refresh_state(conn: sqlite3.Connection, event_id: int) -> str:
 
 def record_review(proj: Project, event_id: int, action: str, *, user_id: int,
                   labels: list[str] | None = None, rejected_suggestion_ids: list[int] | None = None,
-                  note: str | None = None, actor: str = "web") -> int:
+                  note: str | None = None, actor: str = "web",
+                  detection_id: int | None = None) -> int:
     """Append one review action. Accept/correct carry the confirmed label set; reject carries
     the suggestion ids the ranger says are wrong (negative-only, never a label)."""
     if action not in ACTIONS:
@@ -105,6 +106,16 @@ def record_review(proj: Project, event_id: int, action: str, *, user_id: int,
         raise ReviewError(f"event {event_id} not found")
     if action in ("accept", "correct") and not labels:
         raise ReviewError(f"{action} needs at least one label")
+    if detection_id is not None:
+        linked = conn.execute(
+            "SELECT 1 FROM detection d JOIN frame f ON f.id=d.frame_id "
+            "JOIN capture c ON c.media_id=f.media_id JOIN event_capture ec "
+            "ON ec.capture_id=c.id WHERE d.id=? AND ec.event_id=?",
+            (detection_id, event_id)).fetchone()
+        if not linked:
+            raise ReviewError("detection does not belong to this event")
+        if action != "correct" or not labels or len(labels) != 1:
+            raise ReviewError("box-specific annotation needs Correct and exactly one label")
     with conn:
         previous = _latest_action(conn, event_id)
         if previous is not None:
@@ -117,8 +128,9 @@ def record_review(proj: Project, event_id: int, action: str, *, user_id: int,
         assert action_id is not None
         for label in labels or []:
             conn.execute(
-                "INSERT INTO event_observation(review_action_id, species_id, free_text_label) "
-                "VALUES (?, NULL, ?)", (action_id, label))
+                "INSERT INTO event_observation(review_action_id, species_id, "
+                "free_text_label, detection_id) "
+                "VALUES (?, NULL, ?, ?)", (action_id, label, detection_id))
         for sid in rejected_suggestion_ids or []:
             suggestion = conn.execute(
                 "SELECT label FROM event_suggestion WHERE id=? AND event_id=?",

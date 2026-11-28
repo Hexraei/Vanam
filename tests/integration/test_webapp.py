@@ -292,3 +292,36 @@ def test_event_page_has_focus_frame_thumbstrip_and_sticky_controls(webenv):
     assert r2.status_code == 200 and "frame 2 of" in r2.text
     r3 = client.get(f"/events/{multi['event_id']}?f=99")  # out of range clamps
     assert r3.status_code == 200
+
+
+def test_reject_prompts_for_identity_and_stays_negative_only(webenv):
+    p, client = webenv
+    login(client, 'rani', 'rani-password-1')
+    body = client.get('/events/1').text
+    assert 'value="reject"' in body
+    response = client.post('/events/1/review', data={
+        'csrf': csrf_from(body), 'action': 'reject', 'labels': ['deer']})
+    assert 'What is it?' in response.text
+    action = p.conn.execute("SELECT * FROM review_action ORDER BY id DESC").fetchone()
+    assert action['action'] == 'reject'
+    assert p.conn.execute('SELECT count(*) FROM event_observation').fetchone()[0] == 0
+    assert p.conn.execute('SELECT count(*) FROM event_rejection').fetchone()[0] == 1
+
+
+def test_box_specific_correction_validates_event_and_saves_link(webenv):
+    p, client = webenv
+    login(client, 'rani', 'rani-password-1')
+    did = p.conn.execute('SELECT min(id) FROM detection').fetchone()[0]
+    body = client.get('/events/1').text
+    response = client.post('/events/1/review', data={
+        'csrf': csrf_from(body), 'action': 'correct', 'extra_labels': 'elephant',
+        'detection_id': str(did)})
+    assert response.status_code == 200
+    obs = p.conn.execute('SELECT * FROM event_observation ORDER BY id DESC').fetchone()
+    assert obs['detection_id'] == did
+    foreign = p.conn.execute('SELECT max(id) FROM detection').fetchone()[0]
+    body = client.get('/events/1').text
+    response = client.post('/events/1/review', data={
+        'csrf': csrf_from(body), 'action': 'correct', 'extra_labels': 'elephant',
+        'detection_id': str(foreign)})
+    assert response.status_code == 400
