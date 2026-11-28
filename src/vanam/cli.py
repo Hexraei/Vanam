@@ -836,6 +836,8 @@ app.add_typer(model_app, name="model")
 @model_app.command("register")
 def model_register_cmd(ctx: typer.Context, package: Path) -> None:
     """Validate manifest/hashes, then register. Licence chain stays unapproved."""
+    import hashlib
+
     from vanam.model_control import register_candidate
     from vanam.models.package import inspect_package
     from vanam.models.registry import ModelUnavailable
@@ -850,6 +852,9 @@ def model_register_cmd(ctx: typer.Context, package: Path) -> None:
     with p.conn:
         p.conn.execute("INSERT INTO app_setting(key,value) VALUES (?,?)",
                        (f"candidate_path:{candidate}", str(package.resolve())))
+        p.conn.execute("INSERT INTO app_setting(key,value) VALUES (?,?)",
+                       (f"candidate_manifest_sha256:{candidate}", hashlib.sha256(
+                           (package / "manifest.json").read_bytes()).hexdigest()))
     typer.echo(f"Candidate {candidate} registered; licence approval required before activation.")
 
 
@@ -872,12 +877,21 @@ def model_licence_cmd(ctx: typer.Context, candidate: int, user: str) -> None:
 @model_app.command("activate")
 def model_activate_cmd(ctx: typer.Context, candidate: int, user: str) -> None:
     from vanam.model_control import ControlError, activate
+    from vanam.models.package import load_package
+    from vanam.models.registry import ModelUnavailable
 
     p = _open(ctx)
     uid, _actor = _officer_auth(p, user)
     try:
+        package = p.conn.execute("SELECT value FROM app_setting WHERE key=?",
+                                 (f"candidate_path:{candidate}",)).fetchone()
+        model = p.conn.execute("SELECT role FROM candidate_model WHERE id=?",
+                               (candidate,)).fetchone()
+        if package is None or model is None:
+            raise ControlError("register a verified runnable package before activation")
+        load_package(Path(package['value']), model['role'])
         activate(p, candidate, user_id=uid)
-    except ControlError as e:
+    except (ControlError, ModelUnavailable) as e:
         raise _fail(str(e)) from e
     typer.echo(f"Candidate {candidate} activated in the registry.")
 
@@ -893,6 +907,20 @@ def model_rollback_cmd(ctx: typer.Context, role: str, user: str) -> None:
     except ControlError as e:
         raise _fail(str(e)) from e
     typer.echo(f"Restored candidate {previous} in the registry.")
+
+
+@app.command("benchmark")
+def benchmark_cmd(ctx: typer.Context,
+                  folder: Annotated[Path, typer.Option("--folder")], limit: int = 50) -> None:
+    """Measure this machine on a representative folder, not a field performance claim."""
+    from vanam.benchmark import benchmark
+    from vanam.models.registry import ModelUnavailable
+
+    try:
+        result = benchmark(_open(ctx), folder, limit=limit)
+    except (ValueError, OSError, ModelUnavailable) as e:
+        raise _fail(str(e)) from e
+    typer.echo(json.dumps(result, sort_keys=True, indent=2))
 
 
 splits_app = typer.Typer(no_args_is_help=True, help="Persist leakage-safe dataset splits.")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -57,6 +58,11 @@ def _active_spec(project: Any, role: str, fallback: str) -> str:
         raise ModelUnavailable("active candidate has no verified package path; refusing fallback")
     from vanam.models.package import inspect_package
     manifest = inspect_package(Path(path["value"]), role)
+    recorded = project.conn.execute("SELECT value FROM app_setting WHERE key=?",
+        (f"candidate_manifest_sha256:{row['candidate_id']}",)).fetchone()
+    if recorded is None or hashlib.sha256(
+            (Path(path["value"]) / "manifest.json").read_bytes()).hexdigest() != recorded[0]:
+        raise ModelUnavailable("active manifest changed since registration")
     if manifest["weights"][0]["sha256"] != row["weights_sha256"]:
         raise ModelUnavailable("active package changed since registration")
     return "package:" + path["value"]
