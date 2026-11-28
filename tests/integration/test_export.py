@@ -93,3 +93,63 @@ def test_report_refuses_when_nothing_analyzed(exportenv, tmp_path):
     group_events(exportenv)
     with pytest.raises(ExportError):
         export_report(exportenv, tmp_path / "exports")
+
+
+def test_camtrap_dp_validates_and_respects_privacy(exportenv, tmp_path):
+    from vanam.export.camtrap_dp import export_camtrap_dp
+
+    exportenv.conn.execute("UPDATE camera SET lat=12.9, lon=80.2 WHERE code='C1'")
+    run_id = _nonmock_run(exportenv)
+    cap1 = add_capture(exportenv, utc=ts(0))
+    add_detection(exportenv, cap1, "animal", 0.9, labels=[("deer", 0.9)],
+                  model_run_id=run_id)
+    cap2 = add_capture(exportenv, utc=ts(3600))
+    add_detection(exportenv, cap2, "person", 0.8, model_run_id=run_id)
+    exportenv.conn.execute("UPDATE capture SET restricted=1 WHERE id=?", (cap2,))
+    gr = group_events(exportenv).run_id
+    fuse_events(exportenv, gr)
+    record_review(exportenv, 1, "accept", user_id=1, labels=["sambar deer"])
+
+    res = export_camtrap_dp(exportenv, tmp_path / "camtrap")
+    assert res.package_path.is_file()
+    media = (res.out_dir / "media.csv").read_text(encoding="utf-8")
+    obs = (res.out_dir / "observations.csv").read_text(encoding="utf-8")
+    dep = (res.out_dir / "deployments.csv").read_text(encoding="utf-8")
+    # restricted capture's media row excluded; its event observation kept as a count
+    assert f"med-{cap2}" not in media
+    assert f"med-{cap1}" in media
+    assert "sambar deer" in obs and "human" in obs
+    assert "machine" in obs
+    assert "12.9" in dep
+    # G7: the package validates against the vendored Camtrap DP 1.0.2 schemas
+    assert res.validation_errors == [], res.validation_errors
+
+
+def test_camtrap_dp_missing_fields_become_checklist_not_guesses(exportenv, tmp_path):
+    from vanam.export.camtrap_dp import export_camtrap_dp
+
+    run_id = _nonmock_run(exportenv)  # camera C1 has no coordinates
+    cap1 = add_capture(exportenv, utc=None)  # no capture time
+    add_detection(exportenv, cap1, "animal", 0.9, labels=[("deer", 0.9)],
+                  model_run_id=run_id)
+    gr = group_events(exportenv).run_id
+    fuse_events(exportenv, gr)
+    res = export_camtrap_dp(exportenv, tmp_path / "camtrap")
+    text = "\n".join(res.checklist)
+    assert "coordinates missing" in text
+    assert "capture time missing" in text or "no captures with known times" in text
+    assert res.validation_errors  # invalid against the spec, and we say so
+
+
+def test_camtrap_dp_refuses_mock(exportenv, tmp_path):
+    from vanam.export.camtrap_dp import export_camtrap_dp
+
+    run_id = _nonmock_run(exportenv, is_mock=1)
+    exportenv.conn.execute("UPDATE model_run SET adapter='mock' WHERE id=?", (run_id,))
+    cap1 = add_capture(exportenv, utc=ts(0))
+    add_detection(exportenv, cap1, "animal", 0.9, labels=[("deer", 0.9)],
+                  model_run_id=run_id)
+    gr = group_events(exportenv).run_id
+    fuse_events(exportenv, gr)
+    with pytest.raises(ExportError, match="MOCK"):
+        export_camtrap_dp(exportenv, tmp_path / "camtrap")

@@ -527,6 +527,33 @@ def export_report_cmd(ctx: typer.Context,
         typer.echo(f"checklist: {item}")
 
 
+@export_app.command("camtrap-dp")
+def export_camtrap_cmd(ctx: typer.Context,
+                       out: Annotated[Path | None, typer.Option(
+                           help="Output folder (default exports/<date>/camtrap-dp).")
+                       ] = None) -> None:
+    """Camtrap DP 1.0.2 export (datapackage.json + CSVs), validated with frictionless.
+    Restricted media are excluded; missing required fields are reported, not guessed."""
+    from vanam.export.camtrap_dp import export_camtrap_dp
+    from vanam.export.report import ExportError
+
+    proj = _open(ctx)
+    out_dir = out or (proj.root / "exports" / now_utc()[:10] / "camtrap-dp")
+    try:
+        res = export_camtrap_dp(proj, out_dir)
+    except ExportError as e:
+        raise _fail(str(e), code=2) from e
+    typer.echo(f"Wrote {res.package_path}")
+    for item in res.checklist:
+        typer.echo(f"checklist: {item}")
+    if res.validation_errors:
+        for err in res.validation_errors[:20]:
+            typer.echo(f"validation: {err}")
+        raise _fail("export written but does NOT validate against Camtrap DP 1.0.2; "
+                    "fix the checklist items and re-export", code=2)
+    typer.echo("Validates against Camtrap DP 1.0.2 (frictionless, vendored schemas).")
+
+
 @app.command("batches")
 def batches_cmd(ctx: typer.Context) -> None:
     """List import batches with status, problems and second-copy state."""
