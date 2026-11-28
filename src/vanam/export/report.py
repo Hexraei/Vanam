@@ -68,10 +68,10 @@ def _check_not_mock(conn: sqlite3.Connection, run_id: int) -> None:
 
 def _final_labels(conn: sqlite3.Connection, event_id: int) -> tuple[str, list[str]]:
     """Latest non-superseded accept/correct labels, or ('machine', [top suggestion])."""
-    action = conn.execute(
-        "SELECT * FROM review_action WHERE event_id=? AND action IN ('accept','correct') "
-        "ORDER BY id DESC LIMIT 1", (event_id,)).fetchone()
-    if action is not None:
+    from vanam.review import _latest_action
+
+    action = _latest_action(conn, event_id)
+    if action is not None and action["action"] in ("accept", "correct"):
         rows = conn.execute(
             "SELECT COALESCE(s.common_en, eo.free_text_label) AS label "
             "FROM event_observation eo LEFT JOIN species s ON s.id=eo.species_id "

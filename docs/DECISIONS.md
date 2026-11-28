@@ -488,3 +488,22 @@ Migration 005 relaxes the baseline immutable-assignment trigger only for the spl
 column, as section 7A.5 permits logged exceptions. All existing evaluations receive
 append-only invalidations on such a move, deliberately conservative until exact
 per-evaluation membership is available. No evaluation evidence is deleted.
+
+## D-046: Label/reference datasets, frozen labels stay local
+
+Date: 2026-11-29 (implementation choice, subject to Navin review)
+
+Dataset exports are immutable manifests, not copied media or generated crops. They
+carry source hashes/paths, reviewer/role/time, action, grouping, timestamp quality and
+machine suggestion/model provenance. Event labels are weak; only explicit detection
+links can produce confirmed/gold crop labels. No inferred crop targets. Reject-only
+items go to a relabel file, never a crop target. Frozen labels remain in SQLite only;
+calibration references are separate from train/val. Consent and privacy gate events.
+
+Undo/correction appends invalidations without editing prior snapshots. Export and
+invalidation reports reconcile permission/privacy changes. Consumers must check the
+ledger before using old datasets. No claim of department authority or source-media
+licence is inferred from the allowed flag. Box-specific annotation UI and independent
+second-review sampling remain unfinished; this slice supports their provenance but
+does not claim those workflows complete. Also fixed report labels resurrecting undone
+accept/correct actions and a reject SQL CHECK failure for linked suggestions.
