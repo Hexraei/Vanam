@@ -224,7 +224,11 @@ dependency caveat are recorded in docs/DECISIONS.md (D-040).
 See `docs/PHASE0.md` for order, required labels, authority, commands and limitations.
 All split proportions/buffer/seed are required config, with no silent production defaults.
 `vanam splits assign`; `vanam export dataset NEW_FOLDER`; `vanam dataset-invalidations`;
-`vanam calibrate`; `vanam compare-models`; `vanam model register|licence-approve|activate|rollback`.
+`vanam calibrate`; `vanam model register PACKAGE`; `vanam model predict CANDIDATE OFFICER`
+(trusted, append-only prediction sets on frozen test frames); `vanam compare-models --set-a A
+--set-b B` (raw JSON accepted for exploration only); `vanam model
+licence-approve|activate|rollback`. Activation refuses evaluations not built from trusted
+prediction_set rows: user-authored prediction JSON alone can never gate activation.
 Use each command's `--help` for exact arguments. Dataset exports are reference/label manifests,
 not cropped images. Frozen labels remain local; calibration labels are never training input.
 The model comparison currently supports event classifiers only, not detector box evaluation.
@@ -240,7 +244,10 @@ subsequent analysis. Package loaders never execute arbitrary package-supplied Py
 - [x] Frozen classifier comparison: exact coverage, class/camera metrics, event miss regression.
 - [x] Activation role/licence/evidence gates; audit, baseline check and one-action rollback.
 - [x] Explicit box-specific correction, seeded independent second-review CLI and disagreement ledger.
-- [ ] Actual delivered-package contract run and dedicated second-review UI.
+- [x] Actual delivered-package contract run (SpeciesNet 4.0.3b and always-crop 4.0.3a).
+- [x] Trusted prediction loop with real packages: register -> predict -> compare ->
+      licence gate -> activate -> registry override -> rollback, plus tampered-hash refusal.
+- [ ] Dedicated second-review UI.
 - [ ] Detector frame/box recall and probability calibration diagnostics on local held-out data.
 
 ### G8 Phase 0
@@ -252,7 +259,7 @@ Stock adapter contract success and synthetic tests are not substitutes.
 
 ## Verified build checks, 2026-11-29
 
-Default environment (no stock weight variables): `uv run pytest -q` passes 292 tests,
+Default environment (no stock weight variables): `uv run pytest -q` passes 297 tests,
 with 13 stock contract tests skipped because weights are not configured. Ruff and mypy
 are separate checks. Explicit downloaded-weight checks are separate, not contradictory:
 
@@ -266,11 +273,19 @@ OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
 VANAM_STOCK_CLASSIFIER_DIR=/path/speciesnet \
 uv run pytest tests/contract/test_model_contract.py -q -k 'stock and classifier'
 # 6 passed, 20 deselected
+
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+VANAM_SPECIESNET_A_DIR=/path/speciesnet-4.0.3a VANAM_SPECIESNET_B_DIR=/path/speciesnet \
+uv run pytest tests/integration/test_candidate_loop.py -q
+# 2 passed (real packages, trusted end-to-end loop)
 ```
 
 Measured test environment: Linux CPU, Python 3.11.18, torch 2.15.0, torchvision 0.29.2,
-PytorchWildlife 1.3.1, speciesnet 5.0.6. Model folder v4.0.3b, adapter version
-4.0.3b+vanam-crop-v1 (D-051). Adapter contract success is not accuracy validation.
+PytorchWildlife 1.3.1, speciesnet 5.0.6. Model folders v4.0.3b (adapter version
+4.0.3b+vanam-crop-v1, D-051) and v4.0.3a always_crop (plain version, publisher crop
+path; classifier sha256 d099632044e92a0446869e06e5eb282e24706d5266b4acf5b42f5f23e2b50ade).
+D-052 prefers the 4.0.3a publisher crop path as the evaluation baseline candidate;
+no existing results are reattributed. Adapter contract success is not accuracy validation.
 The downloaded full-image classifier is explicitly cropped for Vanam's detection-box
 contract. This differs from upstream full-image preprocessing expectations; evaluate
 on local data before treating it as an appropriate operational baseline.
