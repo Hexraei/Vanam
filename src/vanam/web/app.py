@@ -33,6 +33,7 @@ from vanam.review import (
     undo_last,
 )
 from vanam.users import AuthError, authenticate
+from vanam.web.i18n import LANG_COOKIE, lang_from_cookies, t
 
 SESSION_COOKIE = "vanam_session"
 SESSION_TTL_S = 12 * 3600
@@ -190,39 +191,53 @@ def create_app(project: Project) -> FastAPI:
         return scheme in ("http", "https") and rest == host
 
     def page(title: str, body: str, user=None, mock: bool = False,
-             coverage: str | None = None, main_class: str = "") -> str:
-        banner = ('<div class="banner">MOCK MODEL OUTPUT - fake data for pipeline testing; '
-                  'nothing here is a real detection</div>') if mock else ""
-        cov = (f'<div class="cov {_esc(coverage)}">Detection coverage: {_esc(coverage)}'
-               + (" - do not treat as a complete review or archive basis"
+             coverage: str | None = None, main_class: str = "", lang: str = "en") -> str:
+        banner = f'<div class="banner">{_esc(t(lang, "mock_banner"))}</div>' if mock else ""
+        cov = (f'<div class="cov {_esc(coverage)}">{_esc(t(lang, "detection_coverage"))}: '
+               f'{_esc(coverage)}'
+               + (f" - {_esc(t(lang, 'coverage_note'))}"
                   if coverage in ("partial", "none") else "") + "</div>") if coverage else ""
         who = (f'{_esc(user["name"])} ({_esc(user["role"])}) '
                '<form class="inline" method="post" action="/logout">'
-               '<button type="submit">Log out</button></form>') if user else ""
-        return (f"<!doctype html><html><head><meta charset='utf-8'><title>{_esc(title)}</title>"
+               f'<button type="submit">{_esc(t(lang, "log_out"))}</button></form>'
+               ) if user else ""
+        langs = " <a href='/lang/en'>EN</a> | <a href='/lang/ta'>TA</a>"
+        return (f"<!doctype html><html lang='{_esc(lang)}'><head><meta charset='utf-8'>"
+                f"<title>{_esc(title)}</title>"
                 f"<style>{CSS}</style></head><body>"
-                f"<header><b>Vanam</b> <a href='/'>Queue</a><span>{who}</span></header>"
+                f"<header><b>Vanam</b> <a href='/'>{_esc(t(lang, 'app_queue'))}</a>"
+                f"{langs}<span>{who}</span></header>"
                 f"{banner}{cov}<main class='{main_class}'>{body}</main></body></html>")
+
+    @app.get("/lang/{code}")
+    async def set_lang(code: str, request: Request):
+        resp = RedirectResponse(request.headers.get("referer") or "/", status_code=303)
+        if code in ("en", "ta"):
+            resp.set_cookie(LANG_COOKIE, code, httponly=True, samesite="strict")
+        return resp
 
     # --- auth ---------------------------------------------------------
     @app.get("/login", response_class=HTMLResponse)
     async def login_form(request: Request):
-        return page("Log in", """
-<h1>Log in</h1>
+        lang = lang_from_cookies(dict(request.cookies))
+        return page(t(lang, "log_in"), f"""
+<h1>{_esc(t(lang, "log_in"))}</h1>
 <form method="post" action="/login">
-<label class="lab">Name <input name="username" autofocus></label>
-<label class="lab">Password <input name="password" type="password"></label>
-<button class="act" type="submit">Log in</button>
-</form>""")
+<label class="lab">{_esc(t(lang, "name"))} <input name="username" autofocus></label>
+<label class="lab">{_esc(t(lang, "password"))} <input name="password" type="password"></label>
+<button class="act" type="submit">{_esc(t(lang, "log_in"))}</button>
+</form>""", lang=lang)
 
     @app.post("/login")
     async def login(request: Request, username: str = Form(""), password: str = Form("")):
         try:
             user = authenticate(web.project, username.strip(), password)
         except AuthError as e:
-            return HTMLResponse(page("Log in",
-                                     f"<h1>Log in</h1><p>{_esc(e)}</p>"
-                                     "<p><a href='/login'>Try again</a></p>"),
+            lang = lang_from_cookies(dict(request.cookies))
+            return HTMLResponse(page(t(lang, "log_in"),
+                                     f"<h1>{_esc(t(lang, 'log_in'))}</h1><p>{_esc(e)}</p>"
+                                     f"<p><a href='/login'>{_esc(t(lang, 'try_again'))}"
+                                     "</a></p>", lang=lang),
                                 status_code=403)
         token = web.make_session(user.id)
         resp = RedirectResponse("/", status_code=303)
@@ -241,6 +256,7 @@ def create_app(project: Project) -> FastAPI:
         user = require_user(request)
         if not isinstance(user, sqlite3.Row):
             return user
+        lang = lang_from_cookies(dict(request.cookies))
         items = queue_events(web.project)
         mock = web.conn.execute(
             "SELECT is_mock FROM model_run ORDER BY id DESC LIMIT 1").fetchone()
@@ -248,15 +264,15 @@ def create_app(project: Project) -> FastAPI:
         for it in items:
             flags = []
             if it.has_person:
-                flags.append("person")
+                flags.append(t(lang, "flag_person"))
             if it.has_vehicle:
-                flags.append("vehicle")
+                flags.append(t(lang, "flag_vehicle"))
             if it.time_unknown:
-                flags.append("time unknown")
+                flags.append(t(lang, "time_unknown"))
             if it.analysis_coverage != "complete":
                 flags.append(f"analysis {it.analysis_coverage}")
             label = (f"{_esc(it.top_label)} (fused score {it.top_score:.2f})"
-                     if it.top_label else "no suggestion")
+                     if it.top_label else t(lang, "no_suggestion"))
             cov_badge = ("" if it.analysis_coverage == "complete" else
                          "<span class='prio incomplete'>analysis "
                          f"{it.analysis_coverage}</span>")
@@ -268,10 +284,10 @@ def create_app(project: Project) -> FastAPI:
                 f"<span class='flags'>{_esc(it.camera_code or 'no camera')} | "
                 f"{_esc(it.start_utc or 'time unknown')} | "
                 f"{', '.join(flags) or 'no flags'}</span></a>")
-        body = ("<h1>Review queue</h1>" + ("".join(rows) if rows else
-                "<p>Nothing pending. Run 'vanam group' after ingest and analysis.</p>"))
-        return page("Queue", body, user=user, mock=bool(mock and mock[0]),
-                    main_class="queue")
+        body = (f"<h1>{_esc(t(lang, 'review_queue'))}</h1>" + ("".join(rows) if rows else
+                f"<p>{_esc(t(lang, 'nothing_pending'))}</p>"))
+        return page(t(lang, "app_queue"), body, user=user, mock=bool(mock and mock[0]),
+                    main_class="queue", lang=lang)
 
     # --- event card ---------------------------------------------------
     @app.get("/events/{event_id}", response_class=HTMLResponse)
@@ -279,9 +295,12 @@ def create_app(project: Project) -> FastAPI:
         user = require_user(request)
         if not isinstance(user, sqlite3.Row):
             return user
+        lang = lang_from_cookies(dict(request.cookies))
         detail = web.event_detail(event_id)
         if detail is None:
-            return HTMLResponse(page("Not found", "<h1>Event not found</h1>"), status_code=404)
+            return HTMLResponse(page(t(lang, "event_not_found"),
+                                     f"<h1>{_esc(t(lang, 'event_not_found'))}</h1>",
+                                     lang=lang), status_code=404)
         e = detail["event"]
         token = request.cookies.get(SESSION_COOKIE, "")
         csrf = web.csrf_token(token)
@@ -348,15 +367,18 @@ def create_app(project: Project) -> FastAPI:
 {checks}
 <label class="lab">Other label (comma separated, for Correct)
  <input name="extra_labels"></label>
-<button class="act" name="action" value="accept">Accept <small class="key">[a]</small></button>
-<button class="act" name="action" value="correct">Correct <small class="key">[c]</small></button>
-<button class="act" name="action" value="skip">Skip <small class="key">[s]</small></button>
-<button class="act" name="action" value="mark_empty">Mark empty
+<button class="act" name="action" value="accept">{_esc(t(lang, "accept"))}
+ <small class="key">[a]</small></button>
+<button class="act" name="action" value="correct">{_esc(t(lang, "correct"))}
+ <small class="key">[c]</small></button>
+<button class="act" name="action" value="skip">{_esc(t(lang, "skip"))}
+ <small class="key">[s]</small></button>
+<button class="act" name="action" value="mark_empty">{_esc(t(lang, "mark_empty"))}
  <small class="key">[e]</small></button>
 </form>
 <form method="post" action="/events/{e['id']}/undo">
 <input type="hidden" name="csrf" value="{csrf}">
-<button class="act" type="submit">Undo <small class="key">[u]</small></button>
+<button class="act" type="submit">{_esc(t(lang, "undo"))} <small class="key">[u]</small></button>
 </form>
 <p><a href="/">Back to queue</a></p>
 <script>

@@ -251,6 +251,7 @@ def _detect_chunk(project: Project, det: Detector, run_id: int, frame_ids: Seque
     results = det.detect(paths)
     _check_detect(paths, results)
     with transaction(conn):
+        restricted_media: set[int] = set()
         for fid, r in zip(frame_ids, results, strict=True):
             if r.error:
                 _record_stage(conn, fid, run_id, "detect", r.error)
@@ -261,8 +262,14 @@ def _detect_chunk(project: Project, det: Detector, run_id: int, frame_ids: Seque
                 conn.execute("INSERT INTO detection(frame_id, model_run_id, category, conf, "
                              "bbox_json) VALUES (?, ?, ?, ?, ?)",
                              (fid, run_id, d.category, d.conf, json.dumps([d.x, d.y, d.w, d.h])))
+                if d.category in ("person", "vehicle"):
+                    restricted_media.add(conn.execute(
+                        "SELECT media_id FROM frame WHERE id=?", (fid,)).fetchone()[0])
             _record_stage(conn, fid, run_id, "detect", None)
             result.detect_done += 1
+        # Privacy by default (M8): any person/vehicle detection restricts the capture.
+        for media_id in restricted_media:
+            conn.execute("UPDATE capture SET restricted=1 WHERE media_id=?", (media_id,))
 
 
 def _check_classify(items: Sequence[ClassInput], results: list[ClassifyResult]) -> None:
