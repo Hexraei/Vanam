@@ -180,3 +180,56 @@ def test_restricted_event_hidden_from_ranger_visible_to_protection(webenv):
     login(client2, "perumal", "perumal-password-1")
     body2 = client2.get(f"/events/{prot_event}").text
     assert "Restricted image" not in body2
+
+
+def test_queue_labels_fused_score_and_coverage_badge(webenv):
+    _, client = webenv
+    login(client, "rani", "rani-password-1")
+    body = client.get("/").text
+    assert "fused score 1.31" not in body  # sanity: exact value not asserted, wording is
+    assert "fused score" in body
+    assert ("analysis partial" in body or "analysis none" in body)  # prominent, not hidden
+
+
+def test_event_card_marks_incomplete_coverage_prominently(webenv):
+    project, client = webenv
+    login(client, "rani", "rani-password-1")
+    eid = project.conn.execute(
+        "SELECT id FROM event WHERE analysis_coverage != 'complete' LIMIT 1").fetchone()[0]
+    body = client.get(f"/events/{eid}").text
+    assert "analysis" in body and "incomplete" in body.lower() or "partial" in body
+    assert "do not treat as a complete review" in body
+
+
+def test_restricted_frame_direct_url_by_role(webenv):
+    project, client = webenv
+    # Restricted event's frame, requested directly by URL.
+    frame_id = project.conn.execute(
+        """SELECT f.id FROM frame f JOIN media m ON m.id=f.media_id
+           JOIN capture c ON c.media_id=m.id JOIN event_capture ec ON ec.capture_id=c.id
+           JOIN event e ON e.id=ec.event_id WHERE e.has_person=1 LIMIT 1""").fetchone()[0]
+    # Unauthenticated: redirected to login.
+    anon = TestClient(create_app(project))
+    assert anon.get(f"/frames/{frame_id}", follow_redirects=False).status_code == 303
+    # Ranger: forbidden even though they are logged in.
+    login(client, "rani", "rani-password-1")
+    assert client.get(f"/frames/{frame_id}").status_code == 403
+    # Protection role: allowed through the role check (file itself may 404 in this fixture,
+    # but the access check must pass first).
+    client2 = TestClient(create_app(project))
+    login(client2, "perumal", "perumal-password-1")
+    assert client2.get(f"/frames/{frame_id}").status_code != 403
+
+
+def test_original_serving_route_also_checks_role(webenv):
+    # An image capture's original is served through /frames (frame_relpath NULL); the same
+    # restriction check applies to the original bytes.
+    project, client = webenv
+    frame_id = project.conn.execute(
+        """SELECT f.id FROM frame f JOIN media m ON m.id=f.media_id
+           JOIN capture c ON c.media_id=m.id JOIN event_capture ec ON ec.capture_id=c.id
+           JOIN event e ON e.id=ec.event_id
+           WHERE e.has_person=1 AND f.frame_relpath IS NULL LIMIT 1""").fetchone()
+    if frame_id is not None:
+        login(client, "rani", "rani-password-1")
+        assert client.get(f"/frames/{frame_id[0]}").status_code == 403
