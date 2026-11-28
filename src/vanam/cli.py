@@ -11,6 +11,7 @@ from typing import Annotated
 import typer
 
 from vanam.analyze import AnalyzeError, AnalyzeResult, analyze
+from vanam.video.frames import ExtractResult, FrameError, extract_frames
 from vanam.backup import backup_media, backup_project, second_copy_status
 from vanam.batches import BatchError, acknowledge_batch, list_batches
 from vanam.cameras import CameraError, add_camera, assign_batch_camera, list_cameras
@@ -399,11 +400,28 @@ def analyze_cmd(ctx: typer.Context,
     else:
         _echo_analysis(result)
     if result.videos_without_frames:
-        typer.echo(f"{result.videos_without_frames} video file(s) wait for frame extraction "
-                   "(milestone M4); they were not analysed.")
+        typer.echo(f"{result.videos_without_frames} video file(s) have no frames yet; run "
+                   "'vanam extract-frames' first.")
     if result.is_mock:
         typer.echo(MOCK_BANNER)
     if result.detect_errors or result.classify_errors:
+        raise typer.Exit(2)
+
+
+@app.command("extract-frames")
+def extract_frames_cmd(ctx: typer.Context,
+                       batch_size: Annotated[int, typer.Option(min=1)] = 50) -> None:
+    """Extract still frames from video captures with ffmpeg. Rerun to resume."""
+    proj = _open(ctx)
+    try:
+        result: ExtractResult = extract_frames(proj, batch_size=batch_size)
+    except FrameError as e:
+        raise _fail(str(e)) from e
+    typer.echo(f"Frame extraction: {result.media_processed} video(s) processed, "
+               f"{result.frames_written} frame(s) written, {result.media_skipped} already done.")
+    for err in result.errors:
+        typer.echo(f"ERROR {err}")
+    if result.errors:
         raise typer.Exit(2)
 
 

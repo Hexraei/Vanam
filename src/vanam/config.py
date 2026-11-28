@@ -36,6 +36,11 @@ earliest_plausible = "2015-01-01"
 # For development only, 300 is a placeholder; it is not a validated value.
 # event_gap_seconds = 300
 
+[video]
+# Seconds between extracted frames; the first and last frame are always included.
+# Development placeholder, not validated: set from Phase 0 tests on real clips.
+frame_interval_seconds = 1.0
+
 [model]
 # "mock" | "stock" | "package:<path>". Mock outputs are fake and cannot be exported.
 detector = "mock"
@@ -60,6 +65,7 @@ class Config:
     image_extensions: frozenset[str]
     video_extensions: frozenset[str]
     event_gap_seconds: int | None
+    frame_interval_seconds: float | None
     video_container_time: str
     earliest_plausible: date
     detector: str
@@ -104,6 +110,12 @@ def load_config(root: str | Path) -> Config:
     except (ZoneInfoNotFoundError, ValueError) as e:
         raise ConfigError(f"unknown timezone {tz!r} in {path}") from e
 
+    video = data.get("video", {})
+    interval = video.get("frame_interval_seconds")
+    if interval is not None and (not isinstance(interval, int | float)
+                                 or not 0 < float(interval) <= 60):
+        raise ConfigError("video.frame_interval_seconds must be a number in (0, 60]")
+
     gap = events.get("event_gap_seconds")
     if gap is not None and (not isinstance(gap, int) or gap <= 0):
         raise ConfigError("events.event_gap_seconds must be a positive integer")
@@ -131,6 +143,7 @@ def load_config(root: str | Path) -> Config:
         image_extensions=_exts("image_extensions"),
         video_extensions=_exts("video_extensions"),
         event_gap_seconds=gap,
+        frame_interval_seconds=None if interval is None else float(interval),
         video_container_time=container,
         earliest_plausible=earliest,
         detector=str(model.get("detector", "mock")),

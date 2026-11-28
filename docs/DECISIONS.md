@@ -230,3 +230,18 @@ either component is a package, else `stock`.
   1. The test now kills the interpreter itself, using the PID it reports.
   2. `ProjectLock` retries for up to 5 s (polling every 0.1 s) before reporting a concurrent run.
      This also spares users a false "already running" message when they rerun right after a crash.
+**D-034 Frame recovery regenerates files in place; frame rows are never removed.**
+- The schema makes frame rows append-only (trigger "frame rows are never deleted").
+- Frames are derived data, regenerable from the original, so when an indexed frame file is
+  missing from disk, extract-frames re-renders it at the row's recorded t_offset_s and reuses
+  the row. No delete-and-reinsert path exists.
+- Extraction details: ffmpeg fps filter for the interval grid plus a -sseof pass for the final
+  frame (the spec's "always include the first and last frame"); rule recorded verbatim in
+  frame.extract_rule as "fps=<n>;first_last"; files at frames/<media_id>/<index>.jpg at JPEG
+  quality 3; t_offset_s of the final frame is the probed container duration.
+- Media probe columns (width, height, duration_s, fps) are filled once from ffprobe with
+  COALESCE, per D-005's NULL-to-value rule.
+- Test clips are generated per test with ffmpeg's testsrc (real containers), skipped where
+  ffmpeg is absent; fixtures/make_fixtures.py keeps its placeholder bytes so ingest-time
+  fallback tests keep their meaning. [UNKNOWN] whether placeholder fixtures should become real
+  clips everywhere stays open until Phase 0 on Navin's Windows PC.
