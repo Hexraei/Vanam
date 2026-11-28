@@ -1,0 +1,69 @@
+# Runbook
+
+Status: **proposal-stage software.** Passing a gate below means the automated tests pass. It does
+not mean the product is validated on real data, hardware or users (gate G8).
+
+## Setup (one-time, needs network)
+
+```
+uv sync            # Python 3.11+, installs pinned dependencies from uv.lock
+uv run vanam --help
+```
+After this, everything runs offline.
+
+## Everyday use
+
+```
+uv run vanam init D:\vanam-projects\demo --name "Demo Division"
+cd D:\vanam-projects\demo           # or pass --project PATH / set VANAM_PROJECT
+uv run vanam camera add CAM-01 --name "Nullah crossing"
+uv run vanam ingest --source E:\ --camera CAM-01 --label "Season 1 card 3" --backup-to F:\vanam-copy
+uv run vanam batches
+uv run vanam verify
+uv run vanam backup --to F:\vanam-copy
+```
+
+- **An ingest was interrupted** (power cut, closed window, card pulled): rerun exactly the same
+  `vanam ingest` command. It resumes the batch and cleans up its own temp files.
+- **Ingest ends PARTIAL** (exit code 2): the listed files were not safely imported. Fix the card
+  or reader and rerun the same command. If the files cannot be recovered, a range officer or admin
+  acknowledges the batch with `vanam batch ack <id> --user <name>`. Until then the batch is
+  excluded from reports.
+- **`vanam verify` reports CHANGED or MISSING:** Vanam does not repair anything. Restore the named
+  file from a verified second copy (`<backup>/originals/...` has the same relative path).
+- **`ORPHAN` or files in `quarantine/`:** leftovers from a crash, or files whose content did not
+  match their name. They were moved, never deleted. Inspect them before doing anything.
+- Make test cards with `uv run python tests/fixtures/make_fixtures.py <folder>`.
+
+Security caveat: anyone with operating-system access to the project folder can read the files
+directly. OS permissions and disk encryption are the department's responsibility; Vanam's role
+checks do not replace them.
+
+## Gates
+
+### G0 Skeleton (M0)
+- [x] Package installs with `uv sync`; `vanam --help` works
+- [x] Migration 001 applies; it is idempotent; WAL mode and foreign keys are on
+- [x] Append-only and no-delete triggers fire (tests in `tests/unit/test_migrations.py`)
+- [x] `vanam init` creates config, database and folders and refuses to overwrite
+- [x] CI workflow runs ruff, mypy and pytest (`.github/workflows/ci.yml`)
+- [x] Fixture generator (synthetic, licence-free)
+
+### G1 Ingest (M1)
+- [x] Interrupted resume: simulated crash, a real process kill, and Ctrl-C
+- [x] Duplicate content: same card twice adds nothing; same bytes under two names; same bytes on
+      two cameras (two captures, one media, flagged)
+- [x] Same name, different content: both kept
+- [x] Corrupt and truncated source files are preserved byte-for-byte
+- [x] Unreadable source file is flagged; the rest continue; the batch is partial
+- [x] Source changing mid-copy: retried once, then flagged `source_changed`
+- [x] Hash mismatch on copy: flagged, temp removed, no media row
+- [x] Crash after rename but before the DB write: adopted on resume
+- [x] Stray temp files and wrong-content orphans handled (adopt, delete temp, or quarantine)
+- [x] Originals are read-only
+- [x] Source card is never modified
+- [x] Partial-batch banner, and acknowledgement (role-checked, audited)
+- [x] Second copy: hash-verified, recorded per file, never overwrites, "no verified second copy"
+      shown until done
+- [x] `vanam verify` clean after ingest; reports changed, missing, orphan and temp files and repairs
+      nothing
