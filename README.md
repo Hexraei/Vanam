@@ -43,8 +43,10 @@ what matters. Insert an SD card, get a review-ready worklist.
   complete analysis coverage and no detection above the calibrated threshold qualify. The
   audit report states its estimate with uncertainty and covers the archived set only.
 
-Nothing is ever auto-deleted. Not built yet: real models (M7), privacy roles and Tamil UI
-(M8), exports (M9), calibration and feedback loop (M10).
+Stock models (M7): MegaDetector MDV6-apa-rtdetr-e and the SpeciesNet classifier plug in
+behind the same Detector/Classifier contract (`uv sync --extra stock`, local weights only;
+see docs/RUNBOOK.md). Nothing is ever auto-deleted. Not built yet: privacy roles and Tamil
+UI (M8), exports (M9), calibration and feedback loop (M10).
 
 ## Quick start
 

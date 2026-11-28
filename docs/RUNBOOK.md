@@ -106,7 +106,9 @@ exact "camera shows / actual" pair.
       per content. Resume works after a crash in detect or classify with no duplicates. Contract
       violations stop the run. Per-file errors are counted, never fatal.
 - [ ] Manifest JSON Schema validation and weights-hash check (package adapter, M10)
-- [ ] Stock adapters, MDV6-apa-rtdetr-e + SpeciesNet (M7)
+- [x] Stock adapters, MDV6-apa-rtdetr-e + SpeciesNet (M7). Same contract suite, skipped
+      unless weights are present (VANAM_STOCK_DETECTOR_WEIGHTS / VANAM_STOCK_CLASSIFIER_DIR
+      or the vanam.toml keys). See the stock-models section below for setup.
 
 ### G6 Review app (M5: partial, English only; Tamil in M8)
 - [x] Pages and frame routes require a session; wrong passwords refuse and lock out after
@@ -173,3 +175,32 @@ uv run vanam analyze --retry-errors
 uv run vanam runs
 ```
 While `[model]` uses `mock`, every output is FAKE and is labelled that way.
+
+## Stock models (M7)
+
+Install the pinned extras and download the weights ONCE (online step); everything after is
+offline:
+
+```
+uv sync --extra stock
+mkdir -p weights
+curl -L -o weights/MDV6-apa-rtdetr-e.pth \
+  "https://zenodo.org/records/15398270/files/MDV6-apa-rtdetr-e.pth?download=1"
+python -c "import kagglehub; kagglehub.model_download('google/speciesnet/pyTorch/default')"
+# copy the downloaded folder into the project, e.g. weights/speciesnet
+```
+
+vanam.toml:
+
+```
+[model]
+detector = "stock"
+classifier = "stock"
+stock_detector_weights = "weights/MDV6-apa-rtdetr-e.pth"
+stock_classifier_dir = "weights/speciesnet"
+```
+
+Then `uv run vanam analyze` runs the stock models. The contract tests exercise the stock
+adapters when the weights exist (set VANAM_STOCK_DETECTOR_WEIGHTS and
+VANAM_STOCK_CLASSIFIER_DIR), and skip cleanly when they do not. Licences and the AGPL
+dependency caveat are recorded in docs/DECISIONS.md (D-040).
