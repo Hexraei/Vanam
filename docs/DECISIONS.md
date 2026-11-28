@@ -217,3 +217,16 @@ created before M3 lack the key, so `analyze` refuses and explains (no silent def
 
 **D-032 `model_run.adapter`** is `mock` if either component is a mock. Otherwise it is `package` if
 either component is a package, else `stock`.
+
+**D-033 Lock acquisition waits briefly (fix for an intermittent Windows CI failure).**
+- `test_real_kill` failed once on Windows CI with "another Vanam ingest is running".
+- Root cause:
+  - On Windows a venv's `python.exe` is a launcher that runs the real interpreter as a child
+    process. The test killed the launcher, so the interpreter holding the lock died a moment later.
+  - Windows then releases a dead process's byte-range locks asynchronously; the LockFileEx docs
+    say the timing "depends upon available system resources".
+  - The test re-ran ingest immediately and sometimes lost that race.
+- Fixes:
+  1. The test now kills the interpreter itself, using the PID it reports.
+  2. `ProjectLock` retries for up to 5 s (polling every 0.1 s) before reporting a concurrent run.
+     This also spares users a false "already running" message when they rerun right after a crash.
