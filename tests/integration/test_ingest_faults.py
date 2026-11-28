@@ -205,7 +205,8 @@ def test_orphan_with_wrong_content_is_quarantined_not_deleted(project, card):
     assert scalar(project, "SELECT count(*) FROM audit_log WHERE action='file_quarantined'") == 1
 
 
-def test_second_concurrent_ingest_is_refused(project, card):
+def test_second_concurrent_ingest_is_refused(project, card, monkeypatch):
+    monkeypatch.setattr("vanam.ingest.lock.DEFAULT_WAIT_SECONDS", 0.2)
     with ProjectLock(project.root / run_mod.LOCK_FILE), pytest.raises(IngestError,
                                                                       match="another"):
         ingest(project, card.root)

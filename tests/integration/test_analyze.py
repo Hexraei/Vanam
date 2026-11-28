@@ -235,7 +235,8 @@ def test_stock_models_are_not_available_yet(ingested):
         analyze(ingested, actor="t")
 
 
-def test_concurrent_analyze_is_refused(ingested):
+def test_concurrent_analyze_is_refused(ingested, monkeypatch):
+    monkeypatch.setattr("vanam.ingest.lock.DEFAULT_WAIT_SECONDS", 0.2)
     from vanam.analyze import LOCK_FILE
     from vanam.ingest.lock import ProjectLock
     with ProjectLock(ingested.root / LOCK_FILE), pytest.raises(AnalyzeError, match="another"):
