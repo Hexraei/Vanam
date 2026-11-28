@@ -804,8 +804,13 @@ def calibrate_cmd(ctx: typer.Context, labels: Path, run_id: int,
 
 
 @app.command("compare-models")
-def compare_models_cmd(ctx: typer.Context, a: int, b: int, predictions_a: Path,
-                       predictions_b: Path, min_accuracy: float, max_regression: float,
+def compare_models_cmd(ctx: typer.Context,
+                       a: Annotated[int, typer.Option("--a")],
+                       b: Annotated[int, typer.Option("--b")],
+                       predictions_a: Annotated[Path, typer.Option("--predictions-a")],
+                       predictions_b: Annotated[Path, typer.Option("--predictions-b")],
+                       min_accuracy: Annotated[float, typer.Option("--min-accuracy")],
+                       max_regression: Annotated[float, typer.Option("--max-regression")],
                        test: str = "frozen") -> None:
     """Compare registered classifiers on all labelled frozen events, no fitting.
 
