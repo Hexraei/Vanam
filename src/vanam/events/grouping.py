@@ -102,6 +102,7 @@ def group_events(proj: Project, *, actor: str = "cli") -> GroupResult:
             "fusion_rule, status) VALUES (?, NULL, NULL, ?, 'fuse_v1', 'active')",
             (now_utc(), gap))
         run_id = cur.lastrowid
+        assert run_id is not None
         result.run_id = run_id
         audit(conn, actor, "grouping_run_created", "grouping_run", run_id,
               after={"gap_seconds": gap, "fusion_rule": "fuse_v1",
@@ -122,36 +123,38 @@ def group_events(proj: Project, *, actor: str = "cli") -> GroupResult:
         for ids in by_media.values():
             for other in ids[1:]:
                 uf.union(ids[0], other)
-        groups: dict[int, list[dict]] = {}
+        groups: dict[int, list[sqlite3.Row]] = {}
         for c in captures:
             groups.setdefault(uf.find(c["id"]), []).append(c)
 
         def capture_time(c: sqlite3.Row) -> str | None:
             return c["captured_corrected_utc"] or c["captured_utc"]
 
+        def known_time(m: sqlite3.Row) -> str:
+            t = capture_time(m)
+            assert t is not None
+            return t
+
         # Per camera. Captures with no camera never merge across media: each media union group
         # becomes its own event (D-037); only a shared video holds captures together.
         known: dict[tuple, list[dict]] = {}
-        unknown: list[dict] = []
+        unknown: list[list[sqlite3.Row]] = []
         for members in groups.values():
-            times = [capture_time(c) for c in members]
-            representative = members[0]
-            if any(t is None for t in times):
+            if any(capture_time(c) is None for c in members):
                 unknown.append(members)  # whole union group: one video stays one event
-            elif representative["camera_id"] is None:
-                known.setdefault(("media", representative["media_id"]), []).append(
-                    {"members": members, "time": min(t for t in times if t)})
-            else:
-                known.setdefault(("camera", representative["camera_id"]), []).append(
-                    {"members": members, "time": min(t for t in times if t)})
+                continue
+            representative = members[0]
+            first_time = min(known_time(c) for c in members)
+            key = (("camera", representative["camera_id"]) if representative["camera_id"]
+                   is not None else ("media", representative["media_id"]))
+            known.setdefault(key, []).append({"members": members, "time": first_time})
         for buck, items in known.items():
             items.sort(key=lambda it: (it["time"], min(m["id"] for m in it["members"])))
             events: list[list[dict]] = []
             for item in items:
                 prev_time = None
                 if events:
-                    prev_time = max(
-                        capture_time(m) for m in events[-1][-1]["members"] if capture_time(m))
+                    prev_time = max(known_time(m) for m in events[-1][-1]["members"])
                 if prev_time is not None and \
                         (_parse(item["time"]) - _parse(prev_time)).total_seconds() <= gap:
                     events[-1].append(item)
@@ -159,7 +162,7 @@ def group_events(proj: Project, *, actor: str = "cli") -> GroupResult:
                     events.append([item])
             for ev in events:
                 members = [m for it in ev for m in it["members"]]
-                starts = [_parse(capture_time(m)) for m in members]
+                starts = [_parse(known_time(m)) for m in members]
                 end = max(
                     start + timedelta(seconds=m["duration_s"])
                     if m["kind"] == "video" and m["duration_s"] else start

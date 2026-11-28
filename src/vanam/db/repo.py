@@ -16,9 +16,13 @@ from vanam.timeutil import now_utc
 _MIGRATION_NAME = re.compile(r"^(\d{3})_[a-z0-9_]+\.sql$")
 
 
-def connect(path: str | Path) -> sqlite3.Connection:
-    """Open the project database: WAL mode, foreign keys on, autocommit (explicit transactions)."""
-    conn = sqlite3.connect(str(path), isolation_level=None, timeout=30)
+def connect(path: str | Path, *, any_thread: bool = False) -> sqlite3.Connection:
+    """Open the project database: WAL mode, foreign keys on, autocommit (explicit transactions).
+
+    any_thread is for the web app, whose ASGI thread pool touches the connection from worker
+    threads; WebApp serializes access with its own lock (D-038)."""
+    conn = sqlite3.connect(str(path), isolation_level=None, timeout=30,
+                           check_same_thread=not any_thread)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys=ON")
     conn.execute("PRAGMA journal_mode=WAL")

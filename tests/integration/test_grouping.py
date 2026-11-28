@@ -134,8 +134,8 @@ def test_gap_boundary_is_inclusive(gproject):
 
 
 def test_corrected_time_wins_over_raw(gproject):
-    a = add_capture(gproject, utc=ts(0), corrected=ts(6000))
-    b = add_capture(gproject, utc=ts(3000), corrected=ts(6060))
+    _a = add_capture(gproject, utc=ts(0), corrected=ts(6000))
+    _b = add_capture(gproject, utc=ts(3000), corrected=ts(6060))
     result = group_events(gproject)
     assert result.events_created == 1  # corrected times are 1 min apart
 
@@ -270,8 +270,7 @@ def test_fuse_flags_protection_on_any_person_or_vehicle(gproject):
 
 def test_fuse_marks_multi_species_events_uncertain(gproject):
     cap = add_capture(gproject, utc=ts(0))
-    det = add_detection(gproject, cap, "animal", 0.9,
-                        labels=[("tiger", 0.8), ("leopard", 0.7)])
+    add_detection(gproject, cap, "animal", 0.9, labels=[("tiger", 0.8), ("leopard", 0.7)])
     run_id = group_events(gproject).run_id
     fusion = fuse_events(gproject, run_id)
     event = q(gproject, "SELECT * FROM event")[0]
@@ -316,7 +315,8 @@ def test_fuse_marks_detection_coverage_per_event(gproject):
         # Two more frames on the same media; only one has a finished detect pass.
         f2 = gproject.conn.execute(
             "INSERT INTO frame(media_id, frame_index) VALUES (?, 9001)", (media_id,)).lastrowid
-        f3 = gproject.conn.execute(
+        assert f2
+        _f3 = gproject.conn.execute(
             "INSERT INTO frame(media_id, frame_index) VALUES (?, 9002)", (media_id,)).lastrowid
         f1 = scalar(gproject, "SELECT frame_id FROM detection WHERE id=?", det)
         for fid in (f1, f2):
