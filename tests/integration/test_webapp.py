@@ -233,3 +233,32 @@ def test_original_serving_route_also_checks_role(webenv):
     if frame_id is not None:
         login(client, "rani", "rani-password-1")
         assert client.get(f"/frames/{frame_id[0]}").status_code == 403
+
+
+def test_language_switch_sets_cookie_and_renders(webenv):
+    _, client = webenv
+    login(client, "rani", "rani-password-1")
+    r = client.get("/lang/ta", follow_redirects=False)
+    assert r.status_code == 303
+    assert r.cookies.get("vanam_lang") == "ta"
+    q = client.get("/")
+    assert q.status_code == 200
+    assert "<html lang='ta'>" in q.text
+    # ta.json is an English placeholder pending verified translation (D-044)
+    assert "Review queue" in q.text
+    r = client.get("/lang/xx", follow_redirects=False)
+    assert "vanam_lang" not in r.cookies
+    r = client.get("/lang/en", follow_redirects=False)
+    assert r.cookies.get("vanam_lang") == "en"
+    q = client.get("/")
+    assert "<html lang='en'>" in q.text
+
+
+def test_language_links_present_and_offline(webenv):
+    _, client = webenv
+    login(client, "rani", "rani-password-1")
+    q = client.get("/")
+    assert "/lang/en" in q.text and "/lang/ta" in q.text
+    # no external resources: the app must render fully offline
+    assert "http://" not in q.text.replace("http://www.w3.org", "")
+    assert "https://" not in q.text

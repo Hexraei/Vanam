@@ -449,3 +449,27 @@ What this does and does not mean:
     support boundary, deferred until Navin decides whether it is needed.
 - For now the stock extra is documented as containing AGPL-3.0 components; the mock
   adapters remain the zero-AGPL default.
+
+## D-044: Tamil strings stay English until a verified source and native review exist
+
+Date: 2026-11-29 (overnight build, provisional - Navin to review)
+
+M8 adds the i18n scaffolding of spec section 2.2 (JSON catalogs en.json / ta.json under
+src/vanam/web/i18n/, per-user language cookie, EN|TA switcher in the header) and the
+species names table (src/vanam/data/species_names.csv, built from the SpeciesNet labels
+file by scripts/build_species_names.py: 2,498 rows, scientific + English names from that
+verified Apache-2.0 source).
+
+No Tamil text is shipped. ta.json carries English placeholder values with a _meta status
+of PLACEHOLDER, and the species table's tamil column is empty. Reason: any Tamil string
+written by the build would be an unverified machine translation shown to forest staff;
+spec section 13 lists Tamil names and UI strings as needing a verified source and native
+review. Tests assert ta values stay ASCII-English and the tamil column stays empty so a
+future contribution cannot sneak unreviewed strings in silently. When Navin has a
+verified Tamil source (translator or a reviewed list), filling ta.json and the tamil
+column is data entry, not code.
+
+Also in M8: `vanam analyze` now sets capture.restricted=1 whenever a person or vehicle
+detection is stored for the capture's media (privacy by default, spec section 10 step 8);
+the review app's existing role checks (RESTRICTED_VIEW_ROLES = protection/admin,
+provisional D-038) then hide it from ranger/range_officer roles.

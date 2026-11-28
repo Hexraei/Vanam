@@ -275,3 +275,31 @@ def test_reclassifying_a_half_classified_frame_adds_no_duplicates(ingested, card
     assert dupes == []
     fresh = analyze_fresh_copy(card, tmp_path)
     assert scalar(ingested, "SELECT count(*) FROM classification") == fresh["classifications"]
+
+
+class PersonDetector(MockDetector):
+    def detect(self, image_paths):
+        out = super().detect(image_paths)
+        from vanam.models.api import Det
+        return [DetectResult(path=r.path, detections=[Det("person", 0.9, 0.1, 0.1, 0.2, 0.2)])
+                for r in out]
+
+
+def test_person_detection_marks_capture_restricted(ingested):
+    assert scalar(ingested, "SELECT count(*) FROM capture WHERE restricted=0") > 0
+    analyze(ingested, actor="t", detector=PersonDetector())
+    # every capture whose media has an analyzed frame is restricted
+    assert scalar(ingested,
+                  "SELECT count(*) FROM capture c WHERE c.restricted=0 AND EXISTS "
+                  "(SELECT 1 FROM frame f WHERE f.media_id=c.media_id)") == 0
+    assert scalar(ingested, "SELECT count(*) FROM capture WHERE restricted=1") > 0
+
+
+def test_animal_only_detections_leave_capture_unrestricted(ingested):
+    analyze(ingested, actor="t")  # mock detector rolls are 85% animal but may vary
+    restricted = scalar(ingested, "SELECT count(*) FROM capture WHERE restricted=1")
+    assert restricted == scalar(
+        ingested,
+        "SELECT count(DISTINCT c.id) FROM capture c JOIN frame f ON f.media_id=c.media_id "
+        "JOIN detection d ON d.frame_id=f.id "
+        "WHERE d.category IN ('person','vehicle')")
