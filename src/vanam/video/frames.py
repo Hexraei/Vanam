@@ -17,6 +17,13 @@ from vanam.video.probe import probe_video
 
 JPEG_QUALITY = 3  # ffmpeg -q:v scale (2 best .. 31 worst); 3 is the run-of-record default
 
+# ffmpeg 8.x refuses to open the mjpeg encoder for limited-range YUV input
+# ("Non full-range YUV is non-standard") unless strictness is relaxed; older ffmpeg
+# wrote the same limited-range JPEGs silently. Keep the historical output bytes and
+# pass -strict unofficial on every mjpeg encode so CI (Ubuntu 26.04, ffmpeg 8.0) and
+# older local installs (4.4+) behave identically.
+MJPEG_STRICT = ["-strict", "unofficial"]
+
 
 class FrameError(Exception):
     pass
@@ -58,7 +65,8 @@ def extract_media_frames(proj: Project, media_id: int, relpath: str, interval: f
     outdir.mkdir(parents=True, exist_ok=True)
     fps = 1.0 / interval
     grid_pattern = str(outdir / "grid_%04d.jpg")
-    _run_ffmpeg(["-i", str(src), "-vf", f"fps={fps:g}", "-q:v", str(JPEG_QUALITY), grid_pattern])
+    _run_ffmpeg(["-i", str(src), "-vf", f"fps={fps:g}", "-q:v", str(JPEG_QUALITY),
+                 *MJPEG_STRICT, grid_pattern])
     grid_files = sorted(outdir.glob("grid_*.jpg"))
     if not grid_files:
         raise FrameError(f"ffmpeg produced no frames for media {media_id}")
@@ -80,7 +88,7 @@ def extract_media_frames(proj: Project, media_id: int, relpath: str, interval: f
         idx = rows[-1][0] + 1 if rows else 0
         target = outdir / f"{idx:04d}.jpg"
         _run_ffmpeg(["-sseof", "-0.1", "-i", str(src), "-frames:v", "1",
-                     "-q:v", str(JPEG_QUALITY), str(target)])
+                     "-q:v", str(JPEG_QUALITY), *MJPEG_STRICT, str(target)])
         if target.exists():
             rows.append((idx, last_offset, rule, f"frames/{media_id}/{idx:04d}.jpg"))
 
@@ -138,7 +146,7 @@ def extract_frames(proj: Project, *, batch_size: int = 50) -> ExtractResult:
                 try:
                     _run_ffmpeg(["-ss", f"{r['t_offset_s']:.3f}", "-i", str(src),
                                  "-frames:v", "1", "-q:v", str(JPEG_QUALITY),
-                                 str(proj.root / r["frame_relpath"])])
+                                 *MJPEG_STRICT, str(proj.root / r["frame_relpath"])])
                 except FrameError as e:
                     result.errors.append(f"media {media_id} ({relpath}): {e}")
                     break
