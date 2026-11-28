@@ -3,7 +3,7 @@
 import pytest
 
 from vanam.config import ConfigError, load_config
-from vanam.db.repo import connect, current_version
+from vanam.db.repo import _migrations, connect, current_version
 from vanam.project import ProjectError, find_project_root, init_project
 
 FOLDERS = ["originals", "frames", "exports", "calibration", "logs", "backups", "quarantine"]
@@ -16,7 +16,7 @@ def test_init_creates_layout_config_and_migrated_db(tmp_path):
         assert (root / folder).is_dir()
     assert (root / "vanam.toml").is_file()
     conn = connect(root / "vanam.sqlite")
-    assert current_version(conn) == 2
+    assert current_version(conn) == len(_migrations())
     conn.close()
 
 
