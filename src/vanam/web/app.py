@@ -28,6 +28,7 @@ from vanam.review import (
     PRIORITY_ORDER,
     RESTRICTED_VIEW_ROLES,
     ReviewError,
+    _latest_action,
     queue_events,
     record_review,
     undo_last,
@@ -442,6 +443,21 @@ event to a role that may view restricted imagery.</p>
 <p><a href="/">Back to queue</a></p>"""
             return page(t(lang, "app_event"), body, user=user, lang=lang,
                         mock=bool(mock), main_class="event")
+        primary = _latest_action(web.conn, e["id"])
+        second_review_html = ""
+        if (primary is not None and primary["action"] in ("accept", "correct")
+                and primary["user_id"] != user["id"]):
+            second_review_html = f"""
+<h2>Independent second review</h2>
+<p>Another reviewer left a standing human label on this event. Judge the imagery
+yourself and enter the labels you independently find (comma separated). Agreement
+strengthens the label record; disagreement appends an invalidation so the primary
+action is excluded from future exports. This records agreement, not truth.</p>
+<form method="post" action="/events/{e['id']}/second-review">
+<input type="hidden" name="csrf" value="{csrf}">
+<label class="lab">Your independent labels <input name="labels" required></label>
+<button class="act" type="submit">Record second review</button>
+</form>"""
         body = f"""
 <h1>Event #{e['id']} <span class="prio {e['priority_class']}">{e['priority_class']}</span>
 {cov_badge}</h1>
@@ -475,6 +491,7 @@ choose Correct. If you cannot tell, leave it rejected for relabelling.</p>
 <button class="act" type="submit">{_esc(t(lang, "undo"))} <small class="key">[u]</small></button>
 </form>
 </div>
+{second_review_html}
 <p><a href="/">Back to queue</a></p>
 <script>
 const fb = document.getElementById('focusbox');
@@ -589,6 +606,44 @@ document.addEventListener('keydown', (ev) => {{
                                 status_code=400)
         return RedirectResponse(f"/events/{event_id}" if action == "reject" else "/",
                                 status_code=303)
+
+    @app.post("/events/{event_id}/second-review")
+    async def second_review(request: Request, event_id: int, csrf: str = Form(""),  # noqa: B008
+                            labels: str = Form("")):  # noqa: B008
+        user = require_user(request)
+        if not isinstance(user, sqlite3.Row):
+            return user
+        token = request.cookies.get(SESSION_COOKIE, "")
+        if not check_origin(request) or not web.check_csrf(token, csrf):
+            return HTMLResponse(page("Forbidden", "<h1>Forbidden</h1>"), status_code=403)
+        if _hidden_restricted(user, event_id):
+            return HTMLResponse(
+                page("Cannot save",
+                     "<h1>Cannot save</h1><p>This event contains restricted "
+                     "(person/vehicle) imagery that your role may not view, so you cannot "
+                     "second-review it: that would be a blind label. Skip it so it is "
+                     "routed to a role that may view it.</p>"),
+                status_code=400)
+        chosen = [x.strip() for x in labels.split(",") if x.strip()]
+        if not chosen:
+            return HTMLResponse(page("Cannot save", "<h1>Cannot save</h1>"
+                                     "<p>Enter at least one label.</p>"), status_code=400)
+        from vanam.second_review import record_second_review
+        try:
+            agrees = record_second_review(web.project, event_id, user_id=user["id"],
+                                          labels=chosen)
+        except ReviewError as exc:
+            return HTMLResponse(page("Cannot save", f"<h1>Cannot save</h1><p>{_esc(exc)}</p>"),
+                                status_code=400)
+        outcome = ("Agreement with the primary label is recorded."
+                   if agrees else
+                   "Disagreement is recorded: the primary action is invalidated for future "
+                   "exports. The event is not re-labelled automatically.")
+        return HTMLResponse(
+            page("Second review recorded",
+                 f"<h1>Second review recorded</h1><p>{outcome}</p>"
+                 f"<p><a href='/events/{event_id}'>Back to event</a> | "
+                 "<a href='/'>Queue</a></p>"))
 
     @app.post("/events/{event_id}/undo")
     async def undo(request: Request, event_id: int, csrf: str = Form("")):

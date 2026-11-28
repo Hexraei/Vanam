@@ -361,3 +361,64 @@ def test_restricted_viewer_role_keeps_full_review_controls(webenv):
     body = client.get('/events/2').text
     for action in ('accept', 'correct', 'skip', 'mark_empty'):
         assert f'value="{action}"' in body
+
+
+def second_review_post(client, eid, csrf, labels):
+    return client.post(f'/events/{eid}/second-review',
+                       data={'csrf': csrf, 'labels': labels})
+
+
+def test_second_review_agreement_flow(webenv):
+    p, client = webenv
+    eid = p.conn.execute(
+        "SELECT id FROM event WHERE priority_class='normal'").fetchone()[0]
+    login(client, 'rani', 'rani-password-1')
+    page = client.get(f'/events/{eid}').text
+    assert 'Independent second review' not in page  # no standing label yet
+    review_post(client, eid, 'accept', csrf_from(page), labels=['deer'])
+    page = client.get(f'/events/{eid}').text
+    assert 'Independent second review' not in page  # own label: not independent
+    resp = second_review_post(client, eid, csrf_from(page), 'deer')
+    assert resp.status_code == 400 and 'independent' in resp.text
+    login(client, 'perumal', 'perumal-password-1')
+    page = client.get(f'/events/{eid}').text
+    assert 'Independent second review' in page
+    resp = second_review_post(client, eid, csrf_from(page), 'deer')
+    assert resp.status_code == 200 and 'Agreement' in resp.text
+    row = p.conn.execute('SELECT agrees FROM second_review WHERE event_id=?',
+                         (eid,)).fetchone()
+    assert row[0] == 1
+
+
+def test_second_review_disagreement_invalidates_primary(webenv):
+    p, client = webenv
+    eid = p.conn.execute(
+        "SELECT id FROM event WHERE priority_class='normal'").fetchone()[0]
+    login(client, 'rani', 'rani-password-1')
+    page = client.get(f'/events/{eid}').text
+    review_post(client, eid, 'accept', csrf_from(page), labels=['deer'])
+    login(client, 'perumal', 'perumal-password-1')
+    page = client.get(f'/events/{eid}').text
+    resp = second_review_post(client, eid, csrf_from(page), 'sambar')
+    assert resp.status_code == 200 and 'Disagreement' in resp.text
+    assert p.conn.execute('SELECT agrees FROM second_review WHERE event_id=?',
+                          (eid,)).fetchone()[0] == 0
+    rows = p.conn.execute("SELECT after_json FROM audit_log WHERE action='second_review' "
+                          'AND entity_id=?', (eid,)).fetchall()
+    assert rows and '"agrees": false' in rows[0][0]
+    # disagreement invalidation lands on export items when they exist; none exported yet
+    assert p.conn.execute(
+        "SELECT count(*) FROM dataset_item_invalidation").fetchone()[0] == 0
+
+
+def test_second_review_hidden_restricted_refused(webenv):
+    p, client = webenv
+    login(client, 'perumal', 'perumal-password-1')  # protection can view event 2
+    page = client.get('/events/2').text
+    review_post(client, 2, 'accept', csrf_from(page), labels=['person'])
+    login(client, 'rani', 'rani-password-1')  # ranger: hidden from restricted imagery
+    body = client.get('/events/2').text
+    assert 'Independent second review' not in body
+    resp = second_review_post(client, 2, csrf_from(body), 'person')
+    assert resp.status_code == 400 and 'blind' in resp.text
+    assert p.conn.execute('SELECT count(*) FROM second_review').fetchone()[0] == 0
