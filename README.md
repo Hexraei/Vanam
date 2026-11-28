@@ -27,9 +27,13 @@ what matters. Insert an SD card, get a review-ready worklist.
 - `vanam analyze` and `vanam runs`: run a detector and classifier through the model interfaces
   (`src/vanam/models/api.py`). Only **mock** models exist so far. Their outputs are fake, and
   every run says so.
+- `vanam extract-frames`: still frames from videos with ffmpeg (first and last frame always
+  included; the rule is recorded). Needs ffmpeg/ffprobe installed.
+- `vanam group`: groups captures into events per camera using `events.event_gap_seconds`
+  (required; 300 s is a development placeholder, not a validated value), then fuses detections
+  into ranked event suggestions (fuse_v1). Thresholds in `[fusion]` are placeholders.
 
-Nothing is ever auto-deleted. Not built yet: real models (M7), video frames and events (M4), and
-the review app (M5).
+Nothing is ever auto-deleted. Not built yet: real models (M7) and the review app (M5).
 
 ## Quick start
 

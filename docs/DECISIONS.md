@@ -245,3 +245,21 @@ either component is a package, else `stock`.
   ffmpeg is absent; fixtures/make_fixtures.py keeps its placeholder bytes so ingest-time
   fallback tests keep their meaning. [UNKNOWN] whether placeholder fixtures should become real
   clips everywhere stays open until Phase 0 on Navin's Windows PC.
+**D-035 Event grouping and fuse_v1 mechanics.**
+- Captures with no camera form their own grouping bucket (camera_id NULL); they are never
+  merged into another camera's events.
+- A gap of exactly event_gap_seconds stays in the same event; only a larger gap splits.
+- Every `vanam group` run retires the previous active run. An unreviewed retired run's events
+  and suggestions are deleted (nothing referenced them; reviews are impossible by definition);
+  a reviewed run's events are never touched and stay readable and exportable.
+- "Captures from one video belong to one event" is enforced with union-find over shared video
+  media, so duplicate imports of the same clip cannot split it across events.
+- A video capture's event end includes the probed container duration when known.
+- Grouping skips quarantined captures.
+- fuse_v1 uses the latest finished model_run; events without detections get no suggestions and
+  keep review_state 'pending'. Score-weighted evidence per label is the sum of
+  detection confidence x classification score over frames; the fuse_v1 uncertainty rule is
+  "more than one label above suggest_min_score" (versioned; fuse_v2 may refine). A fused score
+  is not a probability of correctness.
+- protection_conf and suggest_min_score are labelled development placeholders in vanam.toml
+  (both 0.2); they are not validated values.
