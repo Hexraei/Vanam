@@ -46,7 +46,7 @@ header a { color: #cfe6cf; }
 .cov { padding: 4px 20px; font-size: 14px; }
 .cov.partial, .cov.none { background: #8a6d00; color: #fff; }
 main { padding: 16px 20px; }
-.queue a.card { display: block; background: #fff; border: 1px solid #ccc; border-radius: 8px;
+main.queue a.card { display: block; background: #fff; border: 1px solid #ccc; border-radius: 8px;
   padding: 14px 18px; margin: 10px 0; text-decoration: none; color: #222; font-size: 18px; }
 .prio { display: inline-block; padding: 2px 10px; border-radius: 12px; color: #fff;
   font-size: 14px; margin-right: 8px; }
@@ -184,7 +184,7 @@ def create_app(project: Project) -> FastAPI:
         return scheme in ("http", "https") and rest == host
 
     def page(title: str, body: str, user=None, mock: bool = False,
-             coverage: str | None = None) -> str:
+             coverage: str | None = None, main_class: str = "") -> str:
         banner = ('<div class="banner">MOCK MODEL OUTPUT - fake data for pipeline testing; '
                   'nothing here is a real detection</div>') if mock else ""
         cov = (f'<div class="cov {_esc(coverage)}">Detection coverage: {_esc(coverage)}'
@@ -196,7 +196,7 @@ def create_app(project: Project) -> FastAPI:
         return (f"<!doctype html><html><head><meta charset='utf-8'><title>{_esc(title)}</title>"
                 f"<style>{CSS}</style></head><body>"
                 f"<header><b>Vanam</b> <a href='/'>Queue</a><span>{who}</span></header>"
-                f"{banner}{cov}<main>{body}</main></body></html>")
+                f"{banner}{cov}<main class='{main_class}'>{body}</main></body></html>")
 
     # --- auth ---------------------------------------------------------
     @app.get("/login", response_class=HTMLResponse)
@@ -260,7 +260,8 @@ def create_app(project: Project) -> FastAPI:
                 f"{', '.join(flags) or 'no flags'}</span></a>")
         body = ("<h1>Review queue</h1>" + ("".join(rows) if rows else
                 "<p>Nothing pending. Run 'vanam group' after ingest and analysis.</p>"))
-        return page("Queue", body, user=user, mock=bool(mock and mock[0]))
+        return page("Queue", body, user=user, mock=bool(mock and mock[0]),
+                    main_class="queue")
 
     # --- event card ---------------------------------------------------
     @app.get("/events/{event_id}", response_class=HTMLResponse)
@@ -304,10 +305,15 @@ def create_app(project: Project) -> FastAPI:
                           f"{d['conf']:.2f}</span></div>")
             frames_html += (f"<div class='framebox'><img src='/frames/{f['id']}' loading='lazy'>"
                             f"{boxes}</div>")
-        times = " | ".join(
-            f"raw {_esc(c['captured_utc'] or '?')} corrected "
-            f"{_esc(c['captured_corrected_utc'] or '-')} ({_esc(c['timestamp_quality'])})"
-            for c in detail["captures"])
+        caps = detail["captures"]
+        qualities = sorted({c["timestamp_quality"] for c in caps})
+        raws = sorted(c["captured_utc"] for c in caps if c["captured_utc"])
+        times = (f"{len(caps)} capture(s), times "
+                 f"{_esc(raws[0])} .. {_esc(raws[-1])}" if raws else
+                 f"{len(caps)} capture(s), no capture times")
+        times += (f" | corrected values applied | quality: {_esc(', '.join(qualities))}"
+                  if any(c["captured_corrected_utc"] for c in caps)
+                  else f" | quality: {_esc(', '.join(qualities))}")
         labels = [s["label"] for s in detail["suggestions"]]
         checks = "".join(
             f"<label class='lab'><input type='checkbox' name='labels' value='{_esc(lbl)}' "
