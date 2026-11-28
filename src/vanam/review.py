@@ -106,6 +106,10 @@ def record_review(proj: Project, event_id: int, action: str, *, user_id: int,
     if action in ("accept", "correct") and not labels:
         raise ReviewError(f"{action} needs at least one label")
     with conn:
+        previous = _latest_action(conn, event_id)
+        if previous is not None:
+            from vanam.datasets import invalidate_action
+            invalidate_action(conn, previous["id"], reason="label_corrected", user_id=user_id)
         cur = conn.execute(
             "INSERT INTO review_action(event_id, action, user_id, at, note) "
             "VALUES (?, ?, ?, ?, ?)", (event_id, action, user_id, now_utc(), note))
@@ -116,9 +120,14 @@ def record_review(proj: Project, event_id: int, action: str, *, user_id: int,
                 "INSERT INTO event_observation(review_action_id, species_id, free_text_label) "
                 "VALUES (?, NULL, ?)", (action_id, label))
         for sid in rejected_suggestion_ids or []:
+            suggestion = conn.execute(
+                "SELECT label FROM event_suggestion WHERE id=? AND event_id=?",
+                (sid, event_id)).fetchone()
+            if suggestion is None:
+                raise ReviewError("rejected suggestion does not belong to the event")
             conn.execute(
                 "INSERT INTO event_rejection(review_action_id, species_id, free_text_label, "
-                "suggestion_id) VALUES (?, NULL, NULL, ?)", (action_id, sid))
+                "suggestion_id) VALUES (?, NULL, ?, ?)", (action_id, suggestion["label"], sid))
         conn.execute("UPDATE grouping_run SET has_reviews=1 WHERE id=?",
                      (event["grouping_run_id"],))
         state = _refresh_state(conn, event_id)
@@ -143,6 +152,8 @@ def undo_last(proj: Project, event_id: int, *, user_id: int, actor: str = "web")
             (event_id, user_id, now_utc(), f"undo of action {prev['id']}", prev["id"]))
         action_id = cur.lastrowid
         assert action_id is not None
+        from vanam.datasets import invalidate_action
+        invalidate_action(conn, prev["id"], reason="undo", user_id=user_id, marker_id=action_id)
         state = _refresh_state(conn, event_id)
         audit(conn, actor, "review_undo", "event", event_id,
               after={"action_id": action_id, "supersedes": prev["id"], "state": state})

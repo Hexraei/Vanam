@@ -755,6 +755,31 @@ def audit_report_cmd(ctx: typer.Context) -> None:
                "overall miss rate across all animals, and it does not measure grouping errors.")
 
 
+@export_app.command("dataset")
+def export_dataset_cmd(ctx: typer.Context, out: Path) -> None:
+    """Export consent-gated label manifests; frozen test labels stay local."""
+    from vanam.datasets import DatasetError, export_dataset
+
+    try:
+        path = export_dataset(_open(ctx), out)
+    except DatasetError as e:
+        raise _fail(str(e)) from e
+    typer.echo(f"Dataset written to {path}; read README.md before using it.")
+
+
+@app.command("dataset-invalidations")
+def dataset_invalidations_cmd(ctx: typer.Context) -> None:
+    """List invalidated items and the immutable versions that contain them."""
+    p = _open(ctx)
+    from vanam.datasets import reconcile_invalidations
+    reconcile_invalidations(p)
+    for row in p.conn.execute(
+        "SELECT dv.name, di.id, inv.reason, inv.invalidated_at FROM dataset_item_invalidation inv "
+        "JOIN dataset_item di ON di.id=inv.dataset_item_id "
+        "JOIN dataset_version dv ON dv.id=di.dataset_id ORDER BY inv.id"):
+        typer.echo(f"{row['name']} item {row['id']}: {row['reason']} at {row['invalidated_at']}")
+
+
 splits_app = typer.Typer(no_args_is_help=True, help="Persist leakage-safe dataset splits.")
 app.add_typer(splits_app, name="splits")
 
