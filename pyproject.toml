@@ -35,7 +35,7 @@ vanam = "vanam.cli:app"
 [dependency-groups]
 dev = [
     "pytest>=8.0",
-    "httpx>=0.27",
+    "httpx2>=2.16",  # starlette.testclient prefers httpx2; plain httpx is deprecated there
     "ruff>=0.6",
     "mypy>=1.10",
 ]
