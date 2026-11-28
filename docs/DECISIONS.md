@@ -289,3 +289,19 @@ either component is a package, else `stock`.
   has a finished detect pass for the event's model run, 'partial' when some do, 'none'
   otherwise (schema 004). Partial or zero coverage is marked, never presented as a complete
   event, and the archive stage (M6) must treat only 'complete' events as archivable.
+**D-038 Review app v0 mechanics.**
+- Undo: the schema's review_action CHECK has no 'undo' value, so an undo is a 'skip' row whose
+  supersedes_id points at the action it reverses and whose note says so. Any action carrying
+  supersedes_id is bookkeeping and never counts as a decision; the event state is recomputed
+  from the latest standing non-marker action, falling back to 'pending'.
+- Roles allowed to view restricted (person/vehicle) imagery are 'protection' and 'admin'
+  [provisional; spec step 8 does not enumerate roles; Navin to confirm in M8].
+- The web app holds its own SQLite connection (check_same_thread off) and serializes all
+  request handling with one lock, so SQLite never sees concurrent access from the ASGI thread
+  pool. Single-process single-worker is the supported topology for v0.
+- Frame serving: image captures are their own frame (frame_relpath NULL) and are served
+  through the same role- and restriction-checked route as extracted video frames; a frame is
+  also treated as restricted when any event containing its capture has person/vehicle flags.
+- Sessions: HMAC-signed cookie (user id, expiry, nonce), 12 h TTL, secret generated once into
+  app_setting. CSRF token derived from the session cookie; Origin checked against Host when
+  present.
