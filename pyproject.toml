@@ -14,6 +14,17 @@ dependencies = [
     "uvicorn>=0.30",
 ]
 
+[project.optional-dependencies]
+# Stock models (M7): MegaDetector MDV6-apa-rtdetr-e via PytorchWildlife (MIT; its
+# rtdetr_apache path is pure PyTorch) and the SpeciesNet classifier (Apache-2.0).
+# Pinned for repeatability (contract: repeatable outputs on the same machine).
+# Note: PytorchWildlife declares ultralytics/yolov5 (AGPL-3.0) among its install
+# dependencies even though the MDV6-apa-rtdetr-e path does not import them. See D-040.
+stock = [
+    "PytorchWildlife==1.3.1",
+    "speciesnet==5.0.6",
+]
+
 [project.scripts]
 vanam = "vanam.cli:app"
 
@@ -47,3 +58,8 @@ select = ["E", "F", "W", "I", "B", "UP"]
 python_version = "3.11"
 ignore_missing_imports = true
 check_untyped_defs = true
+
+[tool.uv]
+# gradio 4.x (a PytorchWildlife dependency Vanam never uses) pins pillow<11, which would
+# downgrade the whole lock to pillow 10.4.0. Override it: Vanam's UI is its own FastAPI app.
+override-dependencies = ["pillow>=11"]  # >=11: escape gradio 4.x pin

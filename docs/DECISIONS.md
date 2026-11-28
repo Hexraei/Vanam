@@ -324,3 +324,32 @@ either component is a package, else `stock`.
 - Audit sample: draw_sample marks archive_decision.audit_sampled so one frame is never drawn
   twice; the report gives a Wilson 95% interval and states that the miss estimate covers the
   archived set only, not the overall miss rate and not grouping errors.
+**D-040 Stock model adapters (M7).**
+- Verification results (spec section 14 item 2):
+  - PytorchWildlife is MIT-licensed (PyPI 1.3.1 metadata and repo LICENSE). Its wheel ships
+    `MegaDetectorV6Apache` (`models/detection/rtdetr_apache/`), a pure-PyTorch RT-DETR path
+    that supports `version="MDV6-apa-rtdetr-e"` with weights from Zenodo (record 15398270).
+    The upstream GitHub repo has since been renamed to microsoft/SPARROW-Playground; the
+    pinned PyPI wheel is what Vanam uses.
+  - PytorchWildlife declares ultralytics and yolov5 (both AGPL-3.0) among its install
+    dependencies, although the MDV6-apa-rtdetr-e code path never imports them. Flagged for
+    Navin: the AGPL packages sit in the dependency tree of a stock install; whether that
+    matters for distribution to departments is his call. [provisional; not a legal review]
+  - SpeciesNet is Apache-2.0 (PyPI 5.0.6 metadata, google/cameratrapai LICENSE). Its
+    classifier accepts EXTERNAL bounding boxes directly
+    (`SpeciesNetClassifier.preprocess(img, bboxes)` then `batch_predict`), resolving the
+    spec's open question: MDV6 detections feed SpeciesNet with wrapper work only (this
+    adapter), no need to run SpeciesNet's own detector. BBox is normalized
+    xmin/ymin/width/height, matching Vanam's Det.
+  - Neither library processes video; Vanam's own frame extraction (M4) is the video story.
+    `megadetector.detection.run_md_and_speciesnet` was not adopted: the agentmorris
+    `megadetector` package serves the AGPL MDv5-family variants, which the spec excludes.
+- The stock classifier returns RAW top-k labels. SpeciesNet's geographic filtering lives in
+  its ensemble step, which Vanam does not use; country/admin1 are accepted by the contract
+  and intentionally not applied here (no silent filtering). Geofencing, if wanted, is a
+  later, explicit step.
+- Weights load from local paths only (vanam.toml `model.stock_detector_weights` /
+  `model.stock_classifier_dir`, or the VANAM_STOCK_* env vars for tests). Nothing downloads
+  at call time; absent weights mean ModelUnavailable, never a silent swap to another model.
+- The detector records every box above a 0.01 floor; Vanam's own configured thresholds decide
+  what matters downstream. Scores remain model scores, not probabilities.

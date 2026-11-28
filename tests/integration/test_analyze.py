@@ -225,13 +225,13 @@ def test_missing_classify_min_conf_is_refused(ingested):
         analyze(ingested, actor="t")
 
 
-def test_stock_models_are_not_available_yet(ingested):
+def test_stock_models_refuse_clearly_without_weights(ingested):
     toml = ingested.root / "vanam.toml"
     toml.write_text(toml.read_text(encoding="utf-8").replace('detector = "mock"',
                                                              'detector = "stock"'),
                     encoding="utf-8")
     ingested.config = load_config(ingested.root)
-    with pytest.raises(AnalyzeError, match="M7"):
+    with pytest.raises(AnalyzeError, match="weights"):
         analyze(ingested, actor="t")
 
 

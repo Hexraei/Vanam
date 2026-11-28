@@ -76,6 +76,11 @@ country = "IND"
 # Detections below this score are not sent to the classifier. Development placeholder, not
 # validated: set from Phase 0 calibration data.
 classify_min_conf = 0.1
+# Stock model weights (needed only when detector/classifier = "stock"). Project-relative.
+# Download once, offline from then on; see docs/RUNBOOK.md. No default: absent means the
+# stock adapter is unavailable, never a silent swap to another model.
+# stock_detector_weights = "weights/MDV6-apa-rtdetr-e.pth"
+# stock_classifier_dir = "weights/speciesnet"
 """
 
 
@@ -104,6 +109,8 @@ class Config:
     country: str
     admin1: str | None
     classify_min_conf: float | None
+    stock_detector_weights: str | None
+    stock_classifier_dir: str | None
 
     def kind_for(self, path: str | Path) -> str | None:
         """'image', 'video', or None for unsupported file types."""
@@ -187,6 +194,10 @@ def load_config(root: str | Path) -> Config:
     if min_conf is not None and (not isinstance(min_conf, int | float)
                                  or not 0.0 <= float(min_conf) <= 1.0):
         raise ConfigError("model.classify_min_conf must be a number between 0 and 1")
+    for key in ("stock_detector_weights", "stock_classifier_dir"):
+        val = model.get(key)
+        if val is not None and not isinstance(val, str):
+            raise ConfigError(f"model.{key} must be a path string")
 
     def _exts(key: str) -> frozenset[str]:
         values = ingest.get(key, [])
@@ -214,4 +225,6 @@ def load_config(root: str | Path) -> Config:
         country=str(model.get("country", "IND")),
         admin1=model.get("admin1"),
         classify_min_conf=None if min_conf is None else float(min_conf),
+        stock_detector_weights=model.get("stock_detector_weights"),
+        stock_classifier_dir=model.get("stock_classifier_dir"),
     )

@@ -44,6 +44,7 @@ The rest of the work is yours.
 | M4 Video frame extraction + event grouping + fuse_v1 | Done | G3 passed (tests) |
 | M5 Review app v0 | Done | G6 partial (privacy roles/Tamil in M8) |
 | M6 Triage, archive, audit | Done | G5 passed (tests) |
+| M7 Stock models | Done | G4 stock part: contract suite runs on the stock adapters when weights are present, skipped otherwise; benchmark script in scripts/benchmark_stock.py |
 
 "Passed" means the automated tests pass. Nothing is validated on real data, hardware or users,
 and section 12 still applies in full.
@@ -149,15 +150,11 @@ Full text is in `docs/DECISIONS.md`.
 - **M5 Review app v0** (FastAPI + React on 127.0.0.1; gate G6 partial).
   - Users and scrypt auth with lockout already exist in `src/vanam/users.py`; reuse them.
   - Show the MOCK banner whenever the run is mock (`model_run.is_mock`).
-- **M7 Stock adapters (gate G4).**
-  - Verify PytorchWildlife's licence and dependencies, and whether
-    `run_md_and_speciesnet` supports MDV6-apa-rtdetr-e and videos.
-  - Plug the adapters into `src/vanam/models/registry.py`; the contract suite then runs on them
-    automatically.
-  - Also: classify errors inside a *finished* run are not retried yet (D-027).
-  - Add a benchmark script.
 - **M8 Privacy, roles, Tamil/English (gate G6).** `capture.restricted` is not set by `analyze` yet
   (person and vehicle detections should set it). Tamil strings need human review.
+  Also parked from M7: classify errors inside a *finished* run are not retried yet (D-027),
+  and the stock contract suite has not yet run against real weights in CI (weights are too
+  large for CI; run it on the field laptop per docs/RUNBOOK.md).
 - **M9 Export (gate G7).** Must refuse mock runs (`model_run.is_mock`), state the gap rule, and
   say "detection events, not animals".
 - **M10 Calibrate + feedback loop (section 7A; gate G7A).** This includes the package loader and

@@ -88,8 +88,8 @@ def _hardware() -> dict[str, object]:
 def _load(project: Project, detector: Detector | None,
           classifier: Classifier | None) -> tuple[Detector, Classifier]:
     try:
-        det = detector or load_detector(project.config.detector)
-        cls = classifier or load_classifier(project.config.classifier)
+        det = detector or load_detector(project.config.detector, project=project)
+        cls = classifier or load_classifier(project.config.classifier, project=project)
     except (ModelUnavailable, ValueError) as e:
         raise AnalyzeError(str(e)) from e
     return det, cls

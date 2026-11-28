@@ -59,8 +59,10 @@ def test_mock_components_say_they_are_fake():
 
 def test_registry_flags_mock_and_explains_unavailable_adapters():
     assert is_mock(load_detector("mock")) and is_mock(load_classifier("mock"))
-    with pytest.raises(ModelUnavailable, match="M7"):
+    with pytest.raises(ModelUnavailable, match="weights"):
         load_detector("stock")
+    with pytest.raises(ModelUnavailable, match="model folder"):
+        load_classifier("stock")
     with pytest.raises(ModelUnavailable, match="M10"):
         load_classifier("package:models/x/0.1.0")
     with pytest.raises(ValueError, match="unknown"):
