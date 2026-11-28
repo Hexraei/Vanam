@@ -40,9 +40,12 @@ SESSION_TTL_S = 12 * 3600
 
 CSS = """
 body { font-family: sans-serif; margin: 0; background: #f4f1ea; color: #222; }
-header { background: #2d5a34; color: #fff; padding: 12px 20px; display: flex;
-         justify-content: space-between; align-items: center; }
+header { background: #2d5a34; color: #fff; padding: 10px 16px; display: flex;
+         justify-content: space-between; align-items: center; flex-wrap: wrap;
+         gap: 4px 14px; font-size: 16px; }
 header a { color: #cfe6cf; }
+header .langs a { margin: 0 4px; }
+header .who { margin-left: auto; }
 .banner { background: #b3261e; color: #fff; padding: 10px 20px; font-weight: bold; }
 .cov { padding: 4px 20px; font-size: 14px; }
 .cov.partial, .cov.none { background: #8a6d00; color: #fff; }
@@ -54,11 +57,21 @@ main.queue a.card { display: block; background: #fff; border: 1px solid #ccc; bo
 .prio.protection { background: #b3261e; } .prio.uncertain { background: #8a6d00; }
 .prio.normal { background: #2d5a34; } .prio.low { background: #777; }
 .flags { color: #555; font-size: 14px; }
-.framebox { position: relative; display: block; margin: 14px 0; max-width: 960px; }
-.framebox img { width: 100%; display: block; border: 1px solid #999; cursor: zoom-in;
+.focusbox { position: relative; max-width: 1100px; margin: 10px auto; }
+.focusbox img { width: 100%; display: block; border: 1px solid #999; cursor: zoom-in;
   image-rendering: auto; }
-.framebox.zoomed { max-width: none; overflow: auto; }
-.framebox.zoomed img { width: auto; max-width: none; cursor: zoom-out; }
+.focusbox.zoomed { max-width: none; overflow: auto; }
+.focusbox.zoomed img { width: auto; max-width: none; cursor: zoom-out; }
+.thumbstrip { display: flex; gap: 6px; overflow-x: auto; padding: 6px 0; }
+.thumbstrip a img { height: 84px; display: block; border: 2px solid #999; }
+.thumbstrip a.active img { border-color: #2d5a34; border-width: 3px; }
+.thumbstrip a.restrictedthumb { display: inline-block; height: 84px; width: 112px;
+  background: #ccc; color: #555; font-size: 12px; text-align: center; line-height: 84px;
+  border: 2px solid #999; text-decoration: none; }
+.framenav { display: flex; gap: 14px; align-items: center; margin: 6px 0;
+  font-size: 18px; }
+.reviewbar { position: sticky; bottom: 0; background: #fff; border-top: 3px solid #2d5a34;
+  padding: 10px 6px; z-index: 10; box-shadow: 0 -2px 8px rgba(0,0,0,0.15); }
 .zoomhint { font-size: 13px; color: #555; }
 .box { position: absolute; border: 3px solid #e02020; box-sizing: border-box;
   overflow: hidden; }
@@ -201,7 +214,9 @@ def create_app(project: Project) -> FastAPI:
                '<form class="inline" method="post" action="/logout">'
                f'<button type="submit">{_esc(t(lang, "log_out"))}</button></form>'
                ) if user else ""
-        langs = " <a href='/lang/en'>EN</a> | <a href='/lang/ta'>TA</a>"
+        who = f"<span class='who'>{who}</span>" if who else ""
+        langs = (" <span class='langs'><a href='/lang/en'>EN</a>|"
+                 "<a href='/lang/ta'>TA</a></span>")
         return (f"<!doctype html><html lang='{_esc(lang)}'><head><meta charset='utf-8'>"
                 f"<title>{_esc(title)}</title>"
                 f"<style>{CSS}</style></head><body>"
@@ -313,30 +328,59 @@ def create_app(project: Project) -> FastAPI:
             f"<div class='sugg'>#{s['rank']} {_esc(s['label'])} "
             f"(score {s['fused_score']:.2f} - a fused score is not a probability of correctness)"
             f"</div>" for s in detail["suggestions"]) or "<p>No suggestions.</p>"
-        frames_html = ""
-        for f in detail["frames"]:
-            if f["id"] is None:
-                frames_html += "<p>(no frames extracted yet)</p>"
-                continue
+        frames = [f for f in detail["frames"] if f["id"] is not None]
+        if not frames:
+            frames_html = "<p>(no frames extracted yet)</p>"
+        else:
+            try:
+                focus_i = min(max(0, int(request.query_params.get("f", "0"))),
+                              len(frames) - 1)
+            except ValueError:
+                focus_i = 0
+            focus = frames[focus_i]
+
+            def frame_boxes(fid: int) -> str:
+                boxes = ""
+                for d in detail["detections"].get(fid, []):
+                    try:
+                        x, y, w, hbox = json.loads(d["bbox_json"])
+                    except (ValueError, TypeError):
+                        continue
+                    boxes += (f"<div class='box' style='left:{x*100:.2f}%;top:{y*100:.2f}%;"
+                              f"width:{w*100:.2f}%;height:{hbox*100:.2f}%'>"
+                              f"<span class='boxlabel'>{_esc(d['category'])} "
+                              f"{d['conf']:.2f}</span></div>")
+                return boxes
+
+            def q(i: int) -> str:
+                return f"/events/{e['id']}?f={i}"
+
             if restricted and not may_view:
-                frames_html += ("<p><b>Restricted image</b> (person/vehicle): hidden for your "
-                                "role.</p>")
-                continue
-            boxes = ""
-            for d in detail["detections"].get(f["id"], []):
-                try:
-                    x, y, w, hbox = json.loads(d["bbox_json"])
-                except (ValueError, TypeError):
-                    continue
-                boxes += (f"<div class='box' style='left:{x*100:.2f}%;top:{y*100:.2f}%;"
-                          f"width:{w*100:.2f}%;height:{hbox*100:.2f}%'>"
-                          f"<span class='boxlabel'>{_esc(d['category'])} "
-                          f"{d['conf']:.2f}</span></div>")
-            frames_html += (
-                f"<div class='framebox'><img src='/frames/{f['id']}' loading='lazy'>"
-                f"{boxes}</div>"
-                "<div class='zoomhint'>Click the image to zoom to full resolution and back."
-                "</div>")
+                focus_html = ("<p><b>Restricted image</b> (person/vehicle): hidden for your "
+                              "role.</p>")
+            else:
+                focus_html = (
+                    f"<div class='focusbox' id='focusbox'>"
+                    f"<img src='/frames/{focus['id']}'>"
+                    f"{frame_boxes(focus['id'])}</div>"
+                    "<div class='zoomhint'>Click the image to zoom to full resolution and "
+                    "back.</div>")
+            nav = [f"<span>frame {focus_i + 1} of {len(frames)}</span>"]
+            if focus_i > 0:
+                nav.insert(0, f"<a class='act2' href='{q(focus_i - 1)}'>&larr; prev</a>")
+            if focus_i < len(frames) - 1:
+                nav.append(f"<a class='act2' href='{q(focus_i + 1)}'>next &rarr;</a>")
+            thumbs = ""
+            for i, f in enumerate(frames):
+                cls = " class='active'" if i == focus_i else ""
+                if restricted and not may_view:
+                    thumbs += (f"<a class='restrictedthumb' href='{q(i)}'{cls}>"
+                               f"hidden</a>")
+                else:
+                    thumbs += (f"<a href='{q(i)}'{cls}>"
+                               f"<img src='/frames/{f['id']}' loading='lazy'></a>")
+            frames_html = (focus_html + f"<div class='framenav'>{''.join(nav)}</div>"
+                           f"<div class='thumbstrip'>{thumbs}</div>")
         caps = detail["captures"]
         qualities = sorted({c["timestamp_quality"] for c in caps})
         raws = sorted(c["captured_utc"] for c in caps if c["captured_utc"])
@@ -362,6 +406,7 @@ def create_app(project: Project) -> FastAPI:
 <p><small>{times}</small></p>
 {frames_html}
 <h2>Suggestions</h2>{sugg_html}
+<div class="reviewbar">
 <form method="post" action="/events/{e['id']}/review">
 <input type="hidden" name="csrf" value="{csrf}">
 {checks}
@@ -380,10 +425,13 @@ def create_app(project: Project) -> FastAPI:
 <input type="hidden" name="csrf" value="{csrf}">
 <button class="act" type="submit">{_esc(t(lang, "undo"))} <small class="key">[u]</small></button>
 </form>
+</div>
 <p><a href="/">Back to queue</a></p>
 <script>
-document.querySelectorAll('.framebox').forEach((el) =>
-  el.addEventListener('click', () => el.classList.toggle('zoomed')));
+const fb = document.getElementById('focusbox');
+if (fb) fb.addEventListener('click', () => fb.classList.toggle('zoomed'));
+const FOCUS_I = {focus_i if frames else 0};
+const N_FRAMES = {len(frames)};
 document.addEventListener('keydown', (ev) => {{
   if (ev.target.tagName === 'INPUT' && ev.target.type === 'text') return;
   const map = {{'a':'accept','c':'correct','s':'skip','e':'mark_empty'}};
@@ -393,6 +441,10 @@ document.addEventListener('keydown', (ev) => {{
     b.type='hidden'; b.name='action'; b.value=map[ev.key]; f.appendChild(b); f.submit();
   }}
   if (ev.key === 'u') document.querySelector('form[action$="/undo"]').submit();
+  if (ev.key === 'ArrowLeft' && FOCUS_I > 0)
+    location.search = '?f=' + (FOCUS_I - 1);
+  if (ev.key === 'ArrowRight' && FOCUS_I < N_FRAMES - 1)
+    location.search = '?f=' + (FOCUS_I + 1);
 }});
 </script>"""
         nxt = web.conn.execute(
