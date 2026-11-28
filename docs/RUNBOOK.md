@@ -108,6 +108,22 @@ exact "camera shows / actual" pair.
 - [ ] Manifest JSON Schema validation and weights-hash check (package adapter, M10)
 - [ ] Stock adapters, MDV6-apa-rtdetr-e + SpeciesNet (M7)
 
+### G6 Review app (M5: partial, English only; Tamil in M8)
+- [x] Pages and frame routes require a session; wrong passwords refuse and lock out after
+      repeated failures (scrypt hashes; no PIN-only accounts).
+- [x] Queue orders protection, uncertain, normal, low; the mock banner shows on every page
+      while models are mock; detection coverage partial/none is warned about, never presented
+      as complete.
+- [x] Accept/Correct/Skip/Mark empty append review_action + observation rows and mark the
+      grouping run as having reviews; Undo appends a superseding marker and restores the
+      earlier state; nothing is deleted or overwritten (D-038).
+- [x] POSTs without a valid CSRF token are refused; Origin is checked against Host.
+- [x] Restricted (person/vehicle) imagery is hidden from roles without permission, in the page
+      and on the serving route; allowed roles see it (D-038 provisional role list).
+- [x] Fully offline: no external assets. Keyboard shortcuts on the event card.
+- [x] Screens at 1366x768 inspected as rendered pixels (queue and event card).
+- [ ] Tamil and English rendering (M8).
+
 ### G3 Video and events (M4)
 - [x] Frame extraction from real ffmpeg-generated clips: interval grid plus first and last
       frame, rule recorded in `frame.extract_rule`, probe columns filled once (D-005), resumable,
