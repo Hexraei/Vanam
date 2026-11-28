@@ -100,3 +100,78 @@ def test_commands_outside_a_project_explain_how_to_start(tmp_path):
     r = run("--project", tmp_path, "batches")
     assert r.exit_code != 0
     assert "vanam init" in r.output
+
+
+def _project_with_card(tmp_path, card, camera="CAM-01"):
+    proj = tmp_path / "proj"
+    run("init", proj, "--name", "Demo")
+    run("--project", proj, "camera", "add", camera)
+    run("--project", proj, "ingest", "--source", card.root, "--camera", camera)
+    pw = "correct horse battery\ncorrect horse battery\n"
+    run("--project", proj, "user", "add", "ravi", "--role", "range_officer", input=pw)
+    return proj
+
+
+def test_ingest_reports_capture_time_quality(tmp_path, card):
+    proj = tmp_path / "proj"
+    run("init", proj, "--name", "Demo")
+    r = run("--project", proj, "ingest", "--source", card.root)
+    assert "Capture times:" in r.output and "exif" in r.output and "fs_fallback" in r.output
+
+
+def test_offset_set_previews_and_declining_changes_nothing(tmp_path, card):
+    proj = _project_with_card(tmp_path, card)
+    r = run("--project", proj, "offset", "set", "--camera", "CAM-01", "--seconds", "3600",
+            "--reason", "clock 1h slow", "--user", "ravi", input="n\n")
+    assert r.exit_code == 1, r.output
+    assert "+01:00:00" in r.output
+    assert "2026-03-01 18:00:00 -> 2026-03-01 19:00:00" in r.output     # local project time
+    assert "Raw camera times are kept" in r.output
+    assert "Nothing was changed" in r.output
+    r = run("--project", proj, "offset", "list")
+    assert "No clock offsets" in r.output
+
+
+def test_offset_set_with_clock_reading_applies_after_confirm_and_password(tmp_path, card):
+    proj = _project_with_card(tmp_path, card)
+    r = run("--project", proj, "offset", "set", "--camera", "CAM-01",
+            "--camera-shows", "2026-03-05 09:00:00", "--actual", "2026-03-05 09:30:00",
+            "--reason", "photographed phone clock at pickup", "--user", "ravi",
+            input="y\ncorrect horse battery\n")
+    assert r.exit_code == 0, r.output
+    assert "+00:30:00" in r.output and "Applied offset" in r.output
+    r = run("--project", proj, "offset", "list")
+    assert "CAM-01" in r.output and "+00:30:00" in r.output and "ravi" in r.output
+
+
+def test_offset_replace_supersedes(tmp_path, card):
+    proj = _project_with_card(tmp_path, card)
+    run("--project", proj, "offset", "set", "--camera", "CAM-01", "--seconds", "60",
+        "--reason", "first", "--user", "ravi", input="y\ncorrect horse battery\n")
+    r = run("--project", proj, "offset", "set", "--camera", "CAM-01", "--seconds", "120",
+            "--reason", "second", "--user", "ravi", input="y\ncorrect horse battery\n")
+    assert r.exit_code == 1 and "replace" in r.output
+    r = run("--project", proj, "offset", "replace", "1", "--seconds", "120",
+            "--reason", "re-checked", "--user", "ravi", input="y\ncorrect horse battery\n")
+    assert r.exit_code == 0, r.output
+    r = run("--project", proj, "offset", "list")
+    assert "superseded by 2" in r.output
+
+
+def test_offset_suggest_reports_without_changing(tmp_path, card):
+    proj = _project_with_card(tmp_path, card)
+    r = run("--project", proj, "offset", "suggest")
+    assert r.exit_code == 0 and "No implausible" in r.output
+
+
+def test_batch_set_camera_and_timestamps_backfill(tmp_path, card):
+    proj = tmp_path / "proj"
+    run("init", proj, "--name", "Demo")
+    run("--project", proj, "camera", "add", "CAM-09")
+    run("--project", proj, "ingest", "--source", card.root)
+    r = run("--project", proj, "batch", "set-camera", "1", "CAM-09")
+    assert r.exit_code == 0, r.output
+    assert "CAM-09" in r.output
+    r = run("--project", proj, "timestamps")
+    assert r.exit_code == 0, r.output
+    assert "0 capture(s) needed reading" in r.output and "exif" in r.output

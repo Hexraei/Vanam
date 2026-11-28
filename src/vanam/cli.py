@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import getpass
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
@@ -10,9 +11,25 @@ import typer
 
 from vanam.backup import backup_media, backup_project, second_copy_status
 from vanam.batches import BatchError, acknowledge_batch, list_batches
-from vanam.cameras import CameraError, add_camera, list_cameras
+from vanam.cameras import CameraError, add_camera, assign_batch_camera, list_cameras
 from vanam.ingest.run import DONE_STATES, IngestError, ingest
+from vanam.offsets import (
+    OffsetError,
+    OffsetPlan,
+    confirm_offset,
+    list_offsets,
+    offset_from_clock_reading,
+    plan_offset,
+    plan_replacement,
+    suggest_offsets,
+)
 from vanam.project import Project, ProjectError, init_project, open_project
+from vanam.timestamps import (
+    fill_missing_times,
+    local_to_utc_iso,
+    time_quality_summary,
+    utc_iso_to_local,
+)
 from vanam.users import ROLES, AuthError, UserError, add_user, authenticate
 from vanam.verify import verify
 
@@ -21,7 +38,10 @@ app = typer.Typer(no_args_is_help=True, add_completion=False,
 camera_app = typer.Typer(no_args_is_help=True, help="Manage cameras (deployments).")
 user_app = typer.Typer(no_args_is_help=True, help="Manage local users.")
 batch_app = typer.Typer(no_args_is_help=True, help="Act on one import batch.")
+offset_app = typer.Typer(no_args_is_help=True,
+                         help="Camera clock offsets: preview, confirm, replace, suggest.")
 app.add_typer(camera_app, name="camera")
+app.add_typer(offset_app, name="offset")
 app.add_typer(user_app, name="user")
 app.add_typer(batch_app, name="batch")
 
@@ -131,6 +151,7 @@ def ingest_cmd(
         typer.echo(f"  {state:18s} {result.counts[state]}")
     typer.echo(f"  new content files  {result.new_media}")
     typer.echo(f"  new captures       {result.new_captures}")
+    _echo_time_quality(proj, result.batch_id)
     for flag in result.cross_camera:
         typer.echo(f"ATTENTION: {flag.source_relpath} has identical content to a capture from "
                    f"camera(s) {', '.join(flag.other_cameras)}. Possible mislabelled card; both "
@@ -156,6 +177,185 @@ def ingest_cmd(
         typer.echo("Fix the card and rerun the same command to resume, or acknowledge with "
                    f"'vanam batch ack {result.batch_id} --user <name>'.")
         raise typer.Exit(2)
+
+
+def _echo_time_quality(proj: Project, batch_id: int | None) -> None:
+    summary = time_quality_summary(proj.conn, batch_id)
+    if not summary:
+        return
+    parts = ", ".join(f"{q} {n}" for q, n in sorted(summary.items()))
+    typer.echo(f"Capture times: {parts}")
+    if summary.get("fs_fallback") or summary.get("unknown"):
+        typer.echo("  fs_fallback = card file time, not a camera capture time; "
+                   "unknown = no time at all. Reports show this quality.")
+
+
+@app.command("timestamps")
+def timestamps_cmd(ctx: typer.Context,
+                   batch: Annotated[int | None, typer.Option(help="Only this batch.")] = None
+                   ) -> None:
+    """Read capture times for captures that have never been read, then summarise quality."""
+    proj = _open(ctx)
+    n = fill_missing_times(proj, batch_id=batch, actor=_os_actor())
+    typer.echo(f"{n} capture(s) needed reading.")
+    _echo_time_quality(proj, batch)
+
+
+@batch_app.command("set-camera")
+def batch_set_camera(ctx: typer.Context, batch_id: int, code: str) -> None:
+    """Assign a camera to a batch imported without one (never reassigns)."""
+    proj = _open(ctx)
+    try:
+        n = assign_batch_camera(proj, batch_id, code, actor=_os_actor())
+    except CameraError as e:
+        raise _fail(str(e)) from e
+    typer.echo(f"Batch {batch_id}: {n} capture(s) assigned to camera {code}.")
+
+
+def _fmt_offset(seconds: int) -> str:
+    sign = "-" if seconds < 0 else "+"
+    s = abs(seconds)
+    days, s = divmod(s, 86400)
+    h, s = divmod(s, 3600)
+    m, s = divmod(s, 60)
+    return f"{sign}{days}d {h:02d}:{m:02d}:{s:02d}" if days else f"{sign}{h:02d}:{m:02d}:{s:02d}"
+
+
+def _parse_local(text: str, option: str) -> datetime:
+    try:
+        value = datetime.fromisoformat(text.strip())
+    except ValueError as e:
+        raise _fail(f"{option} must look like 2026-03-01 18:00:00 (project local time)") from e
+    if value.tzinfo is not None:
+        raise _fail(f"{option} must be a local time without a timezone")
+    return value
+
+
+def _offset_seconds(seconds: int | None, camera_shows: str | None, actual: str | None) -> int:
+    if seconds is not None and (camera_shows or actual):
+        raise _fail("give either --seconds or --camera-shows/--actual, not both")
+    if seconds is not None:
+        return seconds
+    if camera_shows and actual:
+        return offset_from_clock_reading(_parse_local(camera_shows, "--camera-shows"),
+                                         _parse_local(actual, "--actual"))
+    raise _fail("give --seconds, or both --camera-shows and --actual")
+
+
+def _preview_and_confirm(proj: Project, plan: OffsetPlan, reason: str, user: str) -> None:
+    tz = proj.config.timezone
+    what = f"replacing offset {plan.replaces}" if plan.replaces else "new offset"
+    typer.echo(f"Offset {_fmt_offset(plan.offset_seconds)} ({plan.offset_seconds} s) for camera "
+               f"{plan.camera_code} ({what}); times shown in {tz}")
+    scope = []
+    if plan.batch_id is not None:
+        scope.append(f"batch {plan.batch_id}")
+    if plan.applies_from:
+        scope.append(f"from {utc_iso_to_local(plan.applies_from, tz)}")
+    if plan.applies_to:
+        scope.append(f"to {utc_iso_to_local(plan.applies_to, tz)}")
+    if scope:
+        typer.echo("Scope: " + ", ".join(scope))
+    typer.echo(f"Captures that will be corrected: {len(plan.capture_ids)}")
+    if plan.fallback_count:
+        typer.echo(f"  {plan.fallback_count} of them only have a card file time (fs_fallback)")
+    if plan.skipped_unknown:
+        typer.echo(f"  {plan.skipped_unknown} capture(s) have no time at all and are not changed")
+    for smp in plan.samples:
+        typer.echo(f"  {smp.relpath or smp.capture_id}  {utc_iso_to_local(smp.before_utc, tz)} -> "
+                   f"{utc_iso_to_local(smp.after_utc, tz)}  [{smp.quality}]")
+    typer.echo("Raw camera times are kept; only the corrected time is set.")
+    if plan.conflicts:
+        ids = ", ".join(str(i) for i in sorted(plan.conflicts))
+        raise _fail(f"some of these captures already have a confirmed offset ({ids}). Offsets "
+                    "do not stack: use 'vanam offset replace <id>'. Nothing was changed.")
+    if not plan.capture_ids:
+        raise _fail("no captures with a known time are in scope. Nothing was changed.")
+    if not typer.confirm("Apply this offset?", default=False):
+        typer.echo("Nothing was changed.")
+        raise typer.Exit(1)
+    password = typer.prompt(f"Password for {user}", hide_input=True)
+    try:
+        u = authenticate(proj, user, password)
+        oid = confirm_offset(proj, plan, reason=reason, user_id=u.id, actor=f"user:{u.name}")
+    except (AuthError, OffsetError) as e:
+        raise _fail(f"{e}. Nothing was changed.") from e
+    typer.echo(f"Applied offset {oid} to {len(plan.capture_ids)} capture(s), confirmed by "
+               f"{u.name}.")
+
+
+@offset_app.command("set")
+def offset_set(
+        ctx: typer.Context,
+        camera: Annotated[str, typer.Option(help="Camera code.")],
+        reason: Annotated[str, typer.Option(help="How the real time was established.")],
+        user: Annotated[str, typer.Option(help="User confirming the offset.")],
+        seconds: Annotated[int | None, typer.Option(
+            help="Seconds to add to the camera clock (negative if it ran fast).")] = None,
+        camera_shows: Annotated[str | None, typer.Option(
+            help="What the camera clock showed, e.g. '2026-03-05 09:00:00'.")] = None,
+        actual: Annotated[str | None, typer.Option(
+            help="The real local time at that moment.")] = None,
+        batch: Annotated[int | None, typer.Option(help="Only captures of this batch.")] = None,
+        from_: Annotated[str | None, typer.Option(
+            "--from", help="Only captures at or after this camera time (local).")] = None,
+        to: Annotated[str | None, typer.Option(
+            help="Only captures at or before this camera time (local).")] = None) -> None:
+    """Preview a clock offset for one camera, then confirm it explicitly."""
+    proj = _open(ctx)
+    secs = _offset_seconds(seconds, camera_shows, actual)
+    tz = proj.config.timezone
+    lo = local_to_utc_iso(_parse_local(from_, "--from"), tz) if from_ else None
+    hi = local_to_utc_iso(_parse_local(to, "--to"), tz) if to else None
+    try:
+        plan = plan_offset(proj, camera, secs, batch_id=batch, applies_from=lo, applies_to=hi)
+    except OffsetError as e:
+        raise _fail(str(e)) from e
+    _preview_and_confirm(proj, plan, reason, user)
+
+
+@offset_app.command("replace")
+def offset_replace(
+        ctx: typer.Context, offset_id: int,
+        reason: Annotated[str, typer.Option(help="Why the offset is being replaced.")],
+        user: Annotated[str, typer.Option(help="User confirming the replacement.")],
+        seconds: Annotated[int | None, typer.Option()] = None,
+        camera_shows: Annotated[str | None, typer.Option()] = None,
+        actual: Annotated[str | None, typer.Option()] = None) -> None:
+    """Replace a confirmed offset (same captures, new value). The old row is kept, superseded."""
+    proj = _open(ctx)
+    secs = _offset_seconds(seconds, camera_shows, actual)
+    try:
+        plan = plan_replacement(proj, offset_id, secs)
+    except OffsetError as e:
+        raise _fail(str(e)) from e
+    _preview_and_confirm(proj, plan, reason, user)
+
+
+@offset_app.command("list")
+def offset_list(ctx: typer.Context) -> None:
+    """List confirmed clock offsets."""
+    proj = _open(ctx)
+    rows = list_offsets(proj.conn)
+    if not rows:
+        typer.echo("No clock offsets confirmed.")
+    for o in rows:
+        state = f"superseded by {o['superseded_by']}" if o["superseded_by"] else "active"
+        typer.echo(f"offset {o['id']}  camera={o['camera_code']}  "
+                   f"{_fmt_offset(o['offset_seconds'])}  captures={o['captures']}  {state}")
+        typer.echo(f"         confirmed by {o['user_name']} at {o['confirmed_at']}: "
+                   f"{o['reason']}")
+
+
+@offset_app.command("suggest")
+def offset_suggest(ctx: typer.Context) -> None:
+    """Report cameras with implausible capture dates. Suggestions only; nothing is changed."""
+    proj = _open(ctx)
+    found = suggest_offsets(proj)
+    if not found:
+        typer.echo("No implausible capture dates found.")
+    for s in found:
+        typer.echo(f"{s.camera}: {s.reason}")
 
 
 @app.command("batches")
