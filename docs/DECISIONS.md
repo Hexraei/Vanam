@@ -546,3 +546,16 @@ stock-compatible runtimes run. Arbitrary model-package Python is never executed.
 Sutharshan's actual package is still absent and its format not agreed; no integration
 or fine-tuning success is claimed. Predictions supplied to comparison require a trusted
 local generation procedure; the tool measures those files, not their authorship.
+
+## D-049: Phase 0 procedure pack, measured benchmark and explicit unfinished work
+
+Date: 2026-11-29 (implementation choice, subject to Navin review)
+
+M11 adds docs/PHASE0.md and `vanam benchmark --folder`, retaining hardware/model
+metadata, errors, load and inference timing. No real-data result or G8 pass is claimed.
+The README/runbook distinguish implemented code, synthetic coverage, unavailable
+native Tamil and actual delivered-model integration. Camtrap export now shares the
+standing-action rule so an undone label cannot reappear as human confirmation.
+Activation CLI preflights the actual supported runtime and active package manifest
+hashes are pinned on registration; changed manifests refuse instead of silently
+falling back to config. Arbitrary model architectures still refuse safely.

@@ -153,3 +153,18 @@ def test_camtrap_dp_refuses_mock(exportenv, tmp_path):
     fuse_events(exportenv, gr)
     with pytest.raises(ExportError, match="MOCK"):
         export_camtrap_dp(exportenv, tmp_path / "camtrap")
+
+
+def test_camtrap_undo_does_not_resurrect_human_label(exportenv, tmp_path):
+    from vanam.export.camtrap_dp import export_camtrap_dp
+    from vanam.review import undo_last
+
+    run = _nonmock_run(exportenv)
+    cap = add_capture(exportenv, utc=ts(0))
+    add_detection(exportenv, cap, 'animal', 0.9, labels=[('deer', 0.9)], model_run_id=run)
+    gr = group_events(exportenv).run_id
+    fuse_events(exportenv, gr)
+    record_review(exportenv, 1, 'correct', user_id=1, labels=['undone-label'])
+    undo_last(exportenv, 1, user_id=1)
+    out = export_camtrap_dp(exportenv, tmp_path / 'out')
+    assert 'undone-label' not in (out.out_dir / 'observations.csv').read_text()

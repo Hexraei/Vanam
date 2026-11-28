@@ -105,7 +105,8 @@ exact "camera shows / actual" pair.
 - [x] `analyze` records `model_run` (components, params, hardware, `is_mock`). Results are shared
       per content. Resume works after a crash in detect or classify with no duplicates. Contract
       violations stop the run. Per-file errors are counted, never fatal.
-- [ ] Manifest JSON Schema validation and weights-hash check (package adapter, M10)
+- [x] Manifest validation and weight-hash/path checks; stock-compatible package runtimes only.
+      Actual Sutharshan package absent, its contract smoke remains pending.
 - [x] Stock adapters, MDV6-apa-rtdetr-e + SpeciesNet (M7). Same contract suite, skipped
       unless weights are present (VANAM_STOCK_DETECTOR_WEIGHTS / VANAM_STOCK_CLASSIFIER_DIR
       or the vanam.toml keys). See the stock-models section below for setup.
@@ -124,7 +125,8 @@ exact "camera shows / actual" pair.
       and on the serving route; allowed roles see it (D-038 provisional role list).
 - [x] Fully offline: no external assets. Keyboard shortcuts on the event card.
 - [x] Screens at 1366x768 inspected as rendered pixels (queue and event card).
-- [ ] Tamil and English rendering (M8).
+- [x] EN/TA catalog switching and verified-source English species list scaffolding.
+- [ ] Native-reviewed Tamil rendering. TA values deliberately remain English placeholders.
 
 ### G3 Video and events (M4)
 - [x] Frame extraction from real ffmpeg-generated clips: interval grid plus first and last
@@ -215,3 +217,33 @@ Then `uv run vanam analyze` runs the stock models. The contract tests exercise t
 adapters when the weights exist (set VANAM_STOCK_DETECTOR_WEIGHTS and
 VANAM_STOCK_CLASSIFIER_DIR), and skip cleanly when they do not. Licences and the AGPL
 dependency caveat are recorded in docs/DECISIONS.md (D-040).
+
+
+## Learning-loop commands (M10)
+
+See `docs/PHASE0.md` for order, required labels, authority, commands and limitations.
+All split proportions/buffer/seed are required config, with no silent production defaults.
+`vanam splits assign`; `vanam export dataset NEW_FOLDER`; `vanam dataset-invalidations`;
+`vanam calibrate`; `vanam compare-models`; `vanam model register|licence-approve|activate|rollback`.
+Use each command's `--help` for exact arguments. Dataset exports are reference/label manifests,
+not cropped images. Frozen labels remain local; calibration labels are never training input.
+The model comparison currently supports event classifiers only, not detector box evaluation.
+Activation does not retrain and never happens automatically. Registry activation is read by
+subsequent analysis. Package loaders never execute arbitrary package-supplied Python.
+
+### G7A automated coverage, not real-data validation
+
+- [x] Consent gate, restricted exclusion, reject-only crop exclusion, explicit crop labels only.
+- [x] Undo invalidation ledger and immutable snapshots; permission/privacy reconciliation.
+- [x] Persisted whole-event/hash groups, temporal buffer chains, unknown-camera isolation.
+- [x] Calibration refuses frozen frames and mock/unanalyzed runs; officer approval required.
+- [x] Frozen classifier comparison: exact coverage, class/camera metrics, event miss regression.
+- [x] Activation role/licence/evidence gates; audit, baseline check and one-action rollback.
+- [ ] Actual delivered-package contract run, independent second-review workflow and box UI.
+- [ ] Detector frame/box recall and probability calibration diagnostics on local held-out data.
+
+### G8 Phase 0
+
+Procedure pack: `docs/PHASE0.md`. **NOT PASSED**: needs real department-authorized data,
+independent sampling/calibration, office hardware records and real ranger usability checks.
+Stock adapter contract success and synthetic tests are not substitutes.

@@ -143,18 +143,18 @@ def export_camtrap_dp(project: Project, out_dir: Path) -> CamtrapResult:
         if not e["start_utc"]:
             checklist.append(f"event {e['id']}: event times unknown - eventStart/End "
                              "left empty")
-        actions = conn.execute(
-            "SELECT ra.id, ra.at, u.name FROM review_action ra JOIN app_user u ON "
-            "u.id=ra.user_id WHERE ra.event_id=? AND ra.action IN ('accept','correct') "
-            "ORDER BY ra.id DESC LIMIT 1", (e["id"],)).fetchone()
-        if actions is not None:
+        from vanam.review import _latest_action
+        actions = _latest_action(conn, e["id"])
+        if actions is not None and actions["action"] in ("accept", "correct"):
+            reviewer = conn.execute("SELECT name FROM app_user WHERE id=?",
+                                    (actions["user_id"],)).fetchone()
             rows = conn.execute(
                 "SELECT COALESCE(s.common_en, eo.free_text_label) AS label "
                 "FROM event_observation eo LEFT JOIN species s ON s.id=eo.species_id "
                 "WHERE eo.review_action_id=?", (actions["id"],)).fetchall()
             for r in rows:
                 if r["label"]:
-                    add_obs(e, r["label"], "human", actions["name"], None, actions["at"])
+                    add_obs(e, r["label"], "human", reviewer["name"], None, actions["at"])
         sugg = conn.execute(
             "SELECT s.label, s.fused_score, mr.detector_json FROM event_suggestion s "
             "JOIN model_run mr ON mr.id=s.model_run_id WHERE s.event_id=? "
