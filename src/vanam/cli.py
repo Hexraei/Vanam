@@ -780,6 +780,29 @@ def dataset_invalidations_cmd(ctx: typer.Context) -> None:
         typer.echo(f"{row['name']} item {row['id']}: {row['reason']} at {row['invalidated_at']}")
 
 
+@app.command("calibrate")
+def calibrate_cmd(ctx: typer.Context, labels: Path, run_id: int,
+                  miss_upper_limit: float, out: Path, user: str) -> None:
+    """Fit an archive threshold on frame labels from calibration only, never frozen test.
+
+    LABELS is JSON [{"frame_id":1,"has_animal":false},...], checked by a human.
+    MISS_UPPER_LIMIT is an explicit operating target, not a shipped safety claim.
+    """
+    from vanam.calibration import CalibrationError, calibrate
+
+    p = _open(ctx)
+    uid, _actor = _officer_auth(p, user)
+    try:
+        data = json.loads(labels.read_text(encoding="utf-8"))
+        if not isinstance(data, list) or any(not isinstance(r, dict) for r in data):
+            raise CalibrationError("labels must be a JSON list of frame labels")
+        path = calibrate(p, data, run_id=run_id, miss_upper_limit=miss_upper_limit,
+                         approved_by=uid, out=out)
+    except (CalibrationError, OSError, ValueError) as e:
+        raise _fail(str(e)) from e
+    typer.echo(f"Calibration written to {path}. This is NOT field validation.")
+
+
 splits_app = typer.Typer(no_args_is_help=True, help="Persist leakage-safe dataset splits.")
 app.add_typer(splits_app, name="splits")
 

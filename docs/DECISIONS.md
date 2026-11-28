@@ -507,3 +507,20 @@ licence is inferred from the allowed flag. Box-specific annotation UI and indepe
 second-review sampling remain unfinished; this slice supports their provenance but
 does not claim those workflows complete. Also fixed report labels resurrecting undone
 accept/correct actions and a reject SQL CHECK failure for linked suggestions.
+
+## D-047: Frame-labelled calibration, not event labels or a reliability claim
+
+Date: 2026-11-29 (implementation choice, subject to Navin review)
+
+`vanam calibrate` consumes explicit human frame-presence labels, a finished nonmock
+run, an explicit upper miss-bound target and authenticated officer/admin approval.
+Every frame must resolve exclusively to persisted calibration groups in the active
+run. Frozen frames and unanalyzed frames refuse. Threshold selection uses maximum
+all-category detector score, matching the archive rule, with a Wilson upper bound
+within the would-be archived sample. The reliability table reports observed animal
+presence by detector-score bin; it does not turn scores into probabilities.
+
+This is in-sample selection, not independent validation, not the overall animal miss
+rate, and not G8. The JSON retains labels, their hash, frame ids, detector metadata,
+run, approver and uncertainty. Existing files cannot be overwritten. Real labelled
+sampling, independent audit and division operating targets remain Phase 0 work.
