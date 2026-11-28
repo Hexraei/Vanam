@@ -141,9 +141,9 @@ def test_correct_with_free_text_and_skip_and_mark_empty(webenv):
 def test_skip_and_mark_empty_need_no_labels(webenv):
     project, client = webenv
     login(client, "rani", "rani-password-1")
+    eid = project.conn.execute(
+        "SELECT id FROM event WHERE has_person=0 AND has_vehicle=0 LIMIT 1").fetchone()[0]
     for action, state in (("skip", "skipped"), ("mark_empty", "accepted")):
-        eid = project.conn.execute(
-            "SELECT id FROM event WHERE review_state='pending' LIMIT 1").fetchone()[0]
         page = client.get(f"/events/{eid}").text
         review_post(client, eid, action, csrf_from(page))
         assert project.conn.execute(
@@ -333,3 +333,31 @@ def test_mock_banner_even_without_suggestions(webenv):
     # Person-only event can have no species suggestions; it is still mock analysis.
     body = client.get('/events/2').text
     assert 'MOCK MODEL OUTPUT' in body
+
+
+def test_hidden_restricted_blocks_content_assertions_server_side(webenv):
+    p, client = webenv
+    login(client, 'rani', 'rani-password-1')
+    body = client.get('/events/2').text  # restricted: person detection, ranger role
+    assert 'value="accept"' not in body and 'value="correct"' not in body
+    assert 'value="reject"' not in body and 'value="mark_empty"' not in body
+    assert 'value="skip"' in body
+    token = csrf_from(body)
+    before = p.conn.execute('SELECT count(*) FROM review_action').fetchone()[0]
+    for blind in ('accept', 'reject', 'correct', 'mark_empty'):
+        data = {'csrf': token, 'action': blind, 'labels': ['deer']}
+        response = client.post('/events/2/review', data=data, follow_redirects=False)
+        assert response.status_code == 400, blind
+    # direct POST of a skip is allowed (routing, not a content claim)
+    response = client.post('/events/2/review', data={'csrf': token, 'action': 'skip'})
+    after = p.conn.execute('SELECT action FROM review_action').fetchall()
+    assert len(after) == before + 1 and after[-1][0] == 'skip'
+    assert p.conn.execute('SELECT count(*) FROM event_observation').fetchone()[0] == 0
+
+
+def test_restricted_viewer_role_keeps_full_review_controls(webenv):
+    _, client = webenv
+    login(client, 'perumal', 'perumal-password-1')
+    body = client.get('/events/2').text
+    for action in ('accept', 'correct', 'skip', 'mark_empty'):
+        assert f'value="{action}"' in body
