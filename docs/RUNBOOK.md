@@ -247,7 +247,8 @@ subsequent analysis. Package loaders never execute arbitrary package-supplied Py
 - [x] Actual delivered-package contract run (SpeciesNet 4.0.3b and always-crop 4.0.3a).
 - [x] Trusted prediction loop with real packages: register -> predict -> compare ->
       licence gate -> activate -> registry override -> rollback, plus tampered-hash refusal.
-- [ ] Dedicated second-review UI.
+- [x] Dedicated second-review UI on the event page (independence and blind-review
+      refusals enforced server-side).
 - [ ] Detector frame/box recall and probability calibration diagnostics on local held-out data.
 
 ### G8 Phase 0
@@ -259,7 +260,7 @@ Stock adapter contract success and synthetic tests are not substitutes.
 
 ## Verified build checks, 2026-11-29
 
-Default environment (no stock weight variables): `uv run pytest -q` passes 297 tests,
+Default environment (no stock weight variables): `uv run pytest -q` passes 300 tests,
 with 13 stock contract tests skipped because weights are not configured. Ruff and mypy
 are separate checks. Explicit downloaded-weight checks are separate, not contradictory:
 
