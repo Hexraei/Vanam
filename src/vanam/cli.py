@@ -755,5 +755,24 @@ def audit_report_cmd(ctx: typer.Context) -> None:
                "overall miss rate across all animals, and it does not measure grouping errors.")
 
 
+splits_app = typer.Typer(no_args_is_help=True, help="Persist leakage-safe dataset splits.")
+app.add_typer(splits_app, name="splits")
+
+
+@splits_app.command("assign")
+def splits_assign_cmd(ctx: typer.Context) -> None:
+    """Assign configured connected groups once; reuse persisted splits thereafter."""
+    from vanam.splits import SplitError, assign_splits
+
+    try:
+        result = assign_splits(_open(ctx), actor=_os_actor())
+    except SplitError as e:
+        raise _fail(str(e)) from e
+    typer.echo(f"{result.groups_total} groups, {result.groups_new} new; "
+               f"{result.events_assigned} events assigned.")
+    for message in result.merges_logged:
+        typer.echo(message)
+
+
 if __name__ == "__main__":  # pragma: no cover
     app()

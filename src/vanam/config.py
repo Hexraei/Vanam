@@ -32,6 +32,18 @@ video_container_time = "utc"
 earliest_plausible = "2015-01-01"
 
 [events]
+# [UNKNOWN] Split rules for the learning loop (7A.5). Required before 'vanam splits',
+# calibrate or dataset export. buffer_hours: events of one camera closer than this chain
+# into one leakage group (set generously for bursts). seed: any fixed string, set once and
+# never changed, or old groups can never be reproduced. The four fractions must sum to 1.
+# [split]
+# buffer_hours = 48
+# seed = ""
+# train = 0.6
+# val = 0.15
+# calibration = 0.15
+# test_frozen = 0.1
+
 # [UNKNOWN] Time gap (seconds) that separates detection events. Required before grouping.
 # For development only, 300 is a placeholder; it is not a validated value.
 # event_gap_seconds = 300
@@ -111,6 +123,12 @@ class Config:
     classify_min_conf: float | None
     stock_detector_weights: str | None
     stock_classifier_dir: str | None
+    split_buffer_hours: float | None
+    split_seed: str | None
+    split_train: float | None
+    split_val: float | None
+    split_calibration: float | None
+    split_test_frozen: float | None
 
     def kind_for(self, path: str | Path) -> str | None:
         """'image', 'video', or None for unsupported file types."""
@@ -190,6 +208,22 @@ def load_config(root: str | Path) -> Config:
                                 or not 0.0 <= float(val) <= 1.0):
             raise ConfigError(f"fusion.{key} must be a number between 0 and 1")
 
+    split = data.get("split", {})
+    split_fractions: dict[str, float | None] = {}
+    for key in ("train", "val", "calibration", "test_frozen"):
+        val = split.get(key)
+        if val is not None and (not isinstance(val, int | float)
+                                or not 0.0 <= float(val) <= 1.0):
+            raise ConfigError(f"split.{key} must be a number between 0 and 1")
+        split_fractions[key] = None if val is None else float(val)
+    buffer_hours = split.get("buffer_hours")
+    if buffer_hours is not None and (not isinstance(buffer_hours, int | float)
+                                     or float(buffer_hours) <= 0):
+        raise ConfigError("split.buffer_hours must be a positive number")
+    seed = split.get("seed")
+    if seed is not None and not isinstance(seed, str):
+        raise ConfigError("split.seed must be a string")
+
     min_conf = model.get("classify_min_conf")
     if min_conf is not None and (not isinstance(min_conf, int | float)
                                  or not 0.0 <= float(min_conf) <= 1.0):
@@ -223,6 +257,12 @@ def load_config(root: str | Path) -> Config:
         detector=str(model.get("detector", "mock")),
         classifier=str(model.get("classifier", "mock")),
         country=str(model.get("country", "IND")),
+        split_buffer_hours=None if buffer_hours is None else float(buffer_hours),
+        split_seed=seed,
+        split_train=split_fractions["train"],
+        split_val=split_fractions["val"],
+        split_calibration=split_fractions["calibration"],
+        split_test_frozen=split_fractions["test_frozen"],
         admin1=model.get("admin1"),
         classify_min_conf=None if min_conf is None else float(min_conf),
         stock_detector_weights=model.get("stock_detector_weights"),

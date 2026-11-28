@@ -473,3 +473,18 @@ Also in M8: `vanam analyze` now sets capture.restricted=1 whenever a person or v
 detection is stored for the capture's media (privacy by default, spec section 10 step 8);
 the review app's existing role checks (RESTRICTED_VIEW_ROLES = protection/admin,
 provisional D-038) then hide it from ranger/range_officer roles.
+## D-045: Persisted connected split groups and conservative invalidation
+
+Date: 2026-11-29 (implementation choice, subject to Navin review)
+
+M10 splits require explicit buffer, seed and all four proportions. Unknown cameras
+are not one camera. Shared content links across cameras; known-camera temporal links
+chain across month boundaries. Regrouping follows media back through prior event ids
+so stored assignments survive new grouping runs. New groups alone are hashed.
+
+A bridge between existing groups keeps the lexicographically smaller key. Different
+splits cause a logged move, preserving both assignment rows and moving membership.
+Migration 005 relaxes the baseline immutable-assignment trigger only for the split
+column, as section 7A.5 permits logged exceptions. All existing evaluations receive
+append-only invalidations on such a move, deliberately conservative until exact
+per-evaluation membership is available. No evaluation evidence is deleted.
