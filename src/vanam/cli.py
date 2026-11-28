@@ -803,6 +803,98 @@ def calibrate_cmd(ctx: typer.Context, labels: Path, run_id: int,
     typer.echo(f"Calibration written to {path}. This is NOT field validation.")
 
 
+@app.command("compare-models")
+def compare_models_cmd(ctx: typer.Context, a: int, b: int, predictions_a: Path,
+                       predictions_b: Path, min_accuracy: float, max_regression: float,
+                       test: str = "frozen") -> None:
+    """Compare registered classifiers on all labelled frozen events, no fitting.
+
+    Prediction JSON maps event ids to lists of predicted labels. Keep these local.
+    """
+    from vanam.model_control import ControlError, compare_models
+
+    if test != "frozen":
+        raise _fail("only --test frozen is allowed")
+    p = _open(ctx)
+    try:
+        pa = {int(k): v for k, v in json.loads(predictions_a.read_text()).items()}
+        pb = {int(k): v for k, v in json.loads(predictions_b.read_text()).items()}
+        eid = compare_models(p, a=a, b=b, predictions_a=pa, predictions_b=pb,
+                             min_accuracy=min_accuracy, max_regression=max_regression, user_id=None)
+    except (ControlError, OSError, ValueError, AttributeError) as e:
+        raise _fail(str(e)) from e
+    row = p.conn.execute("SELECT passed,metrics_json FROM evaluation_result WHERE id=?",
+                         (eid,)).fetchone()
+    typer.echo(f"Evaluation {eid}: {'PASS' if row['passed'] else 'FAIL'}")
+    typer.echo(row['metrics_json'])
+
+
+model_app = typer.Typer(no_args_is_help=True, help="Manual candidate registry and rollback.")
+app.add_typer(model_app, name="model")
+
+
+@model_app.command("register")
+def model_register_cmd(ctx: typer.Context, package: Path) -> None:
+    """Validate manifest/hashes, then register. Licence chain stays unapproved."""
+    from vanam.model_control import register_candidate
+    from vanam.models.package import inspect_package
+    from vanam.models.registry import ModelUnavailable
+
+    p = _open(ctx)
+    try:
+        data = inspect_package(package)
+    except ModelUnavailable as e:
+        raise _fail(str(e)) from e
+    candidate = register_candidate(p, name=data['name'], version=data['version'], role=data['role'],
+                                   weights_sha256=data['weights'][0]['sha256'])
+    with p.conn:
+        p.conn.execute("INSERT INTO app_setting(key,value) VALUES (?,?)",
+                       (f"candidate_path:{candidate}", str(package.resolve())))
+    typer.echo(f"Candidate {candidate} registered; licence approval required before activation.")
+
+
+@model_app.command("licence-approve")
+def model_licence_cmd(ctx: typer.Context, candidate: int, user: str) -> None:
+    """Officer attests reviewed weight/training licence chain; no automatic legal finding."""
+    from vanam.db.repo import audit
+
+    p = _open(ctx)
+    uid, actor = _officer_auth(p, user)
+    if not p.conn.execute("SELECT 1 FROM candidate_model WHERE id=?", (candidate,)).fetchone():
+        raise _fail("candidate not found")
+    with p.conn:
+        p.conn.execute("UPDATE candidate_model SET licence_chain_ok=1 WHERE id=?", (candidate,))
+        audit(p.conn, actor, "licence_chain_approved", "candidate_model", candidate,
+              after={"approved_by": uid})
+    typer.echo("Licence-chain attestation recorded.")
+
+
+@model_app.command("activate")
+def model_activate_cmd(ctx: typer.Context, candidate: int, user: str) -> None:
+    from vanam.model_control import ControlError, activate
+
+    p = _open(ctx)
+    uid, _actor = _officer_auth(p, user)
+    try:
+        activate(p, candidate, user_id=uid)
+    except ControlError as e:
+        raise _fail(str(e)) from e
+    typer.echo(f"Candidate {candidate} activated in the registry.")
+
+
+@model_app.command("rollback")
+def model_rollback_cmd(ctx: typer.Context, role: str, user: str) -> None:
+    from vanam.model_control import ControlError, rollback
+
+    p = _open(ctx)
+    uid, _actor = _officer_auth(p, user)
+    try:
+        previous = rollback(p, role, user_id=uid)
+    except ControlError as e:
+        raise _fail(str(e)) from e
+    typer.echo(f"Restored candidate {previous} in the registry.")
+
+
 splits_app = typer.Typer(no_args_is_help=True, help="Persist leakage-safe dataset splits.")
 app.add_typer(splits_app, name="splits")
 

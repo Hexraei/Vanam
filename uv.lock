@@ -4521,6 +4521,7 @@ source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
     { name = "frictionless" },
+    { name = "jsonschema" },
     { name = "pillow" },
     { name = "python-multipart" },
     { name = "typer" },
@@ -4548,6 +4549,7 @@ dev = [
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
     { name = "frictionless", specifier = ">=5.21.0" },
+    { name = "jsonschema", specifier = ">=4.23" },
     { name = "librosa", marker = "extra == 'stock'", specifier = ">=0.10" },
     { name = "pillow", specifier = ">=10.0" },
     { name = "python-multipart", specifier = ">=0.0.9" },

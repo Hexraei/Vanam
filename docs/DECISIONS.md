@@ -524,3 +524,25 @@ This is in-sample selection, not independent validation, not the overall animal 
 rate, and not G8. The JSON retains labels, their hash, frame ids, detector metadata,
 run, approver and uncertainty. Existing files cannot be overwritten. Real labelled
 sampling, independent audit and division operating targets remain Phase 0 work.
+
+## D-048: Candidate registry, explicit offline comparison and manual activation
+
+Date: 2026-11-29 (implementation choice, subject to Navin review)
+
+The registry compares supplied classifier event predictions on the exact current
+frozen labelled event set. It stores predictions, hashes, label/action snapshots,
+per-class precision/recall with intervals, per-camera accuracy, confusions and event
+misses. Explicit accuracy/regression targets and no-worse event misses gate passing.
+These are event classification metrics, not detector box recall or a frame miss-rate
+claim. Detector comparison refuses without box/frame ground truth. Probability
+calibration diagnostics are marked unavailable rather than fabricated.
+
+Activation authenticates officer/admin at CLI, requires a passed noninvalidated
+comparison, unchanged labels/splits/weights, the actual active baseline and a separately
+recorded licence-chain attestation. Active registry packages override model config on
+later analysis. Rollback appends a return to the retained previous package. No files
+are deleted. Package loading validates manifest and weight hashes; only supported
+stock-compatible runtimes run. Arbitrary model-package Python is never executed.
+Sutharshan's actual package is still absent and its format not agreed; no integration
+or fine-tuning success is claimed. Predictions supplied to comparison require a trusted
+local generation procedure; the tool measures those files, not their authorship.
