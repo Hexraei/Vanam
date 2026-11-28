@@ -38,10 +38,10 @@ earliest_plausible = "2015-01-01"
 
 [acceptance]
 # All thresholds and the frame interval in this file are DEVELOPMENT PLACEHOLDERS, not
-# validated values. Keeping this true acknowledges that and lets the pipeline run with them.
-# Set it to false to block the commands that use placeholder values until real Phase 0
-# calibration replaces them.
-placeholder_thresholds_accepted = true
+# validated values. The pipeline commands that use them refuse to run until you explicitly
+# acknowledge that by setting this to true (fine for demos and tests). Real use must wait for
+# Phase 0 calibration to replace the placeholder values.
+placeholder_thresholds_accepted = false
 
 [fusion]
 # Confidence at which a person/vehicle detection flags an event for protection review.

@@ -278,3 +278,14 @@ either component is a package, else `stock`.
   these commands until the key is added explicitly.
 - Unknown-time captures that share one video stay one singleton event (video unity beats the
   singleton rule).
+**D-037 Unknown-camera conservatism, explicit placeholder acknowledgement, coverage marking.**
+- placeholder_thresholds_accepted defaults to false in new projects; demos and tests opt in
+  explicitly. A fresh project refuses `extract-frames` and `group` until the acknowledgement is
+  edited in by hand.
+- Captures with no camera are never merged across media, even within one import batch: a batch
+  is not proof of a single camera (mixed folders, card collections). Each unknown-camera media
+  becomes its own event; only captures sharing one video stay together.
+- Every event carries analysis_coverage: 'complete' only when every frame of the event's media
+  has a finished detect pass for the event's model run, 'partial' when some do, 'none'
+  otherwise (schema 004). Partial or zero coverage is marked, never presented as a complete
+  event, and the archive stage (M6) must treat only 'complete' events as archivable.

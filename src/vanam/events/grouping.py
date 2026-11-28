@@ -6,8 +6,9 @@ Rules (docs/CONTEXT.md section 10 step 5):
 - Captures from one video belong to one event (union-find over shared video media).
 - Captures with unknown timestamps are never grouped: each becomes a singleton event with
   time_unknown=1.
-- Captures without a camera are never grouped across import batches: batch provenance is the
-  only signal that they came from one camera, so each batch forms its own bucket (D-036).
+- Captures without a camera are never merged across media: an import batch does not prove a
+  single camera (mixed folders, card collections), so each unknown-camera media becomes its own
+  event. Only captures sharing one video stay together (D-036, D-037).
 - Events belong to a grouping_run. A run with any review action is frozen and never touched;
   regrouping creates a new run and retires the old one. Retired runs keep their events: event
   history is never deleted, reviewed or not (D-036). "Current" always means the active run.
@@ -128,12 +129,8 @@ def group_events(proj: Project, *, actor: str = "cli") -> GroupResult:
         def capture_time(c: sqlite3.Row) -> str | None:
             return c["captured_corrected_utc"] or c["captured_utc"]
 
-        # Per camera. Captures with no camera are bucketed per import batch: batch provenance
-        # is the only evidence they share a camera (D-036), so batches never merge.
-        def bucket(c: sqlite3.Row) -> tuple:
-            return ("camera", c["camera_id"]) if c["camera_id"] is not None else \
-                ("batch", c["batch_id"])
-
+        # Per camera. Captures with no camera never merge across media: each media union group
+        # becomes its own event (D-037); only a shared video holds captures together.
         known: dict[tuple, list[dict]] = {}
         unknown: list[dict] = []
         for members in groups.values():
@@ -141,8 +138,11 @@ def group_events(proj: Project, *, actor: str = "cli") -> GroupResult:
             representative = members[0]
             if any(t is None for t in times):
                 unknown.append(members)  # whole union group: one video stays one event
+            elif representative["camera_id"] is None:
+                known.setdefault(("media", representative["media_id"]), []).append(
+                    {"members": members, "time": min(t for t in times if t)})
             else:
-                known.setdefault(bucket(representative), []).append(
+                known.setdefault(("camera", representative["camera_id"]), []).append(
                     {"members": members, "time": min(t for t in times if t)})
         for buck, items in known.items():
             items.sort(key=lambda it: (it["time"], min(m["id"] for m in it["members"])))

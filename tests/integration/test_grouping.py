@@ -27,7 +27,9 @@ def scalar(project, sql, *args):
 def gproject(project):
     toml = project.root / "vanam.toml"
     toml.write_text(toml.read_text(encoding="utf-8").replace(
-        "# event_gap_seconds = 300", f"event_gap_seconds = {GAP}"), encoding="utf-8")
+        "# event_gap_seconds = 300", f"event_gap_seconds = {GAP}").replace(
+        "placeholder_thresholds_accepted = false",
+        "placeholder_thresholds_accepted = true"), encoding="utf-8")
     project.config = load_config(project.root)
     with project.conn:
         project.conn.execute(
@@ -195,11 +197,13 @@ def test_null_camera_captures_never_merge_across_batches(gproject):
     assert all(e["camera_id"] is None for e in q(gproject, "SELECT * FROM event"))
 
 
-def test_null_camera_captures_in_one_batch_group_by_time(gproject):
+def test_null_camera_captures_never_merge_even_in_one_batch(gproject):
+    # A batch does not prove one camera (mixed folders, card collections), so two independent
+    # media with no camera stay separate even when close in time (D-037).
     add_capture(gproject, camera=None, utc=ts(0))
     add_capture(gproject, camera=None, utc=ts(60))
     result = group_events(gproject)
-    assert result.events_created == 1
+    assert result.events_created == 2
 
 
 def test_unknown_time_video_stays_one_singleton_event(gproject):
@@ -212,7 +216,18 @@ def test_unknown_time_video_stays_one_singleton_event(gproject):
 
 
 def test_grouping_requires_gap_config(project):
+    toml = project.root / "vanam.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace(
+        "placeholder_thresholds_accepted = false",
+        "placeholder_thresholds_accepted = true"), encoding="utf-8")
+    project.config = load_config(project.root)
     with pytest.raises(GroupError, match="event_gap_seconds"):
+        group_events(project)
+
+
+def test_grouping_refuses_placeholders_by_default(project):
+    # A fresh project has placeholder_thresholds_accepted = false: no silent dev thresholds.
+    with pytest.raises(GroupError, match="placeholder_thresholds_accepted"):
         group_events(project)
 
 
@@ -290,6 +305,40 @@ def test_group_refuses_when_placeholders_not_acknowledged(gproject):
     gproject.config = load_config(gproject.root)
     with pytest.raises(GroupError, match="placeholder_thresholds_accepted"):
         group_events(gproject)
+
+
+def test_fuse_marks_detection_coverage_per_event(gproject):
+    cap = add_capture(gproject, utc=ts(0))
+    det = add_detection(gproject, cap, "animal", 0.9, labels=[("deer", 0.9)])
+    run_id_model = scalar(gproject, "SELECT model_run_id FROM detection WHERE id=?", det)
+    media_id = scalar(gproject, "SELECT media_id FROM capture WHERE id=?", cap)
+    with gproject.conn:
+        # Two more frames on the same media; only one has a finished detect pass.
+        f2 = gproject.conn.execute(
+            "INSERT INTO frame(media_id, frame_index) VALUES (?, 9001)", (media_id,)).lastrowid
+        f3 = gproject.conn.execute(
+            "INSERT INTO frame(media_id, frame_index) VALUES (?, 9002)", (media_id,)).lastrowid
+        f1 = scalar(gproject, "SELECT frame_id FROM detection WHERE id=?", det)
+        for fid in (f1, f2):
+            gproject.conn.execute(
+                "INSERT INTO frame_analysis(frame_id, model_run_id, stage, state, at) "
+                "VALUES (?, ?, 'detect', 'done', ?)", (fid, run_id_model, now_utc()))
+    run_id = group_events(gproject).run_id
+    fusion = fuse_events(gproject, run_id)
+    event = q(gproject, "SELECT * FROM event")[0]
+    assert event["analysis_coverage"] == "partial"  # 2 of 3 frames analysed
+    assert fusion.events_partial_coverage == 1
+    # Partial coverage must not be silently presented as a suggestion-complete event:
+    # the mark is on the event row for the UI, triage and archive stages to respect.
+
+
+def test_fuse_marks_none_coverage_without_analysis(gproject):
+    add_capture(gproject, utc=ts(0))
+    run_id = group_events(gproject).run_id
+    fusion = fuse_events(gproject, run_id)
+    event = q(gproject, "SELECT * FROM event")[0]
+    assert event["analysis_coverage"] == "none"
+    assert fusion.events_without_detections == 1
 
 
 def test_fuse_drops_labels_below_suggest_min_score(gproject):
