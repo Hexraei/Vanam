@@ -58,7 +58,10 @@ see docs/RUNBOOK.md). Nothing is ever auto-deleted.
   activation/rollback and a manifest/hash-checked stock-compatible package loader.
 - `vanam benchmark` records same-machine timings; `docs/PHASE0.md` is the real-data trial plan.
 
-Still not complete: native-reviewed Tamil, box-annotation/independent second-review UI,
+Box-specific corrections are explicit optional annotations. Independent second-review
+sampling/recording is available through authenticated CLI commands.
+
+Still not complete: native-reviewed Tamil, a dedicated second-review UI,
 detector ground-truth evaluation, probability calibration diagnostics, and integration of
 Sutharshan's actual package (not yet received). G8 is NOT passed. Archive is disabled by
 default. Operating thresholds and department authority remain local decisions.

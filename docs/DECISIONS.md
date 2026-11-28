@@ -559,3 +559,17 @@ standing-action rule so an undone label cannot reappear as human confirmation.
 Activation CLI preflights the actual supported runtime and active package manifest
 hashes are pinned on registration; changed manifests refuse instead of silently
 falling back to config. Arbitrary model architectures still refuse safely.
+
+## D-050: Explicit box labels and independent-review records
+
+Date: 2026-11-29 (implementation choice, subject to Navin review)
+
+Review adds No/Reject with a relabel prompt and negative-only suggestion references.
+Box-specific Correct is optional, must name a detection from that event and exactly
+one label. It never silently labels every crop. Independent second-review sampling
+and authenticated recording are CLI operations: the original reviewer cannot be the
+second reviewer, agreement can upgrade explicit crop labels, disagreement appends
+invalidations and excludes the primary action from future exports. This is not a
+claim that agreement establishes truth. Event labels remain weak even after agreement.
+The small-screen action bar now bounds the checkbox list and uses compact controls;
+desktop and 390px screenshots were inspected. No second-review UI is claimed.

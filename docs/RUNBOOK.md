@@ -239,7 +239,8 @@ subsequent analysis. Package loaders never execute arbitrary package-supplied Py
 - [x] Calibration refuses frozen frames and mock/unanalyzed runs; officer approval required.
 - [x] Frozen classifier comparison: exact coverage, class/camera metrics, event miss regression.
 - [x] Activation role/licence/evidence gates; audit, baseline check and one-action rollback.
-- [ ] Actual delivered-package contract run, independent second-review workflow and box UI.
+- [x] Explicit box-specific correction, seeded independent second-review CLI and disagreement ledger.
+- [ ] Actual delivered-package contract run and dedicated second-review UI.
 - [ ] Detector frame/box recall and probability calibration diagnostics on local held-out data.
 
 ### G8 Phase 0

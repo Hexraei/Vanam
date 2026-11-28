@@ -72,9 +72,11 @@ main.queue a.card { display: block; background: #fff; border: 1px solid #ccc; bo
   font-size: 18px; }
 .reviewbar { position: sticky; bottom: 0; background: #fff; border-top: 3px solid #2d5a34;
   padding: 10px 6px; z-index: 10; box-shadow: 0 -2px 8px rgba(0,0,0,0.15); }
+.reviewlabels { max-height: 100px; overflow-y: auto; border-bottom: 1px solid #ddd; }
+
 .zoomhint { font-size: 13px; color: #555; }
 .box { position: absolute; border: 3px solid #e02020; box-sizing: border-box;
-  overflow: hidden; }
+  overflow: visible; }
 .boxlabel { position: absolute; top: 0; left: 0; background: #e02020; color: #fff;
   font-size: 12px; padding: 0 4px; white-space: nowrap; }
 .prio.incomplete { background: #8a6d00; }
@@ -84,6 +86,12 @@ button.act:hover { background: #e3efe3; }
 .sugg { font-size: 18px; margin: 4px 0; }
 label.lab { font-size: 18px; display: block; margin: 4px 0; }
 small.key { color: #666; }
+@media (max-width: 600px) {
+  button.act { font-size: 16px; padding: 10px 12px; margin: 3px; }
+  label.lab { font-size: 16px; }
+  .reviewbar { padding: 6px 4px; }
+  .reviewlabels { max-height: 86px; }
+}
 form.inline { display: inline; }
 """
 
@@ -166,7 +174,7 @@ class WebApp:
             if f["id"] is None:
                 continue
             dets = self.conn.execute(
-                "SELECT category, conf, bbox_json FROM detection WHERE frame_id=?",
+                "SELECT id, category, conf, bbox_json FROM detection WHERE frame_id=?",
                 (f["id"],)).fetchall()
             detections[f["id"]] = dets
         captures = self.conn.execute(
@@ -348,7 +356,9 @@ def create_app(project: Project) -> FastAPI:
                         continue
                     boxes += (f"<div class='box' style='left:{x*100:.2f}%;top:{y*100:.2f}%;"
                               f"width:{w*100:.2f}%;height:{hbox*100:.2f}%'>"
-                              f"<span class='boxlabel'>{_esc(d['category'])} "
+                              f"<span class='boxlabel' style='"
+                              f"{'left:auto;right:0;' if x > 0.65 else ''}'>"
+                              f"box #{d['id']}: {_esc(d['category'])} "
                               f"{d['conf']:.2f}</span></div>")
                 return boxes
 
@@ -394,6 +404,15 @@ def create_app(project: Project) -> FastAPI:
         checks = "".join(
             f"<label class='lab'><input type='checkbox' name='labels' value='{_esc(lbl)}' "
             f"checked> {_esc(lbl)}</label>" for lbl in labels)
+        detection_options = "".join(
+            f"<option value='{d['id']}'>box #{d['id']} (frame {fid})</option>"
+            for fid, dets in detail['detections'].items() for d in dets)
+        box_form = "" if restricted and not may_view else (
+            "<details><summary>Label one specific detection box</summary>"
+            "<p>For Correct only: uncheck suggestions and enter exactly one label. "
+            "An event label otherwise stays event-level.</p>"
+            "<select name='detection_id'><option value=''>Whole event (default)</option>"
+            + detection_options + "</select></details>")
         cov_badge = ("" if e["analysis_coverage"] == "complete" else
                      f" <span class='prio incomplete'>analysis "
                      f"{e['analysis_coverage']}</span>")
@@ -406,14 +425,18 @@ def create_app(project: Project) -> FastAPI:
 <p><small>{times}</small></p>
 {frames_html}
 <h2>Suggestions</h2>{sugg_html}
+<p>What is it? If a suggestion is wrong, reject it, then enter the correct label and
+choose Correct. If you cannot tell, leave it rejected for relabelling.</p>
 <div class="reviewbar">
 <form method="post" action="/events/{e['id']}/review">
 <input type="hidden" name="csrf" value="{csrf}">
-{checks}
+<div class="reviewlabels">{checks}</div>
+{box_form}
 <label class="lab">Other label (comma separated, for Correct)
  <input name="extra_labels"></label>
 <button class="act" name="action" value="accept">{_esc(t(lang, "accept"))}
  <small class="key">[a]</small></button>
+<button class="act" name="action" value="reject">No / Reject</button>
 <button class="act" name="action" value="correct">{_esc(t(lang, "correct"))}
  <small class="key">[c]</small></button>
 <button class="act" name="action" value="skip">{_esc(t(lang, "skip"))}
@@ -492,7 +515,7 @@ document.addEventListener('keydown', (ev) => {{
     async def review(request: Request, event_id: int, action: str = Form(""),
                      csrf: str = Form(""),  # noqa: B008 - FastAPI form defaults are idiomatic
                      labels: list[str] = Form([]),  # noqa: B008
-                     extra_labels: str = Form("")):
+                     extra_labels: str = Form(""), detection_id: str = Form("")):
         user = require_user(request)
         if not isinstance(user, sqlite3.Row):
             return user
@@ -501,15 +524,24 @@ document.addEventListener('keydown', (ev) => {{
             return HTMLResponse(page("Forbidden", "<h1>Forbidden</h1>"), status_code=403)
         chosen = [str(lbl) for lbl in labels]
         chosen += [x.strip() for x in extra_labels.split(",") if x.strip()]
+        rejected_ids = None
+        if action == "reject":
+            rejected_ids = [r["id"] for r in web.project.conn.execute(
+                "SELECT id,label FROM event_suggestion WHERE event_id=?", (event_id,))
+                if r["label"] in chosen]
+            chosen = []
         if action == "skip" or action == "mark_empty":
             chosen = []
         try:
             record_review(web.project, event_id, action, user_id=user["id"], labels=chosen,
+                          rejected_suggestion_ids=rejected_ids,
+                          detection_id=int(detection_id) if detection_id.isdigit() else None,
                           actor=f"web:{user['name']}")
         except ReviewError as exc:
             return HTMLResponse(page("Cannot save", f"<h1>Cannot save</h1><p>{_esc(exc)}</p>"),
                                 status_code=400)
-        return RedirectResponse("/", status_code=303)
+        return RedirectResponse(f"/events/{event_id}" if action == "reject" else "/",
+                                status_code=303)
 
     @app.post("/events/{event_id}/undo")
     async def undo(request: Request, event_id: int, csrf: str = Form("")):

@@ -37,8 +37,8 @@ needed; do not assume an archived-frame sample measures overall animal misses.
 Keep separate calibration and frozen-test groups. Human reviewers record per-frame
 animal/person/vehicle presence, uncertainty and reviewer/time. A second independent
 reviewer checks a preselected subset; reconcile disagreements without silently
-replacing originals. The current UI stores event-level labels, which are insufficient
-for frame-level recall or detector-box ground truth. Keep a separate local frame-label
+replacing originals. The UI defaults to event-level labels, with an explicit one-box correction option.
+Event labels alone are insufficient for frame-level recall or detector-box ground truth. Keep a separate local frame-label
 JSON for calibration, and the signed original reviewer worksheet. Do not copy an
 event label onto all frames/crops. Box-level evaluation needs real box annotations.
 
@@ -95,7 +95,9 @@ conditions. Do not quote these numbers as performance on other hardware.
 Only permission-allowed unrestricted events enter `vanam export dataset NEW_FOLDER`.
 Read its README. Crop targets require explicit detection labels; event labels remain
 weak, reject-only labels go to relabelling, calibration is separate, and frozen labels
-remain local. Check `vanam dataset-invalidations` before reusing earlier snapshots.
+remain local. `vanam second-review-sample SIZE SEED` draws event ids; a different
+reviewer records `vanam second-review EVENT_ID LABELS USER` with authentication.
+Agreement is recorded, disagreement invalidates affected snapshots. Check `vanam dataset-invalidations` before reusing earlier snapshots.
 Send no data to the model owner without separate department permission.
 
 Sutharshan owns training and its method/data/licence report. Register a delivered

@@ -923,6 +923,29 @@ def benchmark_cmd(ctx: typer.Context,
     typer.echo(json.dumps(result, sort_keys=True, indent=2))
 
 
+@app.command("second-review-sample")
+def second_review_sample_cmd(ctx: typer.Context, size: int, seed: int) -> None:
+    from vanam.second_review import sample_reviews
+    typer.echo(json.dumps(sample_reviews(_open(ctx), size=size, seed=seed)))
+
+
+@app.command("second-review")
+def second_review_cmd(ctx: typer.Context, event_id: int, labels: str, user: str) -> None:
+    """Record independent labels (comma-separated); same reviewer refuses."""
+    from vanam.review import ReviewError
+    from vanam.second_review import record_second_review
+
+    p = _open(ctx)
+    password = getpass.getpass(f"Password for {user}: ")
+    try:
+        account = authenticate(p, user, password)
+        agrees = record_second_review(p, event_id, user_id=account.id,
+                                      labels=[s.strip() for s in labels.split(',') if s.strip()])
+    except (AuthError, ReviewError) as e:
+        raise _fail(str(e)) from e
+    typer.echo("Agreement recorded." if agrees else "Disagreement recorded; datasets invalidated.")
+
+
 splits_app = typer.Typer(no_args_is_help=True, help="Persist leakage-safe dataset splits.")
 app.add_typer(splits_app, name="splits")
 

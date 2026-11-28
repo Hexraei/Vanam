@@ -86,7 +86,10 @@ def export_dataset(p: Project, out: Path, *, user_id: int | None = None) -> Path
             "SELECT 1 FROM dataset_item di JOIN dataset_item_invalidation inv ON "
             "inv.dataset_item_id=di.id WHERE di.review_action_id=? LIMIT 1",
             (action["id"],)).fetchone()
-        if invalid:
+        disagreed = p.conn.execute(
+            "SELECT 1 FROM second_review WHERE primary_action_id=? AND agrees=0",
+            (action["id"],)).fetchone()
+        if invalid or disagreed:
             continue
         reviewer = p.conn.execute("SELECT name, role FROM app_user WHERE id=?",
                                   (action["user_id"],)).fetchone()
@@ -121,8 +124,12 @@ def export_dataset(p: Project, out: Path, *, user_id: int | None = None) -> Path
                     (did, event["id"])).fetchone()
                 if not valid:
                     raise DatasetError("crop label refers to detection outside the event")
+            agreement = p.conn.execute(
+                "SELECT 1 FROM second_review WHERE primary_action_id=? AND agrees=1",
+                (action["id"],)).fetchone()
             tier = "weak" if did is None else (
-                "gold" if reviewer["role"] in ("range_officer", "admin") else "confirmed")
+                "gold" if agreement or reviewer["role"] in ("range_officer", "admin")
+                else "confirmed")
             items.append(dict(base, detection_id=did, labels=[obs["label"]], quality_tier=tier))
     if not items:
         if blocked:
