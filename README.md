@@ -35,9 +35,16 @@ what matters. Insert an SD card, get a review-ready worklist.
 - `vanam serve`: the local review app. Log in with a `vanam user add` account, then work the
   queue: protection events first, Accept / Correct / Skip / Mark empty / Undo, all append-only.
   English only for now (Tamil in M8).
+- `vanam archive` / `archive-restore` / `audit-sample` / `audit-record` / `audit-report`:
+  auto-archive preview and apply, per-event restore, and audit sampling of archived frames.
+  Auto-archive REFUSES unless a calibration file exists under `calibration/` AND
+  `archive.enabled = true` in vanam.toml (a range officer's switch, default false). Archive is
+  a database state only - files are never moved or deleted - and only pending events with
+  complete analysis coverage and no detection above the calibrated threshold qualify. The
+  audit report states its estimate with uncertainty and covers the archived set only.
 
-Nothing is ever auto-deleted. Not built yet: real models (M7), triage/auto-archive (M6),
-privacy roles and Tamil UI (M8), exports (M9), calibration and feedback loop (M10).
+Nothing is ever auto-deleted. Not built yet: real models (M7), privacy roles and Tamil UI
+(M8), exports (M9), calibration and feedback loop (M10).
 
 ## Quick start
 

@@ -11,6 +11,14 @@ from typing import Annotated
 import typer
 
 from vanam.analyze import AnalyzeError, AnalyzeResult, analyze
+from vanam.archive.audit_sample import (
+    AUDIT_RESULTS,
+    AuditError,
+    audit_report,
+    draw_sample,
+    record_result,
+)
+from vanam.archive.policy import ArchiveError, apply_archive, plan_archive, restore_event
 from vanam.backup import backup_media, backup_project, second_copy_status
 from vanam.batches import BatchError, acknowledge_batch, list_batches
 from vanam.cameras import CameraError, add_camera, assign_batch_camera, list_cameras
@@ -34,7 +42,14 @@ from vanam.timestamps import (
     time_quality_summary,
     utc_iso_to_local,
 )
-from vanam.users import ROLES, AuthError, UserError, add_user, authenticate
+from vanam.users import (
+    ROLES,
+    AuthError,
+    UserError,
+    add_user,
+    authenticate,
+    user_id_by_name,
+)
 from vanam.verify import verify
 from vanam.video.frames import ExtractResult, FrameError, extract_frames
 
@@ -556,6 +571,104 @@ def backup_cmd(ctx: typer.Context,
         typer.echo(f"FAILED {rel}: {err}")
     if rep.failed:
         raise typer.Exit(1)
+
+
+@app.command("archive")
+def archive_cmd(ctx: typer.Context,
+                apply: Annotated[bool, typer.Option("--apply",
+                    help="Archive qualifying events. Refuses unless archive.enabled=true "
+                         "and a calibration file exists.")] = False) -> None:
+    """Show which events would auto-archive; with --apply, archive them.
+
+    Auto-archive only marks events archived_auto in the database (files stay where they
+    are); it never touches reviewed events or events with partial analysis coverage.
+    """
+    proj = _open(ctx)
+    actor = _os_actor()
+    try:
+        if apply:
+            plan = apply_archive(proj, actor=actor)
+        else:
+            plan = plan_archive(proj)
+    except ArchiveError as e:
+        raise _fail(str(e)) from e
+    typer.echo(f"Archive rule: no detection above {plan.threshold} "
+               f"(calibration {plan.calibration_id})")
+    typer.echo(f"{len(plan.events)} event(s) qualify: "
+               + (", ".join(str(e) for e in plan.events) if plan.events else "none"))
+    if plan.skipped_partial_coverage:
+        typer.echo(f"{plan.skipped_partial_coverage} event(s) skipped: analysis coverage "
+                   "not complete (never archive an event the model only partly saw)")
+    if plan.skipped_reviewed:
+        typer.echo(f"{plan.skipped_reviewed} event(s) skipped: already reviewed")
+    if apply:
+        typer.echo(f"Applied: {len(plan.events)} event(s) now archived_auto, "
+                   f"{len(plan.frames)} archive_decision row(s) written. "
+                   "Restore any event with 'vanam archive-restore <event_id> <user>'.")
+    else:
+        typer.echo("Preview only; rerun with --apply to archive.")
+
+
+@app.command("archive-restore")
+def archive_restore_cmd(ctx: typer.Context, event_id: int, user: str) -> None:
+    """Restore one archived event to the pending queue (one logged action)."""
+    proj = _open(ctx)
+    try:
+        uid = user_id_by_name(proj.conn, user)
+        restore_event(proj, event_id, user_id=uid, actor=_os_actor())
+    except (ArchiveError, UserError) as e:
+        raise _fail(str(e)) from e
+    typer.echo(f"Event {event_id} restored to pending.")
+
+
+@app.command("audit-sample")
+def audit_sample_cmd(ctx: typer.Context,
+                     size: Annotated[int | None, typer.Option(min=1)] = None,
+                     seed: Annotated[int | None, typer.Option()] = None) -> None:
+    """Draw a random audit sample of archived frames (default size from vanam.toml)."""
+    proj = _open(ctx)
+    sample = draw_sample(proj, size=size, seed=seed, actor=_os_actor())
+    typer.echo(f"Drew {len(sample.decision_ids)} archived frame(s) for audit: "
+               + (", ".join(str(d) for d in sample.decision_ids) if sample.decision_ids
+                  else "none"))
+    typer.echo("Record each check with 'vanam audit-record <id> <result> <user>'.")
+
+
+@app.command("audit-record")
+def audit_record_cmd(ctx: typer.Context, decision_id: int, result: str, user: str) -> None:
+    """Record what a sampled archived frame actually contains.
+
+    Result is one of: empty_confirmed, animal_found, person_found, vehicle_found."""
+    proj = _open(ctx)
+    try:
+        uid = user_id_by_name(proj.conn, user)
+        record_result(proj, decision_id, result, user_id=uid, actor=_os_actor())
+    except (AuditError, UserError) as e:
+        raise _fail(str(e)) from e
+    typer.echo(f"Audit result recorded for archived frame {decision_id}: {result}")
+
+
+@app.command("audit-report")
+def audit_report_cmd(ctx: typer.Context) -> None:
+    """Report audit-sample results WITH uncertainty.
+
+    The miss estimate covers ONLY the archived set; it says nothing about the overall miss
+    rate across all animals, and nothing about grouping errors."""
+    proj = _open(ctx)
+    rep = audit_report(proj.conn)
+    typer.echo(f"Audited frames: {rep['sampled']}")
+    for result in AUDIT_RESULTS:
+        if rep["counts"].get(result):
+            typer.echo(f"  {result}: {rep['counts'][result]}")
+    if rep["miss_rate_estimate"] is not None:
+        lo, hi = rep["miss_rate_ci95"]
+        typer.echo(f"Misses in archived set: {rep['misses']} "
+                   f"(estimate {rep['miss_rate_estimate']:.1%}, "
+                   f"95% CI {lo:.1%}-{hi:.1%})")
+    else:
+        typer.echo("No audit results recorded yet.")
+    typer.echo("This estimates misses WITHIN THE ARCHIVED SET ONLY - it does not measure the "
+               "overall miss rate across all animals, and it does not measure grouping errors.")
 
 
 if __name__ == "__main__":  # pragma: no cover
