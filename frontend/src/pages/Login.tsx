@@ -27,7 +27,7 @@ export function Login() {
   })
   const submit = (e: FormEvent) => { e.preventDefault(); login.mutate() }
   return (
-    <div className="grid min-h-dvh place-items-center p-4">
+    <main className="grid min-h-dvh place-items-center p-4">
       <form onSubmit={submit}
         className="w-full max-w-sm space-y-4 rounded-xl border border-line bg-surface p-6 shadow-sm">
         <h1 className="text-xl font-semibold text-accent">Vanam</h1>
@@ -47,5 +47,5 @@ export function Login() {
           {t('log_in')}
         </Button>
       </form>
-    </div>)
+    </main>)
 }

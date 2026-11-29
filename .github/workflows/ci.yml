@@ -20,6 +20,21 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: uv sync --locked
-      - run: uv run ruff check src tests
+      - run: uv run ruff check src tests scripts
       - run: uv run mypy src
       - run: uv run pytest -rs
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm --prefix frontend ci
+      - run: npm --prefix frontend run check
+      - run: npm --prefix frontend test -- --run
+      - run: npm --prefix frontend run build
+      - name: Playwright smoke (Linux)
+        if: runner.os == 'Linux'
+        working-directory: frontend
+        run: |
+          npx playwright install --with-deps chromium
+          npm run e2e
