@@ -53,6 +53,24 @@ SPECIESNET_SOURCE = "https://github.com/google/cameratrapai (kaggle.com/models/g
 # Detector returns everything above this floor; Vanam's own thresholds decide what matters.
 DETECTION_FLOOR = 0.01
 
+# Adapter preprocessing signatures (docs/CONTEXT.md 7.2). A candidate package manifest
+# must declare input.preprocessing matching these exactly, plus the installed library
+# version, or load_package refuses (activation gate; no candidate is above this bar).
+MDV6_PREPROCESSING = {
+    "library": "torchvision",
+    "interpolation": "bilinear",
+    "antialias": True,
+    "letterbox": False,
+    "normalisation": "none",
+}
+SPECIESNET_PREPROCESSING = {
+    "library": "speciesnet",
+    "interpolation": "package-internal",
+    "antialias": "package-internal",
+    "letterbox": False,
+    "normalisation": "package-internal",
+}
+
 
 def _sha256(path: Path) -> str:
     h = hashlib.sha256()
