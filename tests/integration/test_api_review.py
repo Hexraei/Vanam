@@ -220,3 +220,58 @@ def test_next_event_id_follows_priority(webenv):
     assert resp.json()["next_event_id"] == normal
     resp = client.post(f"/api/events/{normal}/decision", headers=h, json={"kind": "skip"})
     assert resp.json()["next_event_id"] is None
+
+
+# Ported from the retired test_webapp.py (Task 14) where no API equivalent existed.
+
+def test_added_labels_save_correct_with_each_label(webenv):
+    project, client = webenv
+    eid = event_id(project, "normal")
+    h = login(client)
+    resp = client.post(f"/api/events/{eid}/decision", headers=h,
+                       json={"kind": "confirm", "labels": ["rusa unicolor", "axis axis"],
+                             "wrong_ids": []})
+    assert resp.status_code == 200
+    labels = [r[0] for r in project.conn.execute(
+        "SELECT free_text_label FROM event_observation ORDER BY id")]
+    assert labels == ["rusa unicolor", "axis axis"]
+    assert scalar(project, "SELECT review_state FROM event WHERE id=?", eid) == "corrected"
+
+
+def test_skip_and_empty_need_no_labels(webenv):
+    project, client = webenv
+    eid = event_id(project, "normal")
+    h = login(client)
+    for kind, state in (("skip", "skipped"), ("empty", "accepted")):
+        resp = client.post(f"/api/events/{eid}/decision", headers=h, json={"kind": kind})
+        assert resp.status_code == 200
+        assert scalar(project, "SELECT review_state FROM event WHERE id=?", eid) == state
+    assert scalar(project, "SELECT count(*) FROM event_observation") == 0
+
+
+def test_queue_row_marks_partial_coverage(webenv):
+    project, client = webenv
+    eid = event_id(project, "normal")
+    with project.conn:
+        project.conn.execute("UPDATE event SET analysis_coverage='partial' WHERE id=?", (eid,))
+    login(client)
+    row = client.get("/api/queue").json()[0]
+    assert row["event_id"] == eid and "partly_analysed" in row["chips"]
+
+
+def test_box_link_saved_and_foreign_box_refused(webenv):
+    project, client = webenv
+    eid = event_id(project, "normal")
+    _, det = add_analysed_box(project, eid)
+    foreign = scalar(project, "SELECT max(d.id) FROM detection d JOIN frame f ON f.id=d.frame_id "
+                     "JOIN capture c ON c.media_id=f.media_id JOIN event_capture ec "
+                     "ON ec.capture_id=c.id WHERE ec.event_id != ?", eid)
+    h = login(client)
+    resp = client.post(f"/api/events/{eid}/decision", headers=h,
+                       json={"kind": "confirm", "labels": ["axis axis"], "detection_id": foreign})
+    assert resp.status_code == 400
+    resp = client.post(f"/api/events/{eid}/decision", headers=h,
+                       json={"kind": "confirm", "labels": ["axis axis"], "detection_id": det})
+    assert resp.status_code == 200
+    assert scalar(project, "SELECT detection_id FROM event_observation") == det
+    assert scalar(project, "SELECT action FROM review_action") == "correct"

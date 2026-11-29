@@ -8,8 +8,11 @@ not mean the product is validated on real data, hardware or users (gate G8).
 ```
 uv sync            # Python 3.11+, installs pinned dependencies from uv.lock
 uv run vanam --help
+npm --prefix frontend ci && npm --prefix frontend run build   # Node 24; builder only
 ```
-After this, everything runs offline.
+The frontend build writes `src/vanam/web/static/`, which `vanam serve` serves. It is done
+once by whoever prepares the laptop or package; field users never need Node. Without it,
+`vanam serve` answers 503 "Frontend not built". After setup, everything runs offline.
 
 ## Everyday use
 
@@ -111,21 +114,20 @@ exact "camera shows / actual" pair.
       unless weights are present (VANAM_STOCK_DETECTOR_WEIGHTS / VANAM_STOCK_CLASSIFIER_DIR
       or the vanam.toml keys). See the stock-models section below for setup.
 
-### G6 Review app (M5: partial, English only; Tamil in M8)
-- [x] Pages and frame routes require a session; wrong passwords refuse and lock out after
-      repeated failures (scrypt hashes; no PIN-only accounts).
-- [x] Queue orders protection, uncertain, normal, low; the mock banner shows on every page
-      while models are mock; detection coverage partial/none is warned about, never presented
-      as complete.
-- [x] Accept/Correct/Skip/Mark empty append review_action + observation rows and mark the
-      grouping run as having reviews; Undo appends a superseding marker and restores the
-      earlier state; nothing is deleted or overwritten (D-038).
-- [x] POSTs without a valid CSRF token are refused; Origin is checked against Host.
-- [x] Restricted (person/vehicle) imagery is hidden from roles without permission, in the page
-      and on the serving route; allowed roles see it (D-038 provisional role list).
-- [x] Fully offline: no external assets. Keyboard shortcuts on the event card.
-- [x] Screens at 1366x768 inspected as rendered pixels (queue and event card).
-- [x] EN/TA catalog switching and verified-source English species list scaffolding.
+### G6 Review app (React + JSON API, D-053; English only until native Tamil review)
+- [x] Every /api route except login and the i18n catalogue requires a session; wrong
+      passwords refuse and lock out after repeated failures (scrypt hashes).
+- [x] Queue groups protection, uncertain, normal, low, with a Skipped tab and camera filter;
+      the mock strip shows on every page while any mock run exists; partial coverage is a chip.
+- [x] Review screen: nothing pre-ticked, scores shown as "model score, not a probability";
+      Confirm / Wrong ("What is it?", Can't tell) / Empty / Skip / Undo by single keys;
+      auto-advance with an Undo toast; all decisions append-only (D-038).
+- [x] Requests need the X-CSRF-Token header and a matching Origin; refused otherwise.
+- [x] Restricted (person/vehicle) events never reach roles without permission: queue, event,
+      frame and thumbnail routes all check server-side (404/403).
+- [x] Blind second review from a persisted, append-only sample.
+- [x] Fully offline bundle; Playwright at 1366x768 with axe checks (no violations).
+- [ ] Usability session with rangers and a range officer (time per event, errors).
 - [ ] Native-reviewed Tamil rendering. TA values deliberately remain English placeholders.
 
 ### G3 Video and events (M4)
@@ -247,8 +249,8 @@ subsequent analysis. Package loaders never execute arbitrary package-supplied Py
 - [x] Actual delivered-package contract run (SpeciesNet 4.0.3b and always-crop 4.0.3a).
 - [x] Trusted prediction loop with real packages: register -> predict -> compare ->
       licence gate -> activate -> registry override -> rollback, plus tampered-hash refusal.
-- [x] Dedicated second-review UI on the event page (independence and blind-review
-      refusals enforced server-side).
+- [x] Blind second-review mode in the review screen, from a persisted sample (independence
+      and restricted-event refusals enforced server-side).
 - [ ] Detector frame/box recall and probability calibration diagnostics on local held-out data.
 
 ### G8 Phase 0
