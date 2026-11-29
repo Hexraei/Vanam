@@ -51,14 +51,18 @@ def draw_sample(p: Project, *, size: int, seed: int, user_id: int | None) -> lis
 def awaiting_second_review(p: Project, *, user_id: int) -> list[int]:
     """Assigned events with no second review yet whose standing accept/correct is by another
     user, in assignment order."""
-    out = []
-    for row in p.conn.execute(
-            "SELECT a.event_id FROM second_review_assignment a WHERE NOT EXISTS "
-            "(SELECT 1 FROM second_review s WHERE s.event_id=a.event_id) ORDER BY a.id"):
-        action = _latest_action(p.conn, row[0])
-        if action and action['action'] in ('accept', 'correct') and action['user_id'] != user_id:
-            out.append(row[0])
-    return out
+    # One statement: the standing action is the newest one that is neither an undo marker
+    # nor undone (same rule as review._latest_action).
+    return [r[0] for r in p.conn.execute(
+        """SELECT a.event_id FROM second_review_assignment a
+           JOIN review_action ra ON ra.id = (
+               SELECT r.id FROM review_action r
+               WHERE r.event_id = a.event_id AND r.supersedes_id IS NULL
+                 AND NOT EXISTS (SELECT 1 FROM review_action n WHERE n.supersedes_id = r.id)
+               ORDER BY r.id DESC LIMIT 1)
+           WHERE NOT EXISTS (SELECT 1 FROM second_review s WHERE s.event_id = a.event_id)
+             AND ra.action IN ('accept', 'correct') AND ra.user_id != ?
+           ORDER BY a.id""", (user_id,))]
 
 
 def record_second_review(p: Project, event_id: int, *, user_id: int, labels: list[str]) -> bool:
