@@ -18,7 +18,11 @@ def package(tmp_path):
         'manifest_version': 1, 'role': 'classifier', 'name': 'fixture', 'version': '1',
         'base_model': {'name': 'fixture', 'source_url': 'https://example.org', 'base_version': '1'},
         'input': {'type': 'crop', 'resize': [224, 224], 'color': 'RGB',
-                  'crop_padding_fraction': 0},
+                  'crop_padding_fraction': 0,
+                  'preprocessing': {'library': 'speciesnet', 'library_version': '0',
+                                    'interpolation': 'package-internal',
+                                    'antialias': 'package-internal', 'letterbox': False,
+                                    'normalisation': 'package-internal'}},
         'weights': [{'file': 'weights.bin', 'sha256': hashlib.sha256(
             (root / 'weights.bin').read_bytes()).hexdigest()}],
         'runtime': {'framework': 'fixture', 'framework_version': '1', 'python_version': '3.11'},
