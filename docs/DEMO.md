@@ -72,8 +72,9 @@ uv run vanam --project D:\vanam-projects\demo serve
 ```
 
 Open http://127.0.0.1:8090 and log in as **oviya** (range officer). Only officers and
-admins see the **Cards** screen; rangers see the review queue; protection members see
-restricted events. CPU inference is roughly 5-25 seconds per photo.
+admins see the **Cards** screen; everyone sees the review queue, but restricted
+(person/vehicle) events are hidden from officers and rangers and visible only to the
+protection and admin roles. CPU inference is roughly 5-25 seconds per photo.
 
 ## Import during the demo
 
@@ -86,6 +87,52 @@ Two honest ways, both on the Cards screen:
 
 Then watch the step rail, open the summary, and work the review queue. Importing the
 same card twice is safe: files already in the project are reported as duplicates.
+
+## Demo data pack (demo-data/)
+
+The repository's `demo-data/` folder holds the six-card pack used for the demo:
+real Indian camera-trap photos (CARD_A, CARD_B), a real US camera-trap sequence
+set (CARD_C, Caltech Camera Traps via LILA), clean Indian field photos as a
+second card for one camera (CARD_D), staged edge cases (CARD_E), and one real
+camera-trap video (CARD_F). Licences and per-file credits are in
+`demo-data/ATTRIBUTION.md` and `demo-data/MANIFEST.csv`; keep both with any copy.
+The pack is demo material, not accuracy ground truth.
+
+Full-pack rehearsal on this branch (2026-11-29): all 62 files ingested; the 2
+byte-identical copies folded onto one stored media each (62 captures over 60
+media); 90 analysis frames in total (59 stills + 31 frames extracted from the
+CARD_F video); 89 frames ran through the detector and 88 through the classifier
+(the text file named .JPG is the one frame that yields neither); grouping
+produced 38 events, 37 with species suggestions. Total model runtime on a
+1-CPU / 2 GB box was about 25 minutes.
+
+## Known behaviors to expect (verified on the pack)
+
+- **Suggestion scores are ranking signals, not probabilities.** The score next to
+  a suggestion is the sum of (detection confidence x classifier score) over every
+  animal detection in the event, so multi-frame events can score well above 1.0
+  (the video event fuses 31 frames). Compare scores within an event, never as
+  absolute confidence.
+- **The stock classifier has no geographic filter.** On some frames it prefers a
+  lookalike non-Indian species: on the pack, a chital herd came back with
+  white-tailed deer on top, and a clean Kanha leopard field photo came back
+  jaguar at normal priority. Most wrong-top events land in Unsure or behind a
+  blank top score, where a human corrects them, but a confident miss can pass as
+  Normal. Present suggestions as suggestions; never quote them as accuracy.
+- **Protection gating works, including on false positives.** All three vehicle
+  sequences were correctly restricted to protection/admin. The detector also
+  false-positived "person" on a no-animal frame (a camera mounted on a tree) and
+  on one empty US sequence, which restricted those events too. Hiding is the
+  safe direction, but it means a legitimate empty event leaves the officer queue
+  until protection or admin clears it - expect questions about this and answer
+  it as a conservative tradeoff, not a feature success.
+- **CARD_E staged faults:** identical bytes are reported as duplicates (they
+  still appear as extra frames inside the same event); a truncated JPEG can
+  partially decode and be analyzed without being flagged; a text file named
+  .JPG is ingested but never analyzed and appears in the import summary's
+  "left out" listing.
+- The pack contains no photo of a person (no suitably licensed one was found),
+  so the person-handling path is exercised only through false positives above.
 
 ## Reset between runs
 
