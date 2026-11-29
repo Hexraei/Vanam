@@ -8,5 +8,3 @@ export function RequireSession() {
   if (!data) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />
   return <Outlet />
 }
-
-export function ReviewPlaceholder() { return null } // replaced by the queue page (plan Task 11)

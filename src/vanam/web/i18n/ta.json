@@ -47,5 +47,12 @@
   "skipped_tab": "Skipped",
   "pending_tab": "To review",
   "ta_awaiting_review": "Tamil text awaiting review",
-  "login_title": "Log in"
+  "login_title": "Log in",
+  "prio_protection": "Protection",
+  "prio_uncertain": "Unsure",
+  "prio_normal": "Normal",
+  "prio_low": "Low",
+  "start": "Start",
+  "all_cameras": "All cameras",
+  "camera": "Camera"
 }

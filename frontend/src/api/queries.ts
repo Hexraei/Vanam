@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { ApiError, api, setCsrf } from './client'
-import type { Catalog, Lang, Session, Status } from './types'
+import type { Catalog, Lang, QueueRow, QueueState, Session, Status } from './types'
 
 export function useSession() {
   return useQuery({
@@ -33,5 +33,14 @@ export function useCatalog(lang: Lang) {
     queryKey: ['i18n', lang],
     queryFn: () => api.get<Catalog>(`/api/i18n/${lang}`, { quiet401: true }),
     staleTime: Infinity,
+  })
+}
+
+export function useQueue(state: QueueState, camera?: string) {
+  const params = new URLSearchParams({ state })
+  if (camera) params.set('camera', camera)
+  return useQuery({
+    queryKey: ['queue', state, camera ?? null],
+    queryFn: () => api.get<QueueRow[]>(`/api/queue?${params}`),
   })
 }
