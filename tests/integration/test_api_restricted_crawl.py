@@ -15,7 +15,8 @@ from vanam.review import event_is_restricted, record_review
 from vanam.second_review import draw_sample
 
 # Path parameter name -> which restricted id set feeds it.
-PARAM_KIND = {"event_id": "event", "frame_id": "frame", "lang": None, "full_path": None}
+PARAM_KIND = {"event_id": "event", "frame_id": "frame", "lang": None, "full_path": None,
+              "job_id": None}
 # Query variants worth crawling per route (others get the bare route only).
 QUERY_VARIANTS = {
     "/api/queue": ["", "?state=pending", "?state=skipped", "?state=second_review"],

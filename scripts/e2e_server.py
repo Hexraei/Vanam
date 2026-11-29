@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 USERS = (("rani", "ranger"), ("perumal", "protection"), ("oviya", "range_officer"))
 
 
-def build(workdir: Path):  # noqa: ANN201 - returns vanam.project.Project
+def build(workdir: Path):  # noqa: ANN202 - returns (Project, second card root)
     from fixtures.make_fixtures import build_card
 
     from vanam.analyze import analyze
@@ -44,7 +44,9 @@ def build(workdir: Path):  # noqa: ANN201 - returns vanam.project.Project
     fuse_events(project, group_events(project, actor="e2e").run_id)
     for name, role in USERS:
         add_user(project, name, role, f"{name}-password-1", actor="e2e")
-    return project
+    # A second card, left on disk un-ingested, for the import spec to submit through the UI.
+    card2 = build_card(workdir / "card2", seed=2, n_images=12)
+    return project, card2.root
 
 
 def main() -> None:
@@ -57,7 +59,9 @@ def main() -> None:
     from vanam.web.app import create_app
 
     with tempfile.TemporaryDirectory(prefix="vanam-e2e-") as tmp:
-        project = build(Path(tmp))
+        project, card2 = build(Path(tmp))
+        # The import spec reads the throwaway card's path from here (gitignored).
+        (ROOT / "frontend" / "e2e" / ".card2-path").write_text(str(card2), encoding="utf-8")
         try:
             uvicorn.run(create_app(project), host="127.0.0.1", port=args.port,
                         log_level="warning")

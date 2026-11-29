@@ -1,4 +1,5 @@
 import { Navigate, createBrowserRouter } from 'react-router'
+import { Cards } from '../pages/Cards'
 import { Login } from '../pages/Login'
 import { Queue } from '../pages/Queue'
 import { Triage } from '../pages/Triage'
@@ -17,6 +18,7 @@ export const router = createBrowserRouter([
         { path: '/review', element: <Queue /> },
         { path: '/review/:id', element: <ReviewPage /> },
         { path: '/triage', element: <Triage /> },
+        { path: '/cards', element: <Cards /> },
         { path: '*', element: <Navigate to="/review" replace /> },
       ],
     }],

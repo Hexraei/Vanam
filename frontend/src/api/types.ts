@@ -53,3 +53,22 @@ export interface TriagePage { total: number, rows: QueueRow[] }
 export interface TriageSummary { empty: number, species: { raw: string, count: number, label: LabelView }[] }
 export interface TriageSaved { event_id: number, action_id: number }
 export interface TriageResult { saved: TriageSaved[], refused: { event_id: number, error: string }[] }
+
+export type ImportStepName = 'copy' | 'frames' | 'analyse' | 'group'
+export type ImportStepState = 'pending' | 'running' | 'done' | 'skipped' | 'problem'
+export interface ImportStep { name: ImportStepName, state: ImportStepState }
+export interface ImportSummary {
+  copied: number, already_had: number, not_media: number, problems: number, partial: boolean,
+  new_events: number, protection_events: number, events_in_review: number,
+  events_not_fully_analysed: number
+}
+export interface ImportProblem { file: string, state: string, error: string }
+export type ImportState = 'queued' | 'running' | 'done' | 'failed'
+export interface ImportJob {
+  id: number, state: ImportState, source: string, camera: string | null, label: string | null,
+  created_at: string, started_at: string | null, finished_at: string | null,
+  error: string | null, waiting: string | null, batch_id: number | null,
+  steps: ImportStep[], summary: ImportSummary | null, problems: ImportProblem[],
+  can_retry: boolean
+}
+export interface DetectedCard { path: string, label: string }

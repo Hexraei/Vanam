@@ -10,20 +10,57 @@ Runs fully offline: the frontend is bundled, no external assets.
 from __future__ import annotations
 
 import asyncio
+import threading
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 
-from vanam.project import Project
+from vanam.jobs import recover_jobs, run_next
+from vanam.project import Project, open_project
 from vanam.web.api import build_api
 from vanam.web.session import WebApp
 
 
-def create_app(project: Project, static_dir: Path | None = None) -> FastAPI:
+def _start_import_worker(root: Path, *, poll_s: float = 1.0) -> Callable[[], None]:
+    """Background thread that runs queued imports. Opens its own project connection (WAL
+    allows readers/writers on separate connections); every step is safe to repeat, so
+    recover_jobs re-queues anything a stopped server left 'running'."""
+    stop = threading.Event()
+
+    def loop() -> None:
+        project = open_project(root)
+        try:
+            recover_jobs(project, actor="worker")
+            while not stop.is_set():
+                try:
+                    ran = run_next(project, actor="worker")
+                except Exception:  # noqa: BLE001 - keep serving; the job stays queued
+                    ran = None
+                stop.wait(0.1 if ran else poll_s)
+        finally:
+            project.close()
+
+    threading.Thread(target=loop, name="vanam-import-worker", daemon=True).start()
+    return stop.set
+
+
+def create_app(project: Project, static_dir: Path | None = None, *,
+               with_import_worker: bool = True) -> FastAPI:
     static = static_dir if static_dir is not None else Path(__file__).parent / "static"
     web = WebApp(project)
-    app = FastAPI(title="Vanam review", docs_url=None, redoc_url=None, openapi_url=None)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        stop = _start_import_worker(project.root) if with_import_worker else None
+        yield
+        if stop is not None:
+            stop()
+
+    app = FastAPI(title="Vanam review", docs_url=None, redoc_url=None, openapi_url=None,
+                  lifespan=lifespan)
     app.state.web = web
     app.include_router(build_api())
 

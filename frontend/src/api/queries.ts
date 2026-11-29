@@ -1,7 +1,7 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api, setCsrf } from './client'
-import type { Catalog, EventDetail, Lang, QueueRow, QueueState, Session, Status, TriageKind,
-  TriagePage, TriageSummary } from './types'
+import type { Catalog, DetectedCard, EventDetail, ImportJob, Lang, QueueRow, QueueState,
+  Session, Status, TriageKind, TriagePage, TriageSummary } from './types'
 
 export function useSession() {
   return useQuery({
@@ -83,4 +83,37 @@ export function useTriageSummary() {
 
 export function useQueueCameras() {
   return useQuery({ queryKey: ['queue', 'cameras'], queryFn: () => api.get<string[]>('/api/queue/cameras') })
+}
+
+export function useImports() {
+  return useQuery({
+    queryKey: ['imports'],
+    queryFn: () => api.get<{ jobs: ImportJob[] }>('/api/imports').then((r) => r.jobs),
+    refetchInterval: (q) =>
+      (q.state.data ?? []).some((j) => j.state === 'queued' || j.state === 'running') ? 1500 : false,
+  })
+}
+
+export function useDetectedCards() {
+  return useQuery({
+    queryKey: ['import-cards'],
+    queryFn: () => api.get<{ cards: DetectedCard[] }>('/api/imports/cards').then((r) => r.cards),
+  })
+}
+
+export function useSubmitImport() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { source: string, camera?: string, label?: string }) =>
+      api.send<{ job: ImportJob, created: boolean }>('POST', '/api/imports', body),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['imports'] }),
+  })
+}
+
+export function useRetryImport() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (jobId: number) => api.send<ImportJob>('POST', `/api/imports/${jobId}/retry`),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['imports'] }),
+  })
 }
