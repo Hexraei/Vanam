@@ -657,3 +657,21 @@ review_action with actor `web:<name>:triage`, so audit and datasets treat them l
 decisions; a batch undo only reverts events whose standing action is still the one the batch
 saved. Cost if wrong: bulk marking could hide an animal in a small thumbnail. Z enlarges the
 focused tile to the full frame; the G6 usability session should check that this is enough.
+
+## D-055: A new card only ever adds events; reviewed work is never re-opened
+
+Date: 2026-11-29 (Claude, for Navin's review)
+
+When an officer imports a card, its captures are copied, analysed and grouped into *new*
+events only. Grouping for an import never merges into, splits, or otherwise changes events
+that already exist, so a ranger's reviewed decisions, labels and history from earlier cards
+stay exactly as they left them — importing card B can add work to the queue, never move or
+rewrite work from card A. The link between an import batch and the events it formed is
+recorded in the append-only `batch_event` table (migration 010), which is also what lets the
+import job resume safely after a crash: a repeated run sees the captures and events it
+already made and continues instead of duplicating them. The plain-language summary the
+officer sees (copied / already had / new events / protection events) is counted from that
+provenance, never re-derived from live event state. Cost if wrong: a re-grouped queue could
+silently change events a ranger already signed off; the new-events-only rule makes every
+import additive and auditable, at the price of a burst that straddles two cards appearing as
+two events instead of one.

@@ -1,0 +1,137 @@
+"""Import API: officer/admin gating, submit/list/detail/retry, and card detection."""
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+from vanam.users import add_user
+from vanam.web.app import create_app
+
+
+@pytest.fixture
+def impenv(project, card):
+    """A project with a ranger and a range officer, and a fixture card on disk."""
+    add_user(project, "rani", "ranger", "rani-password-1")
+    add_user(project, "oviya", "range_officer", "oviya-password-1")
+    client = TestClient(create_app(project))  # lifespan never runs: no worker, jobs stay queued
+    return project, card, client
+
+
+def login(client, name="oviya"):
+    resp = client.post("/api/login", json={"name": name, "password": f"{name}-password-1"})
+    assert resp.status_code == 200, resp.text
+    return {"X-CSRF-Token": resp.json()["csrf"]}
+
+
+def test_imports_require_login(impenv):
+    _, card, client = impenv
+    assert client.get("/api/imports").status_code == 401
+    assert client.get("/api/imports/cards").status_code == 401
+    assert client.post("/api/imports", json={"source": str(card.root)}).status_code == 401
+
+
+def test_imports_reject_rangers(impenv):
+    _, card, client = impenv
+    csrf = login(client, "rani")
+    assert client.get("/api/imports").status_code == 403
+    assert client.get("/api/imports/cards").status_code == 403
+    resp = client.post("/api/imports", json={"source": str(card.root)}, headers=csrf)
+    assert resp.status_code == 403
+
+
+def test_submit_list_and_detail(impenv):
+    _, card, client = impenv
+    csrf = login(client)
+    resp = client.post("/api/imports", json={"source": str(card.root), "camera": "CAM-9",
+                                             "label": " North ridge "}, headers=csrf)
+    assert resp.status_code == 201, resp.text
+    body = resp.json()
+    assert body["created"] is True
+    job = body["job"]
+    assert job["state"] == "queued"
+    assert job["source"] == str(card.root.resolve())
+    assert job["camera"] == "CAM-9" and job["label"] == "North ridge"
+    assert [s["name"] for s in job["steps"]] == ["copy", "frames", "analyse", "group"]
+    assert all(s["state"] == "pending" for s in job["steps"])
+
+    # Submitting the same card again returns the same job instead of a duplicate.
+    again = client.post("/api/imports", json={"source": str(card.root)}, headers=csrf).json()
+    assert again["created"] is False and again["job"]["id"] == job["id"]
+
+    jobs = client.get("/api/imports").json()["jobs"]
+    assert [j["id"] for j in jobs] == [job["id"]]
+    detail = client.get(f"/api/imports/{job['id']}").json()
+    assert detail["id"] == job["id"] and detail["state"] == "queued"
+
+
+def test_submit_rejects_missing_source(impenv):
+    _, card, client = impenv
+    csrf = login(client)
+    resp = client.post("/api/imports", json={"source": str(card.root / "nope")}, headers=csrf)
+    assert resp.status_code == 400
+
+
+def test_submit_requires_csrf(impenv):
+    _, card, client = impenv
+    login(client)
+    resp = client.post("/api/imports", json={"source": str(card.root)})
+    assert resp.status_code == 403
+
+
+def test_detail_and_retry_unknown_job(impenv):
+    _, _, client = impenv
+    csrf = login(client)
+    assert client.get("/api/imports/9999").status_code == 404
+    assert client.post("/api/imports/9999/retry", headers=csrf).status_code == 404
+
+
+def test_retry_nothing_to_retry(impenv):
+    _, card, client = impenv
+    csrf = login(client)
+    job = client.post("/api/imports", json={"source": str(card.root)}, headers=csrf).json()["job"]
+    assert client.post(f"/api/imports/{job['id']}/retry", headers=csrf).status_code == 400
+
+
+def test_detect_cards(impenv, tmp_path, monkeypatch):
+    _, _, client = impenv
+    login(client)
+    mounted = tmp_path / "usb0"
+    (mounted / "CARD1" / "DCIM").mkdir(parents=True)
+    (mounted / "plain").mkdir()
+    (mounted / "CARD2" / "DCIM").mkdir(parents=True)
+    monkeypatch.setattr("vanam.web.api.imports._card_roots", lambda: [mounted])
+    cards = client.get("/api/imports/cards").json()["cards"]
+    assert cards == [{"path": str(mounted / "CARD1"), "label": "CARD1"},
+                     {"path": str(mounted / "CARD2"), "label": "CARD2"}]
+
+
+def test_worker_runs_a_submitted_import(project, card):
+    """With the app served for real (lifespan runs), the background worker picks a queued
+    import up and finishes it: copy, frames, analyse and group all done, events formed."""
+    import time
+
+    from vanam.cameras import add_camera
+    from vanam.config import load_config
+
+    toml = project.root / "vanam.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace(
+        "# event_gap_seconds = 300", "event_gap_seconds = 300").replace(
+        "placeholder_thresholds_accepted = false",
+        "placeholder_thresholds_accepted = true"), encoding="utf-8")
+    project.config = load_config(project.root)
+    add_user(project, "oviya", "range_officer", "oviya-password-1")
+    add_camera(project, "CAM-9", "North ridge")
+    with TestClient(create_app(project)) as client:
+        csrf = login(client)
+        job = client.post("/api/imports", json={"source": str(card.root), "camera": "CAM-9"},
+                          headers=csrf).json()["job"]
+        deadline = time.monotonic() + 60
+        view = client.get(f"/api/imports/{job['id']}").json()
+        while view["state"] in ("queued", "running") and time.monotonic() < deadline:
+            time.sleep(0.5)
+            view = client.get(f"/api/imports/{job['id']}").json()
+    assert view["state"] == "done", view.get("error")
+    terminal = {"done", "skipped", "problem"}
+    assert all(s["state"] in terminal for s in view["steps"])
+    summary = view["summary"]
+    assert summary["copied"] >= 1 and summary["new_events"] >= 1

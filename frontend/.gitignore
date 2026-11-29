@@ -26,3 +26,6 @@ dist-ssr
 # Playwright
 test-results
 playwright-report
+
+# Import spec card path (written by scripts/e2e_server.py)
+e2e/.card2-path
