@@ -343,7 +343,10 @@ def job_view(project: Project, job_id: int) -> dict:
             f"({','.join('?' * len(PROBLEM_STATES))}) ORDER BY source_relpath LIMIT 200",
             (batch_id, *PROBLEM_STATES))]
     unprocessed = 0
-    if batch_id is not None:
+    # Captures sit in state 'imported' until analysis reaches them, so they are only "not
+    # processed" once the analyse step has finished; before that they are just waiting.
+    analysed = progress["steps"].get("analyse", {}).get("state") in ("done", "problem")
+    if batch_id is not None and analysed:
         unprocessed = conn.execute(
             "SELECT count(*) FROM capture WHERE batch_id=? AND state='imported' "
             "AND was_duplicate_content=0", (batch_id,)).fetchone()[0]
