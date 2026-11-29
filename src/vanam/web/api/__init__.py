@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from vanam.web.api import auth, meta
+from vanam.web.api import auth, meta, review
 
 
 def build_api() -> APIRouter:
     router = APIRouter(prefix="/api")
     router.include_router(auth.router)
     router.include_router(meta.router)
+    router.include_router(review.router)
     return router
