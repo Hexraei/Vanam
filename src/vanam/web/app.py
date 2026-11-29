@@ -9,6 +9,7 @@ Tamil). Runs fully offline: no external assets.
 
 from __future__ import annotations
 
+import asyncio
 import html
 import json
 import sqlite3
@@ -109,9 +110,14 @@ def create_app(project: Project, static_dir: Path | None = None) -> FastAPI:
     app.state.web = web
     app.include_router(build_api())
 
+    # Serialize request handling so the shared SQLite connection is never used concurrently
+    # (D-038). An asyncio lock, not web.lock: the middleware runs on the single event-loop
+    # thread, where a re-entrant threading lock would let every request straight through.
+    gate = asyncio.Lock()
+
     @app.middleware("http")
     async def serialize(request, call_next):
-        with web.lock:
+        async with gate:
             return await call_next(request)
 
     def current_user(request: Request) -> sqlite3.Row | None:
