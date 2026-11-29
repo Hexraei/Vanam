@@ -12,16 +12,53 @@ from vanam.species import canonical_label
 from vanam.timeutil import now_utc
 
 
-def sample_reviews(p: Project, *, size: int, seed: int) -> list[int]:
-    if size < 1:
-        raise ReviewError('positive sample size required')
+def _eligible(p: Project) -> list[int]:
+    """Active-run events whose standing decision is a human accept or correct."""
     eligible = []
     for row in p.conn.execute("SELECT e.id FROM event e JOIN grouping_run g "
                               "ON g.id=e.grouping_run_id WHERE g.status='active' ORDER BY e.id"):
         action = _latest_action(p.conn, row['id'])
         if action and action['action'] in ('accept', 'correct'):
             eligible.append(row['id'])
+    return eligible
+
+
+def sample_reviews(p: Project, *, size: int, seed: int) -> list[int]:
+    if size < 1:
+        raise ReviewError('positive sample size required')
+    eligible = _eligible(p)
     return random.Random(seed).sample(eligible, min(size, len(eligible)))
+
+
+def draw_sample(p: Project, *, size: int, seed: int, user_id: int | None) -> list[int]:
+    """Draw and persist a seeded sample from eligible events not already assigned."""
+    if size < 1:
+        raise ReviewError('positive sample size required')
+    assigned = {r[0] for r in p.conn.execute("SELECT event_id FROM second_review_assignment")}
+    eligible = [e for e in _eligible(p) if e not in assigned]
+    drawn = random.Random(seed).sample(eligible, min(size, len(eligible)))
+    at = now_utc()
+    with p.conn:
+        for eid in drawn:
+            p.conn.execute(
+                "INSERT INTO second_review_assignment(event_id, drawn_by, drawn_at, seed) "
+                "VALUES (?, ?, ?, ?)", (eid, user_id, at, seed))
+        audit(p.conn, f'user:{user_id}' if user_id else 'cli', 'second_review_sample',
+              'event', None, after={'seed': seed, 'size': size, 'drawn': drawn})
+    return drawn
+
+
+def awaiting_second_review(p: Project, *, user_id: int) -> list[int]:
+    """Assigned events with no second review yet whose standing accept/correct is by another
+    user, in assignment order."""
+    out = []
+    for row in p.conn.execute(
+            "SELECT a.event_id FROM second_review_assignment a WHERE NOT EXISTS "
+            "(SELECT 1 FROM second_review s WHERE s.event_id=a.event_id) ORDER BY a.id"):
+        action = _latest_action(p.conn, row[0])
+        if action and action['action'] in ('accept', 'correct') and action['user_id'] != user_id:
+            out.append(row[0])
+    return out
 
 
 def record_second_review(p: Project, event_id: int, *, user_id: int, labels: list[str]) -> bool:

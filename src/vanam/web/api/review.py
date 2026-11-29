@@ -18,11 +18,13 @@ from vanam.review import (
     ReviewError,
     _latest_action,
     event_is_restricted,
+    events_as_queue,
     may_view_restricted,
     queue_events,
     record_review,
     undo_last,
 )
+from vanam.second_review import awaiting_second_review, record_second_review
 from vanam.species import label_view
 from vanam.web.api.decisions import resolve_decision
 from vanam.web.api.deps import require_csrf, require_user, web_of
@@ -102,12 +104,24 @@ def _standing(web: WebApp, event_id: int) -> dict | None:
     return {"action": action["action"], "labels": labels}
 
 
+def _second_review_ids(web: WebApp, user: sqlite3.Row) -> list[int]:
+    """Events awaiting this user's blind second review that this role may view."""
+    return [q.event_id for q in events_as_queue(
+        web.project, awaiting_second_review(web.project, user_id=user["id"]),
+        role=user["role"])]
+
+
 @router.get("/queue")
 def queue(request: Request, state: str = "pending", camera: str | None = None,
           user: sqlite3.Row = Depends(require_user)) -> list[dict]:  # noqa: B008
     web = web_of(request)
+    blind = state == "second_review"
     try:
-        items = queue_events(web.project, state=state, role=user["role"], camera=camera)
+        if blind:
+            items = events_as_queue(web.project, awaiting_second_review(
+                web.project, user_id=user["id"]), role=user["role"], camera=camera)
+        else:
+            items = queue_events(web.project, state=state, role=user["role"], camera=camera)
     except ReviewError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     lang = _lang(user)
@@ -122,18 +136,32 @@ def queue(request: Request, state: str = "pending", camera: str | None = None,
         rows.append({
             "event_id": it.event_id, "priority": it.priority_class, "start_utc": it.start_utc,
             "camera": it.camera_code, "chips": chips, "thumb_frame_id": thumb,
-            "top": asdict(label_view(web.conn, it.top_label, lang)) if it.top_label else None})
+            "top": (asdict(label_view(web.conn, it.top_label, lang))
+                    if it.top_label and not blind else None)})
     return rows
 
 
 @router.get("/events/{event_id}")
-def event_detail(event_id: int, request: Request,
+def event_detail(event_id: int, request: Request, mode: str = "review",
                  user: sqlite3.Row = Depends(require_user)) -> dict:  # noqa: B008
     web = web_of(request)
+    if mode not in ("review", "second_review"):
+        raise HTTPException(status_code=400, detail=f"unknown mode {mode!r}")
     e = _visible_event(web, user, event_id)
     frames = _frames(web, event_id)
     blind = not frames
     lang = _lang(user)
+    if mode == "second_review":
+        # Blind: neither the model's suggestions nor the first reviewer's labels are shown.
+        ids = [i for i in _second_review_ids(web, user) if i != event_id]
+        return {
+            "id": e["id"], "priority": e["priority_class"], "camera": e["camera_code"],
+            "start_utc": e["start_utc"], "end_utc": e["end_utc"],
+            "review_state": e["review_state"],
+            "chips": ["second_review_chip", *_chips(web, e, blind)], "blind": blind,
+            "frames": frames, "suggestions": [], "standing": None,
+            "next_event_id": ids[0] if ids else None, "mode": "second_review",
+        }
     suggestions = [
         {"id": s["id"], "rank": s["rank"], "score": round(float(s["fused_score"]), 4),
          "label": asdict(label_view(web.conn, s["label"], lang))}
@@ -194,3 +222,24 @@ def undo(event_id: int, request: Request,
     except ReviewError as exc:
         return _error(409, str(exc))
     return {"action_id": action_id}
+
+
+class SecondReviewBody(BaseModel):
+    labels: list[str] = Field(default_factory=list)
+
+
+@router.post("/events/{event_id}/second-review", response_model=None)
+def second_review(event_id: int, body: SecondReviewBody, request: Request,
+                  user: sqlite3.Row = Depends(require_csrf),  # noqa: B008
+                  ) -> dict | JSONResponse:
+    web = web_of(request)
+    _visible_event(web, user, event_id)
+    labels = [x.strip() for x in body.labels if x.strip()]
+    if not labels:
+        return _error(400, "pick at least one species")
+    try:
+        agrees = record_second_review(web.project, event_id, user_id=user["id"], labels=labels)
+    except ReviewError as exc:
+        return _error(400, str(exc))
+    remaining = _second_review_ids(web, user)
+    return {"agrees": agrees, "next_event_id": remaining[0] if remaining else None}

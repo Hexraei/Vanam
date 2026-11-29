@@ -960,8 +960,14 @@ def benchmark_cmd(ctx: typer.Context,
 
 @app.command("second-review-sample")
 def second_review_sample_cmd(ctx: typer.Context, size: int, seed: int) -> None:
-    from vanam.second_review import sample_reviews
-    typer.echo(json.dumps(sample_reviews(_open(ctx), size=size, seed=seed)))
+    """Draw and persist a seeded second-review sample (already-assigned events excluded)."""
+    from vanam.review import ReviewError
+    from vanam.second_review import draw_sample
+    try:
+        drawn = draw_sample(_open(ctx), size=size, seed=seed, user_id=None)
+    except ReviewError as e:
+        raise _fail(str(e)) from e
+    typer.echo(json.dumps(drawn))
 
 
 @app.command("second-review")
