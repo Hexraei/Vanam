@@ -21,6 +21,8 @@ QUERY_VARIANTS = {
     "/api/queue": ["", "?state=pending", "?state=skipped", "?state=second_review"],
     "/api/events/{event_id}": ["", "?mode=second_review"],
     "/api/species": ["?q=a", "?q=homo"],
+    "/api/triage/events": ["?kind=empty", "?kind=species&label=deer",
+                           "?kind=species&label=homo sapiens"],
 }
 EVENT_KEYS = {"event_id", "next_event_id"}
 FRAME_KEYS = {"thumb_frame_id", "frame_id"}
@@ -74,7 +76,8 @@ def get_routes(app):
 
 
 MUST_CRAWL = {"/api/status", "/api/queue", "/api/events/{event_id}", "/api/frames/{frame_id}",
-              "/api/frames/{frame_id}/thumb", "/api/species"}
+              "/api/frames/{frame_id}/thumb", "/api/species", "/api/triage",
+              "/api/triage/events", "/api/queue/cameras"}
 
 
 def crawl(client, app, events, frames):

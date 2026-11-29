@@ -1,7 +1,7 @@
-import { ShieldAlert } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { LayoutGrid, ShieldAlert } from 'lucide-react'
+import { useState } from 'react'
 import { Link } from 'react-router'
-import { useQueue } from '../api/queries'
+import { useQueue, useQueueCameras, useTriageSummary } from '../api/queries'
 import type { Priority, QueueRow, QueueState } from '../api/types'
 import { LabelName } from '../review/LabelName'
 import { useT } from '../i18n/useT'
@@ -13,6 +13,8 @@ const GROUP_KEY: Record<Priority, string> = {
 }
 const tabClass = (active: boolean) => 'min-h-11 rounded-lg px-4 font-medium '
   + (active ? 'bg-accent-soft text-accent' : 'text-muted hover:text-ink')
+const PAGE = 200
+const gridLinkClass = 'flex min-h-11 items-center gap-2 rounded-lg border border-line bg-surface px-3 hover:bg-accent-soft'
 const startClass = 'inline-flex min-h-11 items-center justify-center rounded-lg bg-accent px-4 font-medium text-white hover:brightness-110'
 
 function formatTime(iso: string | null, unknownLabel: string): string {
@@ -52,12 +54,13 @@ export function Queue() {
   const t = useT()
   const [tab, setTab] = useState<QueueState>('pending')
   const [camera, setCamera] = useState('')
-  const allPending = useQueue('pending')
+  const [limit, setLimit] = useState(PAGE)
   const secondReview = useQueue('second_review')
-  const current = useQueue(tab, camera || undefined)
-
-  const cameras = useMemo(() => [...new Set((allPending.data ?? [])
-    .map((r) => r.camera).filter((c): c is string => c !== null))].sort(), [allPending.data])
+  const paged = tab !== 'second_review'
+  const current = useQueue(tab, camera || undefined, paged ? limit : undefined)
+  const cameras = useQueueCameras().data ?? []
+  const triage = useTriageSummary().data
+  const hasGrid = tab === 'pending' && !!triage && (triage.empty > 0 || triage.species.length > 0)
   const rows = current.data ?? []
   const suffix = tab === 'second_review' ? '?mode=second_review' : ''
   const href = (id: number) => {
@@ -81,16 +84,33 @@ export function Queue() {
         <div role="tablist" className="flex flex-wrap gap-1">
           {tabs.map(({ state, label }) => (
             <button key={state} type="button" role="tab" aria-selected={tab === state}
-                    className={tabClass(tab === state)} onClick={() => setTab(state)}>
+                    className={tabClass(tab === state)} onClick={() => { setTab(state); setLimit(PAGE) }}>
               {label}
             </button>))}
         </div>
-        <select aria-label={t('camera')} value={camera} onChange={(e) => setCamera(e.target.value)}
+        <select aria-label={t('camera')} value={camera} onChange={(e) => { setCamera(e.target.value); setLimit(PAGE) }}
                 className="ml-auto min-h-11 rounded-lg border border-line bg-surface px-3">
           <option value="">{t('all_cameras')}</option>
           {cameras.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
       </div>
+
+      {hasGrid && (
+        <section aria-labelledby="grid-heading" className="flex flex-col gap-2">
+          <h2 id="grid-heading" className="flex items-center gap-2 text-sm font-semibold text-muted">
+            <LayoutGrid aria-hidden className="size-4" />{t('triage_grid')}
+          </h2>
+          <ul className="flex flex-wrap gap-2">
+            {triage.empty > 0 && (
+              <li><Link to="/triage?kind=empty" className={gridLinkClass}>
+                {t('triage_empty')} <span className="tabular-nums text-muted">{triage.empty}</span>
+              </Link></li>)}
+            {triage.species.map((g) => (
+              <li key={g.raw}><Link to={`/triage?${new URLSearchParams({ kind: 'species', label: g.raw })}`} className={gridLinkClass}>
+                <LabelName label={g.label} /> <span className="tabular-nums text-muted">{g.count}</span>
+              </Link></li>))}
+          </ul>
+        </section>)}
 
       {current.isPending ? null : rows.length === 0 ? (
         <p className="py-8 text-center text-lg">{t('all_done')}</p>
@@ -110,6 +130,11 @@ export function Queue() {
                 {items.map((r) => <QueueItem key={r.event_id} row={r} href={href(r.event_id)} />)}
               </ul>
             </section>))}
+          {paged && rows.length >= limit && (
+            <button type="button" onClick={() => setLimit((l) => l + PAGE)} disabled={current.isFetching}
+                    className="min-h-11 self-center rounded-lg border border-line bg-surface px-4 font-medium hover:bg-accent-soft">
+              {t('show_more')}
+            </button>)}
         </>)}
     </div>)
 }

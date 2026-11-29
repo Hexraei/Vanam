@@ -10,7 +10,7 @@ import json
 import sqlite3
 from dataclasses import asdict
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
@@ -126,19 +126,8 @@ def _view(cache: dict[str, dict], web: WebApp, label: str, lang: str) -> dict:
     return cache[label]
 
 
-@router.get("/queue")
-def queue(request: Request, state: str = "pending", camera: str | None = None,
-          user: sqlite3.Row = Depends(require_user)) -> list[dict]:  # noqa: B008
-    web = web_of(request)
-    blind = state == "second_review"
-    try:
-        if blind:
-            items = events_as_queue(web.project, awaiting_second_review(
-                web.project, user_id=user["id"]), role=user["role"], camera=camera)
-        else:
-            items = queue_events(web.project, state=state, role=user["role"], camera=camera)
-    except ReviewError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+def queue_rows(web: WebApp, user: sqlite3.Row, items: list, *, blind: bool = False) -> list[dict]:
+    """Queue/grid rows for the client; blind rows carry no model label."""
     lang = _lang(user)
     rows = []
     views: dict[str, dict] = {}  # one species lookup per distinct label, not per row
@@ -151,6 +140,38 @@ def queue(request: Request, state: str = "pending", camera: str | None = None,
             "top": (_view(views, web, it.top_label, lang)
                     if it.top_label and not blind else None)})
     return rows
+
+
+@router.get("/queue/cameras")
+def queue_cameras(request: Request,
+                  user: sqlite3.Row = Depends(require_user)) -> list[str]:  # noqa: B008
+    """Cameras with pending events this role may see (the queue's filter menu)."""
+    web = web_of(request)
+    ids = queue_ids(web.project, role=user["role"])
+    if not ids:
+        return []
+    return [r[0] for r in web.conn.execute(
+        "SELECT DISTINCT c.code FROM event e JOIN camera c ON c.id = e.camera_id "
+        "WHERE e.id IN (SELECT value FROM json_each(?)) ORDER BY c.code", (json.dumps(ids),))]
+
+
+@router.get("/queue")
+def queue(request: Request, state: str = "pending", camera: str | None = None,
+          limit: int | None = Query(default=None, ge=1, le=1000),  # noqa: B008
+          offset: int = Query(default=0, ge=0),  # noqa: B008
+          user: sqlite3.Row = Depends(require_user)) -> list[dict]:  # noqa: B008
+    web = web_of(request)
+    blind = state == "second_review"
+    try:
+        if blind:
+            items = events_as_queue(web.project, awaiting_second_review(
+                web.project, user_id=user["id"]), role=user["role"], camera=camera)
+        else:
+            items = queue_events(web.project, state=state, role=user["role"], camera=camera)
+    except ReviewError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    page = items[offset:offset + limit] if limit is not None else items[offset:]
+    return queue_rows(web, user, page, blind=blind)
 
 
 @router.get("/events/{event_id}")

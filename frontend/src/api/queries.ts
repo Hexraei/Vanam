@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { ApiError, api, setCsrf } from './client'
-import type { Catalog, EventDetail, Lang, QueueRow, QueueState, Session, Status } from './types'
+import type { Catalog, EventDetail, Lang, QueueRow, QueueState, Session, Status, TriageKind,
+  TriagePage, TriageSummary } from './types'
 
 export function useSession() {
   return useQuery({
@@ -36,11 +37,13 @@ export function useCatalog(lang: Lang) {
   })
 }
 
-export function useQueue(state: QueueState, camera?: string) {
+export function useQueue(state: QueueState, camera?: string, limit?: number) {
   const params = new URLSearchParams({ state })
   if (camera) params.set('camera', camera)
+  if (limit) params.set('limit', String(limit))
   return useQuery({
-    queryKey: ['queue', state, camera ?? null],
+    queryKey: ['queue', state, camera ?? null, limit ?? null],
+    placeholderData: (prev) => prev,  // keep rows on screen while "Show more" loads
     queryFn: () => api.get<QueueRow[]>(`/api/queue?${params}`),
   })
 }
@@ -60,4 +63,24 @@ export function useEvent(id: number, mode: 'review' | 'second_review', camera?: 
     queryFn: () => api.get<EventDetail>(`/api/events/${id}${eventQuery(mode, camera)}`),
     retry: false,
   })
+}
+
+export const TRIAGE_PAGE = 60
+
+/** One page of a triage grid (likely empty, or one species burst). */
+export function useTriagePage(kind: TriageKind, label: string | null) {
+  const params = new URLSearchParams({ kind, limit: String(TRIAGE_PAGE) })
+  if (label) params.set('label', label)
+  return useQuery({
+    queryKey: ['triage', kind, label],
+    queryFn: () => api.get<TriagePage>(`/api/triage/events?${params}`),
+  })
+}
+
+export function useTriageSummary() {
+  return useQuery({ queryKey: ['triage', 'summary'], queryFn: () => api.get<TriageSummary>('/api/triage') })
+}
+
+export function useQueueCameras() {
+  return useQuery({ queryKey: ['queue', 'cameras'], queryFn: () => api.get<string[]>('/api/queue/cameras') })
 }
