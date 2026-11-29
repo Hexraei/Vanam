@@ -110,6 +110,21 @@ export function useSubmitImport() {
   })
 }
 
+export function useUploadImport() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { files: File[], camera?: string, label?: string }) => {
+      const form = new FormData()
+      for (const file of input.files) form.append('files', file, file.name)
+      if (input.camera) form.append('camera', input.camera)
+      if (input.label) form.append('label', input.label)
+      return api.upload<{ job: ImportJob, created: boolean, staged_files: number }>(
+        '/api/imports/upload', form)
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: ['imports'] }),
+  })
+}
+
 export function useRetryImport() {
   const client = useQueryClient()
   return useMutation({

@@ -1,6 +1,8 @@
 """Import API: officer/admin gating, submit/list/detail/retry, and card detection."""
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -146,3 +148,68 @@ def test_worker_runs_a_submitted_import(project, card):
     retried = client.post(f"/api/imports/{job['id']}/retry", headers=csrf)
     assert retried.status_code == 200
     assert retried.json()["state"] == "queued"
+
+
+def _jpg(name):
+    return ("files", (name, b"\xff\xd8\xff jpeg-bytes", "image/jpeg"))
+
+
+def test_upload_requires_login(impenv):
+    _, _, client = impenv
+    resp = client.post("/api/imports/upload", files=[_jpg("IMG_1.JPG")])
+    assert resp.status_code == 401
+
+
+def test_upload_rejects_rangers(impenv):
+    _, _, client = impenv
+    csrf = login(client, "rani")
+    resp = client.post("/api/imports/upload", files=[_jpg("IMG_1.JPG")], headers=csrf)
+    assert resp.status_code == 403
+
+
+def test_upload_requires_csrf(impenv):
+    _, _, client = impenv
+    login(client)  # session cookie set, CSRF header withheld
+    resp = client.post("/api/imports/upload", files=[_jpg("IMG_1.JPG")])
+    assert resp.status_code == 403
+
+
+def test_upload_stages_files_and_queues_job(impenv):
+    project, _, client = impenv
+    csrf = login(client)
+    resp = client.post(
+        "/api/imports/upload",
+        files=[_jpg("IMG_0001.JPG"), _jpg("..\\..\\evil.JPG"), _jpg("IMG_0001.JPG")],
+        data={"camera": "CAM-9", "label": "Uploaded card"}, headers=csrf)
+    assert resp.status_code == 201, resp.text
+    body = resp.json()
+    assert body["staged_files"] == 3
+    staging = Path(body["job"]["source"])
+    assert staging.parent == project.root / "uploads"
+    assert (staging / "IMG_0001.JPG").read_bytes() == b"\xff\xd8\xff jpeg-bytes"
+    assert (staging / "IMG_0001 (2).JPG").read_bytes() == b"\xff\xd8\xff jpeg-bytes"
+    # A path-traversal name is stripped to its basename and stays inside staging.
+    assert (staging / "evil.JPG").read_bytes() == b"\xff\xd8\xff jpeg-bytes"
+    assert not (project.root / "evil.JPG").exists()
+    job = body["job"]
+    assert job["state"] == "queued" and job["camera"] == "CAM-9"
+    assert job["label"] == "Uploaded card"
+
+
+def test_upload_rejects_non_media(impenv):
+    project, _, client = impenv
+    csrf = login(client)
+    resp = client.post("/api/imports/upload",
+                       files=[("files", ("notes.txt", b"hi", "text/plain"))], headers=csrf)
+    assert resp.status_code == 400 and "notes.txt" in resp.json()["detail"]
+    uploads = project.root / "uploads"
+    assert not uploads.exists() or list(uploads.iterdir()) == []
+
+
+def test_upload_enforces_size_cap(impenv, monkeypatch):
+    from vanam.web.api import imports as imports_api
+    monkeypatch.setattr(imports_api, "MAX_UPLOAD_FILE_BYTES", 4)
+    _, _, client = impenv
+    csrf = login(client)
+    resp = client.post("/api/imports/upload", files=[_jpg("big.JPG")], headers=csrf)
+    assert resp.status_code == 413

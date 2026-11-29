@@ -7,12 +7,14 @@ containing a DCIM directory; the officer can also type a path by hand.
 
 from __future__ import annotations
 
+import shutil
 import sqlite3
 import string
 import sys
 from pathlib import Path
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 
 from vanam.jobs import JobError, job_view, list_jobs, retry_job, submit_import
@@ -21,6 +23,14 @@ from vanam.web.api.deps import require_csrf, require_user, web_of
 router = APIRouter()
 
 IMPORT_ROLES = ("range_officer", "admin")
+
+# Browser uploads are staged under the project and then imported like a card. The caps
+# keep one request from filling the disk; ingest copies the files into the project store,
+# so the staging folder is a second copy that a future cleanup pass can remove.
+MAX_UPLOAD_FILES = 500
+MAX_UPLOAD_FILE_BYTES = 64 * 1024 * 1024
+MAX_UPLOAD_TOTAL_BYTES = 512 * 1024 * 1024
+_UPLOAD_CHUNK = 1024 * 1024
 
 
 class ImportBody(BaseModel):
@@ -96,6 +106,83 @@ def start_import(body: ImportBody, request: Request,
     job_id, created = submit_import(web_of(request).project, source=str(source),
                                     camera=body.camera, label=body.label, user_id=user["id"])
     return {"job": job_view(web_of(request).project, job_id), "created": created}
+
+
+def _safe_upload_name(raw: str) -> str:
+    """Keep only the final path component of a browser-supplied name. Some browsers send
+    full paths; nothing here may ever escape the staging folder."""
+    name = raw.replace("\\", "/").rsplit("/", 1)[-1].strip().strip(".")
+    return "".join(c for c in name if c.isprintable() and c not in "/\\")
+
+
+@router.post("/imports/upload", status_code=201)
+async def upload_import(request: Request,
+                        user: sqlite3.Row = Depends(require_importer_csrf),  # noqa: B008
+                        files: list[UploadFile] = File(...),  # noqa: B008
+                        camera: str | None = Form(default=None),  # noqa: B008
+                        label: str | None = Form(default=None)) -> dict:
+    """Upload photos/videos from this device, stage them, and queue the same prepare job a
+    card import runs. Files land in a fresh uploads/<id> folder inside the project."""
+    web = web_of(request)
+    if len(files) > MAX_UPLOAD_FILES:
+        raise HTTPException(status_code=400,
+                            detail=f"too many files at once (limit {MAX_UPLOAD_FILES})")
+    staging = web.project.root / "uploads" / f"upload-{uuid4().hex[:12]}"
+    staging.mkdir(parents=True)
+    total = 0
+    staged = 0
+    seen: set[str] = set()
+    rejected: list[str] = []
+    try:
+        for item in files:
+            name = _safe_upload_name(item.filename or "")
+            if not name or web.project.config.kind_for(name) is None:
+                rejected.append(name or item.filename or "?")
+                continue
+            candidate, n = name, 2
+            while candidate in seen:
+                stem, dot, ext = name.rpartition(".")
+                candidate = f"{stem} ({n}).{ext}" if dot else f"{name} ({n})"
+                n += 1
+            seen.add(candidate)
+            dest = staging / candidate
+            written = 0
+            with dest.open("wb") as out:
+                while chunk := await item.read(_UPLOAD_CHUNK):
+                    written += len(chunk)
+                    total += len(chunk)
+                    if written > MAX_UPLOAD_FILE_BYTES:
+                        limit_mb = MAX_UPLOAD_FILE_BYTES // (1024 * 1024)
+                        raise HTTPException(
+                            status_code=413,
+                            detail=f"{candidate} is over the {limit_mb} MB per-file limit")
+                    if total > MAX_UPLOAD_TOTAL_BYTES:
+                        total_mb = MAX_UPLOAD_TOTAL_BYTES // (1024 * 1024)
+                        raise HTTPException(
+                            status_code=413,
+                            detail=f"upload is over the {total_mb} MB total limit")
+                    out.write(chunk)
+            if written == 0:
+                dest.unlink()
+                rejected.append(name)
+                continue
+            staged += 1
+    except Exception:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+    if rejected:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise HTTPException(
+            status_code=400,
+            detail="these files are not photos or videos Vanam can read: "
+                   + ", ".join(sorted(rejected)))
+    if staged == 0:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise HTTPException(status_code=400, detail="no files were uploaded")
+    job_id, created = submit_import(web.project, source=str(staging), camera=camera,
+                                    label=label, user_id=user["id"])
+    return {"job": job_view(web.project, job_id), "created": created,
+            "staged_files": staged}
 
 
 @router.get("/imports/{job_id}")
