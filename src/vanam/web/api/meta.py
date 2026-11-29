@@ -21,12 +21,21 @@ class LangBody(BaseModel):
     lang: Literal["en", "ta"]
 
 
+def _is_mock(conn: sqlite3.Connection) -> bool:
+    return conn.execute("SELECT 1 FROM model_run WHERE is_mock=1 LIMIT 1").fetchone() is not None
+
+
+@router.get("/mock")
+def mock(request: Request) -> dict:
+    """Public: lets the login page show the mock-output strip too."""
+    return {"mock": _is_mock(web_of(request).conn)}
+
+
 @router.get("/status")
 def status(request: Request, user: sqlite3.Row = Depends(require_user)) -> dict:  # noqa: B008
     web = web_of(request)
-    mock = web.conn.execute("SELECT 1 FROM model_run WHERE is_mock=1 LIMIT 1").fetchone()
     return {
-        "mock": mock is not None,
+        "mock": _is_mock(web.conn),
         "pending": len(queue_events(web.project, role=user["role"])),
         "user": {"id": user["id"], "name": user["name"], "role": user["role"],
                  "ui_lang": user["ui_lang"]},

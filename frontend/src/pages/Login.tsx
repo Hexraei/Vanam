@@ -1,8 +1,9 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { ApiError, api, setCsrf } from '../api/client'
 import type { Session } from '../api/types'
+import { MockStrip } from '../app/MockStrip'
 import { handleSignedOut } from '../app/signedOut'
 import { useT } from '../i18n/useT'
 import { Button } from '../ui/Button'
@@ -29,9 +30,16 @@ export function Login() {
       navigate(safeNext(params.get('next')), { replace: true })
     },
   })
+  // Public flag: the mock-output strip shows on every page, this one included.
+  const mock = useQuery({
+    queryKey: ['mock'],
+    queryFn: () => api.get<{ mock: boolean }>('/api/mock', { quiet401: true }),
+  }).data?.mock
   const submit = (e: FormEvent) => { e.preventDefault(); login.mutate() }
   return (
-    <main className="grid min-h-dvh place-items-center p-4">
+    <div className="flex min-h-dvh flex-col">
+      {mock && <header><MockStrip /></header>}
+    <main className="grid flex-1 place-items-center p-4">
       <form onSubmit={submit}
         className="w-full max-w-sm space-y-4 rounded-xl border border-line bg-surface p-6 shadow-sm">
         <h1 className="text-xl font-semibold text-accent">Vanam</h1>
@@ -51,5 +59,6 @@ export function Login() {
           {t('log_in')}
         </Button>
       </form>
-    </main>)
+    </main>
+    </div>)
 }

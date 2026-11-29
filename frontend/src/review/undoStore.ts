@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 /** The last saved decision that can still be undone from the toast (lives across pages). */
-export interface Undoable { eventId: number }
+export interface Undoable { eventId: number, actionId: number }
 
 const TOAST_MS = 8000
 let current: Undoable | null = null

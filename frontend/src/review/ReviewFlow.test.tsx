@@ -80,7 +80,7 @@ describe('review flow', () => {
     expect(await screen.findByRole('combobox', { name: 'What is it?' })).toHaveFocus()
     await userEvent.click(screen.getByRole('button', { name: "Can't tell" }))
     await waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
-    expect(posts(fetchMock)[0].body).toEqual({ kind: 'cant_tell', labels: [], wrong_ids: [11] })
+    expect(posts(fetchMock)[0].body).toEqual({ kind: 'cant_tell', labels: [], wrong_ids: [11], expected_action_id: null })
   })
 
   it("Can't tell is not offered when adding a species", async () => {
@@ -108,7 +108,8 @@ describe('review flow', () => {
     await userEvent.keyboard('{Enter}')
     await waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
     expect(posts(fetchMock)[0].body).toEqual(
-      { kind: 'confirm', labels: ['rusa unicolor'], wrong_ids: [], detection_id: 70 })
+      { kind: 'confirm', labels: ['rusa unicolor'], wrong_ids: [], detection_id: 70,
+        expected_action_id: null })
   })
 
   it('picked species carries an optional count', async () => {
@@ -123,7 +124,8 @@ describe('review flow', () => {
     await userEvent.keyboard('{Enter}')
     await waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
     expect(posts(fetchMock)[0].body).toEqual(
-      { kind: 'confirm', labels: ['axis axis'], wrong_ids: [], counts: { 'axis axis': 3 } })
+      { kind: 'confirm', labels: ['axis axis'], wrong_ids: [], counts: { 'axis axis': 3 },
+        expected_action_id: null })
   })
 
   it('undo after advance returns to previous event', async () => {
@@ -137,6 +139,7 @@ describe('review flow', () => {
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/review/5'))
     expect(posts(fetchMock).map((p) => p.url)).toEqual(
       ['/api/events/5/decision', '/api/events/5/undo'])
+    expect(posts(fetchMock)[1].body).toEqual({ action_id: 1 })
     expect(screen.queryByRole('status')).toBeNull()
   })
 
@@ -149,6 +152,36 @@ describe('review flow', () => {
     await userEvent.click(await screen.findByRole('button', { name: /undo/i }))
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/review/5'))
     expect(posts(fetchMock).map((p) => p.url)).toContain('/api/events/5/undo')
+  })
+
+  it('decision states the standing action it replaces', async () => {
+    const fetchMock = stubApi({ 5: detail(5, { standing: { id: 33, action: 'accept', labels: ['deer'] } }) })
+    renderAt('/review/5')
+    await screen.findAllByRole('checkbox')
+    await userEvent.keyboard('1{Enter}')
+    await waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
+    expect(posts(fetchMock)[0].body.expected_action_id).toBe(33)
+  })
+
+  it('camera filter is kept while advancing', async () => {
+    const fetchMock = stubApi({ 5: detail(5), 6: detail(6) })
+    renderAt('/review/5?camera=C2')
+    await screen.findAllByRole('checkbox')
+    expect(fetchMock.mock.calls.map(([u]) => String(u))).toContain('/api/events/5?camera=C2')
+    await userEvent.keyboard('1{Enter}')
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/review/6?camera=C2'))
+    expect(posts(fetchMock)[0].url).toBe('/api/events/5/decision?camera=C2')
+  })
+
+  it('Escape after Wrong clears the mark', async () => {
+    stubApi({ 5: detail(5) })
+    renderAt('/review/5')
+    await screen.findAllByRole('checkbox')
+    await userEvent.keyboard('r')
+    expect(screen.getAllByRole('checkbox')[0]).toBeDisabled()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.getAllByRole('checkbox')[0]).toBeEnabled()
   })
 
   it('second review mode shows no suggestions', async () => {

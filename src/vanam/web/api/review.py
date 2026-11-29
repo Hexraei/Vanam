@@ -82,15 +82,24 @@ def _chips(web: WebApp, e: sqlite3.Row, blind: bool) -> list[str]:
     return chips
 
 
-def _next_event_id(web: WebApp, user: sqlite3.Row, event_id: int) -> int | None:
-    """The pending event after this one in queue order, else the first other pending one."""
-    ids = [q.event_id for q in queue_events(web.project, role=user["role"])]
-    others = [i for i in ids if i != event_id]
+def _after(ids: list[int], event_id: int, *, wrap: bool) -> int | None:
+    """The id after event_id in ids; past the end, the first other id when wrapping."""
     if event_id in ids:
         after = ids[ids.index(event_id) + 1:]
         if after:
             return after[0]
+        if not wrap:
+            return None
+    others = [i for i in ids if i != event_id]
     return others[0] if others else None
+
+
+def _next_event_id(web: WebApp, user: sqlite3.Row, event_id: int,
+                   camera: str | None = None) -> int | None:
+    """The pending event after this one in queue order (same camera filter), wrapping to
+    what is still pending. Call it before saving, while this event is still in the list."""
+    ids = [q.event_id for q in queue_events(web.project, role=user["role"], camera=camera)]
+    return _after(ids, event_id, wrap=True)
 
 
 def _standing(web: WebApp, event_id: int) -> dict | None:
@@ -101,7 +110,7 @@ def _standing(web: WebApp, event_id: int) -> dict | None:
         "SELECT COALESCE(s.scientific_name, eo.free_text_label) FROM event_observation eo "
         "LEFT JOIN species s ON s.id = eo.species_id WHERE eo.review_action_id=? ORDER BY eo.id",
         (action["id"],))]
-    return {"action": action["action"], "labels": labels}
+    return {"id": action["id"], "action": action["action"], "labels": labels}
 
 
 def _second_review_ids(web: WebApp, user: sqlite3.Row) -> list[int]:
@@ -143,6 +152,7 @@ def queue(request: Request, state: str = "pending", camera: str | None = None,
 
 @router.get("/events/{event_id}")
 def event_detail(event_id: int, request: Request, mode: str = "review",
+                 camera: str | None = None,
                  user: sqlite3.Row = Depends(require_user)) -> dict:  # noqa: B008
     web = web_of(request)
     if mode not in ("review", "second_review"):
@@ -152,15 +162,15 @@ def event_detail(event_id: int, request: Request, mode: str = "review",
     blind = not frames
     lang = _lang(user)
     if mode == "second_review":
-        # Blind: neither the model's suggestions nor the first reviewer's labels are shown.
-        ids = [i for i in _second_review_ids(web, user) if i != event_id]
+        # Blind: no model suggestions, no first-reviewer labels, not even accepted vs
+        # corrected. Next moves forward through the sample and ends (no loop on Skip).
         return {
             "id": e["id"], "priority": e["priority_class"], "camera": e["camera_code"],
             "start_utc": e["start_utc"], "end_utc": e["end_utc"],
-            "review_state": e["review_state"],
             "chips": ["second_review_chip", *_chips(web, e, blind)], "blind": blind,
             "frames": frames, "suggestions": [], "standing": None,
-            "next_event_id": ids[0] if ids else None, "mode": "second_review",
+            "next_event_id": _after(_second_review_ids(web, user), event_id, wrap=False),
+            "mode": "second_review",
         }
     suggestions = [
         {"id": s["id"], "rank": s["rank"], "score": round(float(s["fused_score"]), 4),
@@ -173,7 +183,7 @@ def event_detail(event_id: int, request: Request, mode: str = "review",
         "start_utc": e["start_utc"], "end_utc": e["end_utc"],
         "review_state": e["review_state"], "chips": _chips(web, e, blind), "blind": blind,
         "frames": frames, "suggestions": suggestions, "standing": _standing(web, event_id),
-        "next_event_id": _next_event_id(web, user, event_id), "mode": "review",
+        "next_event_id": _next_event_id(web, user, event_id, camera), "mode": "review",
     }
 
 
@@ -183,6 +193,16 @@ class DecisionBody(BaseModel):
     wrong_ids: list[int] = Field(default_factory=list)
     counts: dict[str, int] | None = None
     detection_id: int | None = None
+    # The standing action this decision replaces (null: none). When sent, a mismatch is a
+    # 409, so a repeated POST or a decision on an event someone else just changed is refused.
+    expected_action_id: int | None = None
+
+
+def _changed(web: WebApp, event_id: int, body: BaseModel, field: str) -> bool:
+    if field not in body.model_fields_set:
+        return False
+    standing = _latest_action(web.conn, event_id)
+    return (standing["id"] if standing else None) != getattr(body, field)
 
 
 def _error(status: int, message: str) -> JSONResponse:
@@ -190,10 +210,13 @@ def _error(status: int, message: str) -> JSONResponse:
 
 
 @router.post("/events/{event_id}/decision", response_model=None)
-def decision(event_id: int, body: DecisionBody, request: Request,
+def decision(event_id: int, body: DecisionBody, request: Request, camera: str | None = None,
              user: sqlite3.Row = Depends(require_csrf)) -> dict | JSONResponse:  # noqa: B008
     web = web_of(request)
     _visible_event(web, user, event_id)
+    if _changed(web, event_id, body, "expected_action_id"):
+        return _error(409, "this event changed since you opened it; it has been reloaded")
+    next_id = _next_event_id(web, user, event_id, camera)
     if body.kind != "skip" and not _frames(web, event_id):
         return _error(409, "no images to judge yet: only Skip is possible")
     suggestions = [(r["id"], r["label"]) for r in web.conn.execute(
@@ -208,14 +231,20 @@ def decision(event_id: int, body: DecisionBody, request: Request,
             actor=f"web:{user['name']}")
     except ReviewError as exc:
         return _error(400, str(exc))
-    return {"action_id": action_id, "next_event_id": _next_event_id(web, user, event_id)}
+    return {"action_id": action_id, "next_event_id": next_id}
+
+
+class UndoBody(BaseModel):
+    action_id: int | None = None  # the decision being undone; refused if no longer standing
 
 
 @router.post("/events/{event_id}/undo", response_model=None)
-def undo(event_id: int, request: Request,
+def undo(event_id: int, request: Request, body: UndoBody | None = None,
          user: sqlite3.Row = Depends(require_csrf)) -> dict | JSONResponse:  # noqa: B008
     web = web_of(request)
     _visible_event(web, user, event_id)
+    if body is not None and _changed(web, event_id, body, "action_id"):
+        return _error(409, "someone changed this event since; nothing was undone")
     try:
         action_id = undo_last(web.project, event_id, user_id=user["id"],
                               actor=f"web:{user['name']}")
@@ -237,9 +266,16 @@ def second_review(event_id: int, body: SecondReviewBody, request: Request,
     labels = [x.strip() for x in body.labels if x.strip()]
     if not labels:
         return _error(400, "pick at least one species")
+    if not web.conn.execute("SELECT 1 FROM second_review_assignment WHERE event_id=?",
+                            (event_id,)).fetchone():
+        return _error(409, "this event is not in the second-review sample")
+    if web.conn.execute("SELECT 1 FROM second_review WHERE event_id=?", (event_id,)).fetchone():
+        return _error(409, "this event already has a second review")
+    if not _frames(web, event_id):
+        return _error(409, "no images to judge yet")
+    next_id = _after(_second_review_ids(web, user), event_id, wrap=False)
     try:
         agrees = record_second_review(web.project, event_id, user_id=user["id"], labels=labels)
     except ReviewError as exc:
         return _error(400, str(exc))
-    remaining = _second_review_ids(web, user)
-    return {"agrees": agrees, "next_event_id": remaining[0] if remaining else None}
+    return {"agrees": agrees, "next_event_id": next_id}

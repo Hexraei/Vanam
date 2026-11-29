@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+from pathlib import Path
 
 from PIL import Image
 
@@ -105,3 +106,17 @@ def test_missing_file_404_not_500(webenv):
     login(client)
     assert client.get(f"/api/frames/{fid}").status_code == 404
     assert client.get(f"/api/frames/{fid}/thumb").status_code == 404
+
+
+def test_failed_thumbnail_write_leaves_no_temp_file(webenv, monkeypatch):
+    project, client = webenv
+    fid = frame_of(project, "normal")
+    login(client)
+
+    def broken_save(self, fp, *args, **kwargs):
+        Path(fp).write_bytes(b"half a jpeg")
+        raise OSError("disk full")
+
+    monkeypatch.setattr(Image.Image, "save", broken_save)
+    assert client.get(f"/api/frames/{fid}/thumb").status_code == 404
+    assert list((project.root / "frames" / "thumbs").iterdir()) == []

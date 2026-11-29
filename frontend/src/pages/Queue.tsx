@@ -60,7 +60,12 @@ export function Queue() {
     .map((r) => r.camera).filter((c): c is string => c !== null))].sort(), [allPending.data])
   const rows = current.data ?? []
   const suffix = tab === 'second_review' ? '?mode=second_review' : ''
-  const href = (id: number) => `/review/${id}${suffix}`
+  const href = (id: number) => {
+    const params = new URLSearchParams(suffix.slice(1))
+    if (camera) params.set('camera', camera)
+    const q = params.toString()
+    return `/review/${id}${q ? `?${q}` : ''}`
+  }
   const groups = GROUPS
     .map((priority) => ({ priority, items: rows.filter((r) => r.priority === priority) }))
     .filter((g) => g.items.length > 0)

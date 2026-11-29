@@ -34,7 +34,7 @@ test('built page loads no external URLs', async ({ page }) => {
 
 test('login page has no axe violations', async ({ page }) => {
   await openLogin(page)
-  await expect(page.getByTestId('mock-strip')).toHaveCount(0)
+  await expect(page.getByTestId('mock-strip')).toBeVisible()  // shown on every page
   const results = await new AxeBuilder({ page }).analyze()
   expect(results.violations).toEqual([])
 })

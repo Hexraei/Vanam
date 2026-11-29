@@ -5,9 +5,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderWith } from '../test/render'
 import { Login } from './Login'
 
-function stubFetch(status: number, body: unknown) {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(body), {
-    status, headers: { 'Content-Type': 'application/json' } })))
+/** Answers /api/login with (status, body) and the public /api/mock flag with `mock`;
+ * a fresh Response per call, since a body can only be read once. */
+function stubFetch(status: number, body: unknown, mock = false) {
+  const json = (b: unknown, st = 200) => new Response(JSON.stringify(b), {
+    status: st, headers: { 'Content-Type': 'application/json' } })
+  vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+    String(url).startsWith('/api/mock') ? json({ mock }) : json(body, status)))
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -45,6 +49,12 @@ describe('Login', () => {
     expect(client.getQueryData(['event', 7, 'review'])).toBeUndefined()
     expect(client.getQueryData(['queue', 'pending', null])).toBeUndefined()
     expect(client.getQueryData(['session'])).toMatchObject({ user: { id: 2 } })
+  })
+
+  it('shows the mock strip when model output is mock', async () => {
+    stubFetch(403, {}, true)
+    renderWith(<Login />, { session: null, path: '/login' })
+    expect(await screen.findByTestId('mock-strip')).toBeInTheDocument()
   })
 
   it('has no text besides the form', () => {
