@@ -27,7 +27,7 @@ def status(request: Request, user: sqlite3.Row = Depends(require_user)) -> dict:
     mock = web.conn.execute("SELECT 1 FROM model_run WHERE is_mock=1 LIMIT 1").fetchone()
     return {
         "mock": mock is not None,
-        "pending": len(queue_events(web.project)),
+        "pending": len(queue_events(web.project, role=user["role"])),
         "user": {"id": user["id"], "name": user["name"], "role": user["role"],
                  "ui_lang": user["ui_lang"]},
     }

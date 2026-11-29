@@ -21,9 +21,15 @@ def test_status_reports_mock_and_pending(webenv):
     api_login(client)
     body = client.get("/api/status").json()
     assert body["mock"] is True
-    assert body["pending"] >= 1
+    assert body["pending"] == 1  # the person event is hidden from a ranger
     assert body["user"]["name"] == "rani" and body["user"]["role"] == "ranger"
     assert body["user"]["ui_lang"] == "en"
+
+
+def test_status_pending_counts_restricted_for_protection(webenv):
+    _, client = webenv
+    api_login(client, "perumal", "perumal-password-1")
+    assert client.get("/api/status").json()["pending"] == 2
 
 
 def test_status_requires_login(webenv):

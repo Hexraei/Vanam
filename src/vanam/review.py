@@ -47,7 +47,29 @@ def active_run_id(conn: sqlite3.Connection) -> int | None:
     return row[0] if row else None
 
 
-def queue_events(proj: Project, *, state: str = "pending") -> list[QueueItem]:
+QUEUE_STATES = ("pending", "skipped")
+
+
+def event_is_restricted(conn: sqlite3.Connection, event_id: int) -> bool:
+    """True if the event shows a person or vehicle, or any of its captures is restricted."""
+    row = conn.execute(
+        """SELECT e.has_person OR e.has_vehicle OR EXISTS (
+               SELECT 1 FROM event_capture ec JOIN capture c ON c.id = ec.capture_id
+               WHERE ec.event_id = e.id AND c.restricted = 1)
+           FROM event e WHERE e.id = ?""", (event_id,)).fetchone()
+    return bool(row and row[0])
+
+
+def may_view_restricted(role: str | None) -> bool:
+    return role is None or role in RESTRICTED_VIEW_ROLES
+
+
+def queue_events(proj: Project, *, state: str = "pending", role: str | None = None,
+                 camera: str | None = None) -> list[QueueItem]:
+    """Events of the active grouping run in queue order. With a role, restricted events are
+    left out for roles that may not view them; role None (CLI, internal) keeps everything."""
+    if state not in QUEUE_STATES:
+        raise ReviewError(f"unknown queue state {state!r}")
     run_id = active_run_id(proj.conn)
     if run_id is None:
         return []
@@ -55,10 +77,14 @@ def queue_events(proj: Project, *, state: str = "pending") -> list[QueueItem]:
         f"""SELECT e.*, c.code AS camera_code FROM event e
             LEFT JOIN camera c ON c.id = e.camera_id
             WHERE e.grouping_run_id = ? AND e.review_state = ?
+              AND (? IS NULL OR c.code = ?)
             ORDER BY {PRIORITY_ORDER}, e.start_utc IS NULL, e.start_utc, e.id""",
-        (run_id, state)).fetchall()
+        (run_id, state, camera, camera)).fetchall()
+    hide_restricted = not may_view_restricted(role)
     out = []
     for r in rows:
+        if hide_restricted and event_is_restricted(proj.conn, r["id"]):
+            continue
         top = proj.conn.execute(
             "SELECT label, fused_score FROM event_suggestion WHERE event_id=? ORDER BY rank "
             "LIMIT 1", (r["id"],)).fetchone()
@@ -95,7 +121,8 @@ def _refresh_state(conn: sqlite3.Connection, event_id: int) -> str:
 def record_review(proj: Project, event_id: int, action: str, *, user_id: int,
                   labels: list[str] | None = None, rejected_suggestion_ids: list[int] | None = None,
                   note: str | None = None, actor: str = "web",
-                  detection_id: int | None = None) -> int:
+                  detection_id: int | None = None,
+                  counts: dict[str, int] | None = None) -> int:
     """Append one review action. Accept/correct carry the confirmed label set; reject carries
     the suggestion ids the ranger says are wrong (negative-only, never a label)."""
     if action not in ACTIONS:
@@ -106,6 +133,11 @@ def record_review(proj: Project, event_id: int, action: str, *, user_id: int,
         raise ReviewError(f"event {event_id} not found")
     if action in ("accept", "correct") and not labels:
         raise ReviewError(f"{action} needs at least one label")
+    counts = counts or {}
+    if any(not isinstance(n, int) or n < 1 for n in counts.values()):
+        raise ReviewError("a count must be a whole number of at least 1")
+    if set(counts) - set(labels or []):
+        raise ReviewError("a count is only allowed for a saved label")
     if detection_id is not None:
         linked = conn.execute(
             "SELECT 1 FROM detection d JOIN frame f ON f.id=d.frame_id "
@@ -129,8 +161,8 @@ def record_review(proj: Project, event_id: int, action: str, *, user_id: int,
         for label in labels or []:
             conn.execute(
                 "INSERT INTO event_observation(review_action_id, species_id, "
-                "free_text_label, detection_id) "
-                "VALUES (?, NULL, ?, ?)", (action_id, label, detection_id))
+                "free_text_label, count_note, detection_id) "
+                "VALUES (?, NULL, ?, ?, ?)", (action_id, label, counts.get(label), detection_id))
         for sid in rejected_suggestion_ids or []:
             suggestion = conn.execute(
                 "SELECT label FROM event_suggestion WHERE id=? AND event_id=?",
