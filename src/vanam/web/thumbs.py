@@ -23,8 +23,8 @@ def thumbnail_for(project: Project, frame_id: int, source: Path) -> Path:
         return out
     out_dir.mkdir(parents=True, exist_ok=True)
     tmp = out_dir / f".{frame_id}.{os.getpid()}.tmp"
-    with Image.open(source) as img:
-        img = ImageOps.exif_transpose(img)
+    with Image.open(source) as opened:
+        img = ImageOps.exif_transpose(opened)
         img.thumbnail((THUMB_MAX_SIDE, THUMB_MAX_SIDE))
         img.convert("RGB").save(tmp, "JPEG", quality=THUMB_QUALITY)
     os.replace(tmp, out)
