@@ -8,6 +8,7 @@ from vanam.datasets import invalidate_action
 from vanam.db.repo import audit
 from vanam.project import Project
 from vanam.review import ReviewError, _latest_action
+from vanam.species import canonical_label
 from vanam.timeutil import now_utc
 
 
@@ -35,7 +36,8 @@ def record_second_review(p: Project, event_id: int, *, user_id: int, labels: lis
         "SELECT COALESCE(s.scientific_name,eo.free_text_label) FROM event_observation eo "
         "LEFT JOIN species s ON s.id=eo.species_id WHERE eo.review_action_id=?",
         (primary['id'],))}
-    agrees = expected == set(labels)
+    agrees = ({canonical_label(p.conn, x) for x in expected}
+              == {canonical_label(p.conn, x) for x in labels})
     with p.conn:
         p.conn.execute(
             'INSERT INTO second_review(event_id,primary_action_id,reviewer_id,'

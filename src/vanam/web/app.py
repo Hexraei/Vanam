@@ -30,6 +30,7 @@ from vanam.review import (
     RESTRICTED_VIEW_ROLES,
     ReviewError,
     _latest_action,
+    event_is_restricted,
     queue_events,
     record_review,
     undo_last,
@@ -470,14 +471,8 @@ document.addEventListener('keydown', (ev) => {{
         return Response(path.read_bytes(), media_type=media_type)
 
     def _hidden_restricted(user: sqlite3.Row, event_id: int) -> bool:
-        e = web.conn.execute("SELECT has_person, has_vehicle FROM event WHERE id=?",
-                             (event_id,)).fetchone()
-        if e is None:
-            return False
-        restricted = bool(e["has_person"] or e["has_vehicle"] or web.conn.execute(
-            "SELECT 1 FROM event_capture ec JOIN capture c ON c.id=ec.capture_id "
-            "WHERE ec.event_id=? AND c.restricted=1 LIMIT 1", (event_id,)).fetchone())
-        return restricted and user["role"] not in RESTRICTED_VIEW_ROLES
+        return (event_is_restricted(web.conn, event_id)
+                and user["role"] not in RESTRICTED_VIEW_ROLES)
 
     # --- review actions -------------------------------------------------
     @app.post("/events/{event_id}/review")
