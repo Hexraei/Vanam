@@ -21,9 +21,12 @@ Rules (docs/CONTEXT.md section 10 step 5):
 
 from __future__ import annotations
 
+import json
 import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass
 
+from vanam.db.repo import transaction
 from vanam.project import Project
 
 
@@ -55,7 +58,12 @@ def _event_run(conn: sqlite3.Connection, event_id: int) -> int | None:
     return row[0] if row else None
 
 
-def fuse_events(proj: Project, run_id: int) -> FusionResult:
+def fuse_events(proj: Project, run_id: int, *, event_ids: list[int] | None = None,
+                on_fused: Callable[[sqlite3.Connection, int], None] | None = None,
+                ) -> FusionResult:
+    """Fuse every event of run_id, or only event_ids (a new card's own events). One real
+    transaction: a crash midway leaves no event half-fused. on_fused runs inside it for each
+    event, so a caller can record completion atomically with the suggestions."""
     protection_conf = proj.config.protection_conf
     suggest_min = proj.config.suggest_min_score
     if protection_conf is None or suggest_min is None:
@@ -64,9 +72,15 @@ def fuse_events(proj: Project, run_id: int) -> FusionResult:
             "before grouping (see the labelled placeholders in the template).")
     conn = proj.conn
     result = FusionResult()
-    events = conn.execute(
-        "SELECT id FROM event WHERE grouping_run_id=? ORDER BY id", (run_id,)).fetchall()
-    with conn:
+    if event_ids is None:
+        events = conn.execute(
+            "SELECT id FROM event WHERE grouping_run_id=? ORDER BY id", (run_id,)).fetchall()
+    else:
+        events = conn.execute(
+            "SELECT id FROM event WHERE grouping_run_id=? AND id IN "
+            "(SELECT value FROM json_each(?)) ORDER BY id",
+            (run_id, json.dumps(event_ids))).fetchall()
+    with transaction(conn):
         for ev in events:
             eid = ev["id"]
             model_run_id = _event_run(conn, eid)
@@ -91,7 +105,7 @@ def fuse_events(proj: Project, run_id: int) -> FusionResult:
             else:
                 coverage = "complete"
             detections = conn.execute(
-                """SELECT d.id, d.category, d.conf FROM detection d
+                """SELECT DISTINCT d.id, d.category, d.conf FROM detection d
                    JOIN frame f ON f.id = d.frame_id
                    JOIN capture c ON c.media_id = f.media_id
                    JOIN event_capture ec ON ec.capture_id = c.id
@@ -101,6 +115,8 @@ def fuse_events(proj: Project, run_id: int) -> FusionResult:
                          (coverage, eid))
             if not detections:
                 result.events_without_detections += 1
+                if on_fused is not None:
+                    on_fused(conn, eid)
                 continue
             has_person = any(d["category"] == "person" and d["conf"] >= protection_conf
                              for d in detections)
@@ -140,4 +156,6 @@ def fuse_events(proj: Project, run_id: int) -> FusionResult:
                     [(cur.lastrowid, det_id) for det_id in evidence[(label, label_set_id)]])
                 result.suggestions_written += 1
             result.events_fused += 1
+            if on_fused is not None:
+                on_fused(conn, eid)
     return result
