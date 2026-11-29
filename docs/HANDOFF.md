@@ -146,8 +146,10 @@ grouping, review, restricted-role view, edge-case handling. It is not an accurac
   AP 0.735 vs stock 0.740 on one frozen 2000-image set and does not replace stock; that result
   is reported by the peer and was not reproduced here. No India-specific accuracy exists.
   The stock classifier path applies no geofence (the `country` setting does not filter).
-- **Licences:** weight-level licence interpretation and the AGPL dependency closure (D-043)
-  are unresolved; the stack is not distribution-cleared.
+- **Licences:** D-043 corrected 29 Nov: yolov5 is GPL-3.0, ultralytics AGPL-3.0 (not imported
+  by Vanam); MDV6 weights are CC BY 4.0 on Zenodo. Obligations arise on distribution, not on
+  hosting. Do not ship bundles or installers of the stock extra; source-only is safe. Not
+  legal advice.
 - **Thresholds:** `classify_min_conf`, `protection_conf`, `suggest_min_score` and event gap are
   development placeholders (`placeholder_thresholds_accepted`).
 
@@ -156,9 +158,18 @@ grouping, review, restricted-role view, edge-case handling. It is not an accurac
 extra captures; person-detector false positives restrict empty events from officers; classify
 errors inside a finished run are not retried (D-027); no packaging/installer (out of scope).
 
-**Owner decisions pending:** merge route to `main` (order, squash vs merge, PR split);
-whether the demo-data pack stays in this repo or moves to its own; Tamil reviewer; who runs the
-G8 data collection.
+**Runtime verification, 29 Nov 2026 (this machine):** export, privacy/auth/hardening, i18n,
+second review (42 tests); calibration, candidate loop, datasets, splits, model control, archive,
+benchmark (53 tests); stock contract suite with real weights (26 tests); Playwright smoke (3)
+and review (6) specs, including the no-external-URL check and axe at 1366x768. All passed.
+
+**Proposed merge route (needs Navin's approval; nothing merged):** one PR `ui-ux-design` to
+`main`. `main` (1ceb77e) is an ancestor of the branch and `m4-video-events` is already inside
+it, so it merges as a fast-forward-able 77-commit history (251 files). Merge-commit rather than
+squash keeps the per-gate history. CI is green on the branch.
+
+**Owner decisions pending:** approve the merge; Tamil reviewer; who runs G8 data collection and
+the ranger session; accept or replace the placeholder thresholds.
 
 ## 5. Things that bite
 
