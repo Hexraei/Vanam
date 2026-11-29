@@ -7,9 +7,9 @@ with a person or vehicle (or a restricted capture) and everything hanging off it
 from __future__ import annotations
 
 import itertools
+import re
 
 import pytest
-from fastapi.routing import APIRoute
 
 from vanam.review import event_is_restricted, record_review
 from vanam.second_review import draw_sample
@@ -57,14 +57,32 @@ def leaks(node, events, frames, path="$"):
     return found
 
 
+class Found:
+    """A GET route: full path and its path-parameter names."""
+
+    def __init__(self, path):
+        self.path = path
+        self.param_convertors = re.findall(r"{(\w+)", path)
+
+
 def get_routes(app):
-    return [r for r in app.routes if isinstance(r, APIRoute) and "GET" in r.methods
-            and r.path.startswith("/api")]
+    """Every GET route under /api, from the app's own (public) OpenAPI description, so
+    nesting and mounting details of the framework do not matter."""
+    paths = app.openapi()["paths"]
+    return [Found(path) for path, ops in paths.items()
+            if "get" in ops and path.startswith("/api")]
+
+
+MUST_CRAWL = {"/api/status", "/api/queue", "/api/events/{event_id}", "/api/frames/{frame_id}",
+              "/api/frames/{frame_id}/thumb", "/api/species"}
 
 
 def crawl(client, app, events, frames):
     problems = []
-    for route in get_routes(app):
+    routes = get_routes(app)
+    missing = MUST_CRAWL - {r.path for r in routes}
+    assert not missing, f"crawler did not find {missing}: it would pass vacuously"
+    for route in routes:
         names = [n for n in route.param_convertors]
         unknown = [n for n in names if n not in PARAM_KIND]
         assert not unknown, f"classify path params {unknown} of {route.path} in PARAM_KIND"
