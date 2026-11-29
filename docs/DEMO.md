@@ -101,10 +101,16 @@ The pack is demo material, not accuracy ground truth.
 Full-pack rehearsal on this branch (2026-11-29): all 62 files ingested; the 2
 byte-identical copies folded onto one stored media each (62 captures over 60
 media); 90 analysis frames in total (59 stills + 31 frames extracted from the
-CARD_F video); 89 frames ran through the detector and 88 through the classifier
-(the text file named .JPG is the one frame that yields neither); grouping
-produced 38 events, 37 with species suggestions. Total model runtime on a
-1-CPU / 2 GB box was about 25 minutes.
+CARD_F video); grouping produced 38 events, 37 with species suggestions. Total
+model runtime on a 1-CPU / 2 GB box was about 25 minutes.
+
+Frame accounting: 89 of the 90 frames ran through the detector (the text file
+named .JPG decodes to nothing, so its frame has no detections), and 88 of those
+89 produced classifications. The second gap is eligibility, not an error: the
+classifier only runs on animal detections at or above `classify_min_conf` (0.1
+in the demo config), and one CARD_C car frame's strong detection was the vehicle
+while every animal proposal on it scored below the floor, so nothing on it was
+classified. Person and vehicle detections are never classified by design.
 
 ## Known behaviors to expect (verified on the pack)
 
@@ -113,10 +119,13 @@ produced 38 events, 37 with species suggestions. Total model runtime on a
   animal detection in the event, so multi-frame events can score well above 1.0
   (the video event fuses 31 frames). Compare scores within an event, never as
   absolute confidence.
-- **The stock classifier has no geographic filter.** On some frames it prefers a
-  lookalike non-Indian species: on the pack, a chital herd came back with
-  white-tailed deer on top, and a clean Kanha leopard field photo came back
-  jaguar at normal priority. Most wrong-top events land in Unsure or behind a
+- **The stock classifier path applies no geographic filter.** Vanam classifies
+  detection crops with SpeciesNet's classifier step; the geofencing ensemble
+  step is not part of that path, and Vanam deliberately does not post-filter by
+  the `country` setting. So on some frames the top suggestion is a lookalike
+  non-Indian species: on the pack, a chital herd came back with white-tailed
+  deer on top, and a clean Kanha leopard field photo came back jaguar at normal
+  priority. Most wrong-top events land in Unsure or behind a
   blank top score, where a human corrects them, but a confident miss can pass as
   Normal. Present suggestions as suggestions; never quote them as accuracy.
 - **Protection gating works, including on false positives.** All three vehicle
