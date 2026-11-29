@@ -54,5 +54,6 @@
   "prio_low": "Low",
   "start": "Start",
   "all_cameras": "All cameras",
-  "camera": "Camera"
+  "camera": "Camera",
+  "count": "Count"
 }
