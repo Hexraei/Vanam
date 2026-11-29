@@ -53,8 +53,8 @@ def ensure_seeded(conn: sqlite3.Connection) -> int:
     return added
 
 
-def canonical_label(conn: sqlite3.Connection, label: str) -> str:
-    """Map a model label to the key used for lookup.
+def canonical_key(label: str) -> str:
+    """Map a model or picker label to its comparison key.
 
     A 7-part SpeciesNet string (uuid;class;order;family;genus;species;common) becomes
     "genus species", or the common name when genus and species are empty. Anything else is
@@ -66,6 +66,11 @@ def canonical_label(conn: sqlite3.Connection, label: str) -> str:
             return f"{genus} {species}".strip()
         return common
     return label.strip().lower()
+
+
+def canonical_label(conn: sqlite3.Connection, label: str) -> str:
+    """Compatibility wrapper around canonical_key (the mapping needs no database today)."""
+    return canonical_key(label)
 
 
 def label_view(conn: sqlite3.Connection, label: str, lang: str) -> LabelView:
