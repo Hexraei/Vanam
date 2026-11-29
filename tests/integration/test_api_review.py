@@ -275,3 +275,21 @@ def test_box_link_saved_and_foreign_box_refused(webenv):
     assert resp.status_code == 200
     assert scalar(project, "SELECT detection_id FROM event_observation") == det
     assert scalar(project, "SELECT action FROM review_action") == "correct"
+
+
+def test_event_detail_hides_sub_floor_proposals(webenv):
+    """Stock detectors store every proposal above a 0.01 floor; the event view shows only
+    detections at/above classify_min_conf (0.1 in the dev config) - the rest decide nothing."""
+    project, client = webenv
+    login(client)
+    eid = event_id(project, "normal")
+    frame, det = add_analysed_box(project, eid)
+    run = project.conn.execute(
+        "SELECT model_run_id FROM detection WHERE id=?", (det,)).fetchone()[0]
+    with project.conn:
+        low = project.conn.execute(
+            "INSERT INTO detection(frame_id, model_run_id, category, conf, bbox_json) "
+            "VALUES (?, ?, 'animal', 0.05, '[0.0, 0.0, 0.1, 0.1]')", (frame, run)).lastrowid
+    body = client.get(f"/api/events/{eid}").json()
+    ids = [b["detection_id"] for b in body["frames"][0]["boxes"]]
+    assert det in ids and low not in ids

@@ -56,11 +56,16 @@ def _frames(web: WebApp, event_id: int) -> list[dict]:
            WHERE ec.event_id=? ORDER BY f.id""", (event_id,)).fetchall()
     frames = []
     for f in rows:
+        # Stock detectors store every proposal above a 0.01 floor; below classify_min_conf
+        # a detection is never classified and never affects priority or fusion, so drawing
+        # it would only bury the frame under hundreds of dead boxes.
+        floor = web.project.config.classify_min_conf or 0.0
         dets = web.conn.execute(
             "SELECT id, category, conf, bbox_json FROM detection WHERE frame_id=? "
+            "AND conf >= ? "
             "AND model_run_id=(SELECT max(model_run_id) FROM frame_analysis "
             "WHERE frame_id=? AND stage='detect' AND state='done') ORDER BY id",
-            (f["id"], f["id"])).fetchall()
+            (f["id"], floor, f["id"])).fetchall()
         boxes = [{"detection_id": d["id"], "category": d["category"], "conf": d["conf"],
                   "bbox": json.loads(d["bbox_json"])} for d in dets]
         frames.append({"id": f["id"], "t_offset_s": f["t_offset_s"], "boxes": boxes})
