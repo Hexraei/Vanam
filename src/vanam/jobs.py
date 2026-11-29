@@ -1,0 +1,379 @@
+"""Import and prepare a card as one resumable background job (UI design "Import a card", D-055).
+
+Steps, in order: copy (checksummed ingest) -> frames (video frame extraction) -> analyse
+(detector + classifier) -> group (this card's own captures into new events, then fusion).
+
+Crash safety: every step is idempotent and its outcome is written to the job row when it
+finishes. A process that dies leaves the job 'running'; recover_jobs() (called once when the
+server starts, before the worker runs) puts it back to 'queued', and running it again repeats
+only unfinished work: ingest resumes its own batch from the file ledger, frame extraction and
+analysis only do what is missing, grouping takes only this batch's ungrouped captures, and
+fusion only this batch's unfused events (batch_event.fused_at, set in fusion's transaction).
+A job never creates a second job row or a second import batch for the same run.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import time
+from pathlib import Path
+from typing import Any
+
+from vanam.analyze import AnalyzeError, analyze
+from vanam.db.repo import audit, transaction
+from vanam.events.fusion import FusionError, fuse_events
+from vanam.events.grouping import GroupError, group_batch
+from vanam.ingest.lock import LockedError
+from vanam.ingest.run import DONE_STATES, IngestError, ingest
+from vanam.project import Project
+from vanam.timeutil import now_utc
+from vanam.video.frames import FrameError, extract_frames
+
+STEPS = ("copy", "frames", "analyse", "group")
+ACTIVE = ("queued", "running")
+PROGRESS_EVERY_S = 0.5
+
+
+class JobError(Exception):
+    pass
+
+
+class _Waiting(Exception):
+    """Another import or analysis holds the project lock: try again later."""
+
+
+# --- submit / recover / retry --------------------------------------------------------------
+
+def submit_import(project: Project, *, source: str, camera: str | None, label: str | None,
+                  user_id: int | None) -> tuple[int, bool]:
+    """Queue an import of a folder or card. Returns (job_id, created); a card that already has
+    a queued or running import returns that job instead of starting a second one."""
+    resolved = str(Path(source).expanduser().resolve())
+    params = {"source": resolved, "camera": camera or None, "label": (label or "").strip() or None}
+    conn = project.conn
+    existing = _active_for(conn, resolved)
+    if existing is not None:
+        return existing, False
+    try:
+        with transaction(conn):
+            job_id = conn.execute(
+                "INSERT INTO job(kind, params_json, state, progress_json, created_at, created_by) "
+                "VALUES ('prepare', ?, 'queued', ?, ?, ?)",
+                (json.dumps(params, sort_keys=True), json.dumps(_fresh_progress()), now_utc(),
+                 user_id)).lastrowid
+            assert job_id is not None
+            audit(conn, f"user:{user_id}", "import_queued", "job", job_id, after=params)
+    except sqlite3.IntegrityError:  # a second request won the race for this card
+        existing = _active_for(conn, resolved)
+        if existing is None:
+            raise
+        return existing, False
+    return job_id, True
+
+
+def _active_for(conn: sqlite3.Connection, source: str) -> int | None:
+    row = conn.execute(
+        "SELECT id FROM job WHERE kind='prepare' AND state IN ('queued','running') "
+        "AND json_extract(params_json, '$.source') = ?", (source,)).fetchone()
+    return None if row is None else int(row[0])
+
+
+def recover_jobs(project: Project, *, actor: str) -> list[int]:
+    """At server start, before the worker runs: prepare jobs left 'running' belong to a dead
+    process. They are queued again (not failed): every step is safe to repeat."""
+    conn = project.conn
+    ids = [r[0] for r in conn.execute(
+        "SELECT id FROM job WHERE kind='prepare' AND state='running' ORDER BY id")]
+    with transaction(conn):
+        for job_id in ids:
+            conn.execute("UPDATE job SET state='queued' WHERE id=?", (job_id,))
+            audit(conn, actor, "import_resumed_after_restart", "job", job_id)
+    return ids
+
+
+def retry_job(project: Project, job_id: int, *, actor: str) -> None:
+    """Queue a failed import, or a finished one with files left behind, to run again."""
+    view = job_view(project, job_id)
+    if not view["can_retry"]:
+        raise JobError("this import has nothing to retry")
+    conn = project.conn
+    try:
+        with transaction(conn):
+            conn.execute("UPDATE job SET state='queued', error=NULL, finished_at=NULL WHERE id=?",
+                         (job_id,))
+            audit(conn, actor, "import_retry", "job", job_id, before={"state": view["state"]})
+    except sqlite3.IntegrityError as e:
+        raise JobError("this card is already being imported") from e
+
+
+# --- running -------------------------------------------------------------------------------
+
+def run_next(project: Project, *, actor: str) -> int | None:
+    """Run the oldest queued import to its end. Returns its id, or None if nothing ran (no
+    job, or the next one has to wait for another import/analysis to finish)."""
+    row = project.conn.execute(
+        "SELECT id FROM job WHERE kind='prepare' AND state='queued' ORDER BY id LIMIT 1"
+    ).fetchone()
+    if row is None:
+        return None
+    job_id = int(row[0])
+    try:
+        _run(project, job_id, actor)
+    except _Waiting as w:
+        _update(project, job_id, state="queued", waiting=str(w))
+        return None
+    return job_id
+
+
+def _run(project: Project, job_id: int, actor: str) -> None:
+    conn = project.conn
+    job = conn.execute("SELECT * FROM job WHERE id=?", (job_id,)).fetchone()
+    params = json.loads(job["params_json"])
+    progress = json.loads(job["progress_json"] or "null") or _fresh_progress()
+    progress["waiting"] = None
+    progress["summary"] = None
+    with transaction(conn):
+        conn.execute("UPDATE job SET state='running', started_at=coalesce(started_at, ?), "
+                     "progress_json=? WHERE id=?", (now_utc(), json.dumps(progress), job_id))
+    try:
+        batch_id = _step_copy(project, job_id, params, progress, actor)
+        _step_frames(project, job_id, batch_id, progress)
+        _step_analyse(project, job_id, progress, actor)
+        _step_group(project, job_id, batch_id, progress, actor)
+    except _Waiting:
+        raise
+    except _Failed as f:
+        _finish(project, job_id, progress, state="failed", error=str(f), actor=actor)
+        return
+    except Exception as e:  # unexpected: say so plainly, nothing copied is lost
+        _finish(project, job_id, progress, state="failed", actor=actor,
+                error=f"Import stopped unexpectedly ({type(e).__name__}: {e}). Files already "
+                      "copied are safe; press Retry.")
+        return
+    progress["summary"] = summary(project, batch_id)
+    _finish(project, job_id, progress, state="done", error=None, actor=actor)
+
+
+class _Failed(Exception):
+    pass
+
+
+def _step(project: Project, job_id: int, progress: dict, name: str, state: str,
+          **detail: Any) -> None:
+    progress["steps"][name] = {"state": state, **detail}
+    _update(project, job_id, progress=progress)
+
+
+def _step_copy(project: Project, job_id: int, params: dict, progress: dict, actor: str) -> int:
+    conn = project.conn
+    batch_id = progress.get("batch_id")
+    if batch_id is not None and progress["steps"]["copy"]["state"] == "done":
+        status = conn.execute("SELECT status FROM import_batch WHERE id=?",
+                              (batch_id,)).fetchone()[0]
+        if status == "complete":
+            return int(batch_id)  # already copied in full: never import the card twice
+    if not Path(params["source"]).is_dir():
+        _step(project, job_id, progress, "copy", "failed")
+        raise _Failed(f"The card or folder {params['source']} is not available. Insert the "
+                      "card (or check the folder) and press Retry.")
+    last = [0.0]
+
+    def report(done: int, total: int) -> None:
+        now = time.monotonic()
+        if now - last[0] >= PROGRESS_EVERY_S:
+            last[0] = now
+            _step(project, job_id, progress, "copy", "running", done=done, total=total)
+
+    _step(project, job_id, progress, "copy", "running")
+    try:
+        result = ingest(project, params["source"], camera=params["camera"], label=params["label"],
+                        actor=actor, record_job=False, progress=report)
+    except IngestError as e:
+        if isinstance(e.__cause__, LockedError):
+            _step(project, job_id, progress, "copy", "pending")
+            raise _Waiting("Waiting for another import to finish.") from e
+        _step(project, job_id, progress, "copy", "failed")
+        raise _Failed(f"The import could not start: {e}") from e
+    progress["batch_id"] = result.batch_id
+    with transaction(conn):
+        conn.execute("UPDATE job SET batch_id=? WHERE id=?", (result.batch_id, job_id))
+    total = sum(result.counts.values())
+    problems = total - sum(result.counts.get(s, 0) for s in DONE_STATES)
+    _step(project, job_id, progress, "copy", "problem" if problems else "done",
+          done=total, total=total, problems=problems)
+    return result.batch_id
+
+
+def _step_frames(project: Project, job_id: int, batch_id: int, progress: dict) -> None:
+    videos = project.conn.execute(
+        "SELECT count(DISTINCT m.id) FROM capture c JOIN media m ON m.id = c.media_id "
+        "WHERE c.batch_id = ? AND m.kind = 'video'", (batch_id,)).fetchone()[0]
+    if not videos:
+        _step(project, job_id, progress, "frames", "skipped")
+        return
+    _step(project, job_id, progress, "frames", "running", videos=videos)
+    try:
+        result = extract_frames(project)
+    except FrameError as e:  # e.g. ffmpeg missing: photos go on; the videos wait
+        _step(project, job_id, progress, "frames", "problem", videos=videos, message=str(e))
+        return
+    _step(project, job_id, progress, "frames", "problem" if result.errors else "done",
+          videos=videos, errors=len(result.errors))
+
+
+def _step_analyse(project: Project, job_id: int, progress: dict, actor: str) -> None:
+    _step(project, job_id, progress, "analyse", "running")
+    try:
+        result = analyze(project, actor=actor)
+    except AnalyzeError as e:
+        if isinstance(e.__cause__, LockedError):
+            _step(project, job_id, progress, "analyse", "pending")
+            raise _Waiting("Waiting for another analysis to finish.") from e
+        _step(project, job_id, progress, "analyse", "failed")
+        raise _Failed(f"The photos were safely copied, but analysis could not run: {e}. "
+                      "Fix this and press Retry.") from e
+    errors = result.detect_errors + result.classify_errors
+    _step(project, job_id, progress, "analyse", "problem" if errors else "done",
+          frames=result.frames_todo, errors=errors, mock=result.is_mock)
+
+
+def _step_group(project: Project, job_id: int, batch_id: int, progress: dict,
+                actor: str) -> None:
+    conn = project.conn
+    _step(project, job_id, progress, "group", "running")
+    try:
+        group_batch(project, batch_id, job_id=job_id, actor=actor)
+        unfused = [r[0] for r in conn.execute(
+            "SELECT event_id FROM batch_event WHERE batch_id=? AND fused_at IS NULL "
+            "ORDER BY event_id", (batch_id,))]
+        if unfused:
+            run_id = conn.execute("SELECT grouping_run_id FROM event WHERE id=?",
+                                  (unfused[0],)).fetchone()[0]
+            fuse_events(project, run_id, event_ids=unfused, on_fused=_mark_fused)
+    except (GroupError, FusionError) as e:
+        _step(project, job_id, progress, "group", "failed")
+        raise _Failed(f"The photos were safely copied and analysed, but could not be grouped "
+                      f"into events: {e}") from e
+    events = conn.execute("SELECT count(*) FROM batch_event WHERE batch_id=?",
+                          (batch_id,)).fetchone()[0]
+    _step(project, job_id, progress, "group", "done", events=events)
+
+
+def _mark_fused(conn: sqlite3.Connection, event_id: int) -> None:
+    conn.execute("UPDATE batch_event SET fused_at=? WHERE event_id=? AND fused_at IS NULL",
+                 (now_utc(), event_id))
+
+
+def _finish(project: Project, job_id: int, progress: dict, *, state: str, error: str | None,
+            actor: str) -> None:
+    conn = project.conn
+    with transaction(conn):
+        conn.execute("UPDATE job SET state=?, error=?, finished_at=?, progress_json=? WHERE id=?",
+                     (state, error, now_utc(), json.dumps(progress), job_id))
+        audit(conn, actor, f"import_{state}", "job", job_id,
+              after={"batch_id": progress.get("batch_id"), "error": error})
+
+
+def _update(project: Project, job_id: int, *, state: str | None = None,
+            progress: dict | None = None, waiting: str | None = None) -> None:
+    conn = project.conn
+    with transaction(conn):
+        if progress is None:
+            row = conn.execute("SELECT progress_json FROM job WHERE id=?", (job_id,)).fetchone()
+            progress = json.loads(row[0] or "null") or _fresh_progress()
+            progress["waiting"] = waiting
+        conn.execute("UPDATE job SET progress_json=?, state=coalesce(?, state) WHERE id=?",
+                     (json.dumps(progress), state, job_id))
+
+
+def _fresh_progress() -> dict:
+    return {"batch_id": None, "waiting": None, "summary": None,
+            "steps": {s: {"state": "pending"} for s in STEPS}}
+
+
+# --- reading -------------------------------------------------------------------------------
+
+PROBLEM_STATES = ("source_unreadable", "source_changed", "copy_failed", "hash_mismatch")
+
+
+def summary(project: Project, batch_id: int) -> dict:
+    """Counts for the plain-language summary. Counts only: no images, no file contents."""
+    conn = project.conn
+    files = {r[0]: r[1] for r in conn.execute(
+        "SELECT state, count(*) FROM ingest_file WHERE batch_id=? GROUP BY state", (batch_id,))}
+    ev = conn.execute(
+        """SELECT count(*), sum(e.has_person OR e.has_vehicle),
+                  sum(e.review_state = 'pending'), sum(e.analysis_coverage <> 'complete')
+           FROM batch_event b JOIN event e ON e.id = b.event_id WHERE b.batch_id = ?""",
+        (batch_id,)).fetchone()
+    status = conn.execute("SELECT status FROM import_batch WHERE id=?", (batch_id,)).fetchone()[0]
+    # Copied but never processed (undecodable photo, unreadable video): the operator must
+    # see these. Content-identical duplicates are represented by their twin, not lost.
+    not_processed = conn.execute(
+        "SELECT count(*) FROM capture WHERE batch_id=? AND state='imported' "
+        "AND was_duplicate_content=0", (batch_id,)).fetchone()[0]
+    return {
+        "copied": files.get("copied_verified", 0),
+        "not_processed": not_processed,
+        "already_had": files.get("duplicate", 0),
+        "not_media": files.get("skipped_type", 0),
+        "problems": sum(files.get(s, 0) for s in PROBLEM_STATES),
+        "partial": status == "partial",
+        "new_events": ev[0] or 0,
+        "protection_events": ev[1] or 0,
+        "events_in_review": ev[2] or 0,
+        "events_not_fully_analysed": ev[3] or 0,
+    }
+
+
+def job_view(project: Project, job_id: int) -> dict:
+    conn = project.conn
+    job = conn.execute("SELECT * FROM job WHERE id=? AND kind='prepare'", (job_id,)).fetchone()
+    if job is None:
+        raise JobError("no such import")
+    params = json.loads(job["params_json"])
+    progress = json.loads(job["progress_json"] or "null") or _fresh_progress()
+    batch_id = job["batch_id"]
+    batch = conn.execute("SELECT status, camera_id FROM import_batch WHERE id=?",
+                         (batch_id,)).fetchone() if batch_id is not None else None
+    problems = [] if batch_id is None else [
+        {"file": r[0], "state": r[1], "error": r[2] or ""} for r in conn.execute(
+            f"SELECT source_relpath, state, error FROM ingest_file WHERE batch_id=? AND state IN "
+            f"({','.join('?' * len(PROBLEM_STATES))}) ORDER BY source_relpath LIMIT 200",
+            (batch_id, *PROBLEM_STATES))]
+    unprocessed = 0
+    # Captures sit in state 'imported' until analysis reaches them, so they are only "not
+    # processed" once the analyse step has finished; before that they are just waiting.
+    analysed = progress["steps"].get("analyse", {}).get("state") in ("done", "problem")
+    if batch_id is not None and analysed:
+        unprocessed = conn.execute(
+            "SELECT count(*) FROM capture WHERE batch_id=? AND state='imported' "
+            "AND was_duplicate_content=0", (batch_id,)).fetchone()[0]
+        problems += [
+            {"file": r[0], "state": "not_analysed",
+             "error": ("the video frames could not be read" if r[1] == "video"
+                       else "the file could not be decoded")}
+            for r in conn.execute(
+                "SELECT c.original_relpath, m.kind FROM capture c "
+                "JOIN media m ON m.id=c.media_id WHERE c.batch_id=? AND c.state='imported' "
+                "AND c.was_duplicate_content=0 ORDER BY c.original_relpath LIMIT 200",
+                (batch_id,))]
+    partial = batch is not None and batch["status"] == "partial"
+    return {
+        "id": job["id"], "state": job["state"], "source": params["source"],
+        "camera": params.get("camera"), "label": params.get("label"),
+        "created_at": job["created_at"], "started_at": job["started_at"],
+        "finished_at": job["finished_at"], "error": job["error"],
+        "waiting": progress.get("waiting"), "batch_id": batch_id,
+        "steps": [{"name": s, **progress["steps"].get(s, {"state": "pending"})} for s in STEPS],
+        "summary": progress.get("summary"), "problems": problems,
+        "can_retry": job["state"] == "failed"
+        or (job["state"] == "done" and (partial or unprocessed > 0)),
+    }
+
+
+def list_jobs(project: Project, limit: int = 50) -> list[dict]:
+    ids = [r[0] for r in project.conn.execute(
+        "SELECT id FROM job WHERE kind='prepare' ORDER BY id DESC LIMIT ?", (limit,))]
+    return [job_view(project, i) for i in ids]

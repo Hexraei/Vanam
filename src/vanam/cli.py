@@ -11,9 +11,19 @@ from typing import Annotated
 import typer
 
 from vanam.analyze import AnalyzeError, AnalyzeResult, analyze
+from vanam.archive.audit_sample import (
+    AUDIT_RESULTS,
+    AuditError,
+    audit_report,
+    draw_sample,
+    record_result,
+)
+from vanam.archive.policy import ArchiveError, apply_archive, plan_archive, restore_event
 from vanam.backup import backup_media, backup_project, second_copy_status
 from vanam.batches import BatchError, acknowledge_batch, list_batches
 from vanam.cameras import CameraError, add_camera, assign_batch_camera, list_cameras
+from vanam.events.fusion import FusionError, fuse_events
+from vanam.events.grouping import GroupError, group_events
 from vanam.ingest.run import DONE_STATES, IngestError, ingest
 from vanam.offsets import (
     OffsetError,
@@ -32,8 +42,16 @@ from vanam.timestamps import (
     time_quality_summary,
     utc_iso_to_local,
 )
-from vanam.users import ROLES, AuthError, UserError, add_user, authenticate
+from vanam.timeutil import now_utc
+from vanam.users import (
+    ROLES,
+    AuthError,
+    UserError,
+    add_user,
+    authenticate,
+)
 from vanam.verify import verify
+from vanam.video.frames import ExtractResult, FrameError, extract_frames
 
 app = typer.Typer(no_args_is_help=True, add_completion=False,
                   help="Vanam: offline camera-trap ingest and review (proposal stage).")
@@ -399,11 +417,66 @@ def analyze_cmd(ctx: typer.Context,
     else:
         _echo_analysis(result)
     if result.videos_without_frames:
-        typer.echo(f"{result.videos_without_frames} video file(s) wait for frame extraction "
-                   "(milestone M4); they were not analysed.")
+        typer.echo(f"{result.videos_without_frames} video file(s) have no frames yet; run "
+                   "'vanam extract-frames' first.")
     if result.is_mock:
         typer.echo(MOCK_BANNER)
     if result.detect_errors or result.classify_errors:
+        raise typer.Exit(2)
+
+
+@app.command("serve")
+def serve_cmd(ctx: typer.Context,
+              host: Annotated[str, typer.Option()] = "127.0.0.1",
+              port: Annotated[int, typer.Option(min=1, max=65535)] = 8090) -> None:
+    """Serve the local review web app (offline; log in with a 'vanam user add' account)."""
+    import uvicorn
+
+    from vanam.web.app import create_app
+    proj = _open(ctx)
+    typer.echo(f"Serving the review app on http://{host}:{port} (Ctrl+C to stop).")
+    typer.echo("Note: anyone with OS access to the project folder can read its files "
+               "directly; Vanam's role checks do not replace OS permissions.")
+    uvicorn.run(create_app(proj), host=host, port=port, log_level="warning")
+
+
+@app.command("group")
+def group_cmd(ctx: typer.Context) -> None:
+    """Group captures into events with the configured time gap, then fuse labels (fuse_v1)."""
+    proj = _open(ctx)
+    try:
+        result = group_events(proj, actor=_os_actor())
+        fusion = fuse_events(proj, result.run_id)
+    except (GroupError, FusionError) as e:
+        raise _fail(str(e)) from e
+    typer.echo(f"Grouping run {result.run_id}: gap {result.gap_seconds}s "
+               f"(from vanam.toml), {result.events_created} event(s) from "
+               f"{result.captures_grouped} capture(s); "
+               f"{result.singletons_time_unknown} time-unknown singleton(s), "
+               f"{result.video_captures} video capture(s) held together.")
+    if result.retired_run_id is not None:
+        typer.echo(f"Previous run {result.retired_run_id} retired; its "
+                   f"{result.retired_events_kept} event(s) stay in the database as history.")
+    typer.echo(f"Fusion fuse_v1: {fusion.suggestions_written} suggestion(s) across "
+               f"{fusion.events_fused} event(s); {fusion.protection_events} protection, "
+               f"{fusion.uncertain_events} uncertain, "
+               f"{fusion.events_without_detections} without detections yet.")
+
+
+@app.command("extract-frames")
+def extract_frames_cmd(ctx: typer.Context,
+                       batch_size: Annotated[int, typer.Option(min=1)] = 50) -> None:
+    """Extract still frames from video captures with ffmpeg. Rerun to resume."""
+    proj = _open(ctx)
+    try:
+        result: ExtractResult = extract_frames(proj, batch_size=batch_size)
+    except FrameError as e:
+        raise _fail(str(e)) from e
+    typer.echo(f"Frame extraction: {result.media_processed} video(s) processed, "
+               f"{result.frames_written} frame(s) written, {result.media_skipped} already done.")
+    for err in result.errors:
+        typer.echo(f"ERROR {err}")
+    if result.errors:
         raise typer.Exit(2)
 
 
@@ -427,6 +500,58 @@ def runs_cmd(ctx: typer.Context) -> None:
         typer.echo(f"        detector {det['name']} {det['version']}"
                    + (f"; classifier {cls['name']} {cls['version']}" if cls else "")
                    + f"; frames done {r['done']}, errors {r['errors']}")
+
+
+export_app = typer.Typer(no_args_is_help=True, help="Export reports and datasets.")
+app.add_typer(export_app, name="export")
+
+
+@export_app.command("report")
+def export_report_cmd(ctx: typer.Context,
+                      out: Annotated[Path | None, typer.Option(
+                          help="Output folder (default exports/<date>/report).")] = None
+                      ) -> None:
+    """Range report (CSV + HTML). Refuses mock analysis; person/vehicle events counted,
+    never imaged."""
+    from vanam.export.report import ExportError, export_report
+
+    proj = _open(ctx)
+    out_dir = out or (proj.root / "exports" / now_utc()[:10] / "report")
+    try:
+        res = export_report(proj, out_dir)
+    except ExportError as e:
+        raise _fail(str(e), code=2) from e
+    typer.echo(f"Wrote {res.csv_path}")
+    typer.echo(f"Wrote {res.html_path}")
+    for item in res.checklist:
+        typer.echo(f"checklist: {item}")
+
+
+@export_app.command("camtrap-dp")
+def export_camtrap_cmd(ctx: typer.Context,
+                       out: Annotated[Path | None, typer.Option(
+                           help="Output folder (default exports/<date>/camtrap-dp).")
+                       ] = None) -> None:
+    """Camtrap DP 1.0.2 export (datapackage.json + CSVs), validated with frictionless.
+    Restricted media are excluded; missing required fields are reported, not guessed."""
+    from vanam.export.camtrap_dp import export_camtrap_dp
+    from vanam.export.report import ExportError
+
+    proj = _open(ctx)
+    out_dir = out or (proj.root / "exports" / now_utc()[:10] / "camtrap-dp")
+    try:
+        res = export_camtrap_dp(proj, out_dir)
+    except ExportError as e:
+        raise _fail(str(e), code=2) from e
+    typer.echo(f"Wrote {res.package_path}")
+    for item in res.checklist:
+        typer.echo(f"checklist: {item}")
+    if res.validation_errors:
+        for err in res.validation_errors[:20]:
+            typer.echo(f"validation: {err}")
+        raise _fail("export written but does NOT validate against Camtrap DP 1.0.2; "
+                    "fix the checklist items and re-export", code=2)
+    typer.echo("Validates against Camtrap DP 1.0.2 (frictionless, vendored schemas).")
 
 
 @app.command("batches")
@@ -498,6 +623,424 @@ def backup_cmd(ctx: typer.Context,
         typer.echo(f"FAILED {rel}: {err}")
     if rep.failed:
         raise typer.Exit(1)
+
+
+def _officer_auth(proj: Project, user: str | None) -> tuple[int, str]:
+    """Authenticate a range officer / admin for a state-changing archive command.
+
+    Returns (user_id, actor). Refuses wrong passwords, unknown users and other roles."""
+    if not user:
+        raise _fail("this command changes state: pass --user and enter the password")
+    password = getpass.getpass(f"Password for {user}: ")
+    try:
+        account = authenticate(proj, user, password)
+    except AuthError as e:
+        raise _fail(str(e)) from e
+    if account.role not in ("range_officer", "admin"):
+        raise _fail(f"role {account.role} may not run archive operations; "
+                    "a range officer or admin must authenticate")
+    return account.id, f"user:{account.name}"
+
+
+@app.command("archive")
+def archive_cmd(ctx: typer.Context,
+                apply: Annotated[bool, typer.Option("--apply",
+                    help="Archive qualifying events. Refuses unless archive.enabled=true "
+                         "and a validated calibration file exists. Requires --user.")] = False,
+                user: Annotated[str | None, typer.Option(
+                    help="Range officer / admin account (asked for the password)")] = None) -> None:
+    """Show which events would auto-archive; with --apply, archive them.
+
+    Auto-archive only marks events archived_auto in the database (files stay where they
+    are); it never touches reviewed events or events with partial analysis coverage.
+    """
+    proj = _open(ctx)
+    actor = _os_actor()
+    if apply:
+        _uid, actor = _officer_auth(proj, user)
+    try:
+        if apply:
+            plan = apply_archive(proj, actor=actor)
+        else:
+            plan = plan_archive(proj)
+    except ArchiveError as e:
+        raise _fail(str(e)) from e
+    typer.echo(f"Archive rule: no detection above {plan.threshold} "
+               f"(calibration {plan.calibration.calibration_id}, approved by "
+               f"{plan.calibration.approved_by} on {plan.calibration.approved_at}, "
+               f"for {plan.calibration.model_name} {plan.calibration.model_version})")
+    if plan.skipped_stale_run:
+        typer.echo(f"{plan.skipped_stale_run} event(s) skipped: covered by an older run "
+                   "than the newest finished run")
+    if plan.skipped_model_mismatch:
+        typer.echo(f"{plan.skipped_model_mismatch} event(s) skipped: covering run is not "
+                   f"{plan.calibration.model_name} {plan.calibration.model_version}")
+    typer.echo(f"{len(plan.events)} event(s) qualify: "
+               + (", ".join(str(e) for e in plan.events) if plan.events else "none"))
+    if plan.skipped_partial_coverage:
+        typer.echo(f"{plan.skipped_partial_coverage} event(s) skipped: analysis coverage "
+                   "not complete (never archive an event the model only partly saw)")
+    if plan.skipped_reviewed:
+        typer.echo(f"{plan.skipped_reviewed} event(s) skipped: already reviewed")
+    if apply:
+        typer.echo(f"Applied: {len(plan.events)} event(s) now archived_auto, "
+                   f"{len(plan.frames)} archive_decision row(s) written. "
+                   "Restore any event with 'vanam archive-restore <event_id> <user>'.")
+    else:
+        typer.echo("Preview only; rerun with --apply to archive.")
+
+
+@app.command("archive-restore")
+def archive_restore_cmd(ctx: typer.Context, event_id: int, user: str) -> None:
+    """Restore one archived event to the pending queue (one logged action).
+
+    USER is a range officer / admin account; the password is asked for."""
+    proj = _open(ctx)
+    uid, actor = _officer_auth(proj, user)
+    try:
+        restore_event(proj, event_id, user_id=uid, actor=actor)
+    except ArchiveError as e:
+        raise _fail(str(e)) from e
+    typer.echo(f"Event {event_id} restored to pending.")
+
+
+@app.command("audit-sample")
+def audit_sample_cmd(ctx: typer.Context,
+                     size: Annotated[int | None, typer.Option(min=1)] = None,
+                     seed: Annotated[int | None, typer.Option()] = None) -> None:
+    """Draw a random audit sample of archived frames (default size from vanam.toml)."""
+    proj = _open(ctx)
+    sample = draw_sample(proj, size=size, seed=seed, actor=_os_actor())
+    typer.echo(f"Drew {len(sample.decision_ids)} archived frame(s) for audit: "
+               + (", ".join(str(d) for d in sample.decision_ids) if sample.decision_ids
+                  else "none"))
+    typer.echo("Record each check with 'vanam audit-record <id> <result> <user>'.")
+
+
+@app.command("audit-record")
+def audit_record_cmd(ctx: typer.Context, decision_id: int, result: str, user: str) -> None:
+    """Record what a sampled archived frame actually contains.
+
+    Result is one of: empty_confirmed, animal_found, person_found, vehicle_found.
+    USER is a range officer / admin account; the password is asked for."""
+    proj = _open(ctx)
+    uid, actor = _officer_auth(proj, user)
+    try:
+        record_result(proj, decision_id, result, user_id=uid, actor=actor)
+    except AuditError as e:
+        raise _fail(str(e)) from e
+    typer.echo(f"Audit result recorded for archived frame {decision_id}: {result}")
+
+
+@app.command("audit-report")
+def audit_report_cmd(ctx: typer.Context) -> None:
+    """Report audit-sample results WITH uncertainty.
+
+    The miss estimate covers ONLY the archived set; it says nothing about the overall miss
+    rate across all animals, and nothing about grouping errors."""
+    proj = _open(ctx)
+    rep = audit_report(proj.conn)
+    typer.echo(f"Audited frames: {rep['sampled']}")
+    for result in AUDIT_RESULTS:
+        if rep["counts"].get(result):
+            typer.echo(f"  {result}: {rep['counts'][result]}")
+    if rep["miss_rate_estimate"] is not None:
+        lo, hi = rep["miss_rate_ci95"]
+        typer.echo(f"Misses in archived set: {rep['misses']} "
+                   f"(estimate {rep['miss_rate_estimate']:.1%}, "
+                   f"95% CI {lo:.1%}-{hi:.1%})")
+    else:
+        typer.echo("No audit results recorded yet.")
+    typer.echo("This estimates misses WITHIN THE ARCHIVED SET ONLY - it does not measure the "
+               "overall miss rate across all animals, and it does not measure grouping errors.")
+
+
+@export_app.command("dataset")
+def export_dataset_cmd(ctx: typer.Context, out: Path) -> None:
+    """Export consent-gated label manifests; frozen test labels stay local."""
+    from vanam.datasets import DatasetError, export_dataset
+
+    try:
+        path = export_dataset(_open(ctx), out)
+    except DatasetError as e:
+        raise _fail(str(e)) from e
+    typer.echo(f"Dataset written to {path}; read README.md before using it.")
+
+
+@app.command("dataset-invalidations")
+def dataset_invalidations_cmd(ctx: typer.Context) -> None:
+    """List invalidated items and the immutable versions that contain them."""
+    p = _open(ctx)
+    from vanam.datasets import reconcile_invalidations
+    reconcile_invalidations(p)
+    for row in p.conn.execute(
+        "SELECT dv.name, di.id, inv.reason, inv.invalidated_at FROM dataset_item_invalidation inv "
+        "JOIN dataset_item di ON di.id=inv.dataset_item_id "
+        "JOIN dataset_version dv ON dv.id=di.dataset_id ORDER BY inv.id"):
+        typer.echo(f"{row['name']} item {row['id']}: {row['reason']} at {row['invalidated_at']}")
+
+
+@app.command("calibrate")
+def calibrate_cmd(ctx: typer.Context, labels: Path, run_id: int,
+                  miss_upper_limit: float, out: Path, user: str) -> None:
+    """Fit an archive threshold on frame labels from calibration only, never frozen test.
+
+    LABELS is JSON [{"frame_id":1,"has_animal":false},...], checked by a human.
+    MISS_UPPER_LIMIT is an explicit operating target, not a shipped safety claim.
+    """
+    from vanam.calibration import CalibrationError, calibrate
+
+    p = _open(ctx)
+    uid, _actor = _officer_auth(p, user)
+    try:
+        data = json.loads(labels.read_text(encoding="utf-8"))
+        if not isinstance(data, list) or any(not isinstance(r, dict) for r in data):
+            raise CalibrationError("labels must be a JSON list of frame labels")
+        path = calibrate(p, data, run_id=run_id, miss_upper_limit=miss_upper_limit,
+                         approved_by=uid, out=out)
+    except (CalibrationError, OSError, ValueError) as e:
+        raise _fail(str(e)) from e
+    typer.echo(f"Calibration written to {path}. This is NOT field validation.")
+
+
+@app.command("compare-models")
+def compare_models_cmd(ctx: typer.Context,
+                       a: Annotated[int, typer.Option("--a")],
+                       b: Annotated[int, typer.Option("--b")],
+                       predictions_a: Annotated[Path | None,
+                                                typer.Option("--predictions-a")] = None,
+                       predictions_b: Annotated[Path | None,
+                                                typer.Option("--predictions-b")] = None,
+                       min_accuracy: Annotated[float, typer.Option("--min-accuracy")] = 0.0,
+                       max_regression: Annotated[float, typer.Option("--max-regression")] = 0.0,
+                       test: str = "frozen",
+                       set_a: Annotated[int | None, typer.Option("--set-a")] = None,
+                       set_b: Annotated[int | None, typer.Option("--set-b")] = None) -> None:
+    """Compare registered classifiers on all labelled frozen events, no fitting.
+
+    Prediction JSON maps event ids to lists of predicted labels. Keep these local.
+    """
+    from vanam.model_control import ControlError, compare_models
+    from vanam.predictions import PredictError
+
+    if test != "frozen":
+        raise _fail("only --test frozen is allowed")
+    p = _open(ctx)
+    try:
+        if (set_a is None) != (set_b is None):
+            raise ControlError("pass both --set-a and --set-b, or neither")
+        if set_a is None and (predictions_a is None or predictions_b is None):
+            raise ControlError("pass --predictions-a/--predictions-b JSON files, or "
+                               "trusted --set-a/--set-b ids from vanam model predict")
+        pa: dict[int, list] = {}
+        pb: dict[int, list] = {}
+        if predictions_a is not None:
+            pa = {int(k): v for k, v in json.loads(predictions_a.read_text()).items()}
+        if predictions_b is not None:
+            pb = {int(k): v for k, v in json.loads(predictions_b.read_text()).items()}
+        sets = (set_a, set_b) if set_a is not None and set_b is not None else None
+        eid = compare_models(p, a=a, b=b, predictions_a=pa, predictions_b=pb,
+                             min_accuracy=min_accuracy, max_regression=max_regression,
+                             user_id=None, prediction_sets=sets)
+    except (ControlError, PredictError, OSError, ValueError, AttributeError) as e:
+        raise _fail(str(e)) from e
+    row = p.conn.execute("SELECT passed,metrics_json FROM evaluation_result WHERE id=?",
+                         (eid,)).fetchone()
+    typer.echo(f"Evaluation {eid}: {'PASS' if row['passed'] else 'FAIL'}")
+    typer.echo(row['metrics_json'])
+
+
+model_app = typer.Typer(no_args_is_help=True, help="Manual candidate registry and rollback.")
+app.add_typer(model_app, name="model")
+
+
+@model_app.command("scaffold")
+def model_scaffold_cmd(directory: Path,
+                       role: Annotated[str, typer.Option(help="detector or classifier")]) -> None:
+    """Write a fill-in model package skeleton (docs/CONTEXT.md 7.3). No project needed."""
+    from vanam.models.package import scaffold_package
+    from vanam.models.registry import ModelUnavailable
+
+    try:
+        root = scaffold_package(directory, role)
+    except ModelUnavailable as e:
+        raise _fail(str(e)) from e
+    typer.echo(f"Package skeleton written to {root}")
+    typer.echo("Fill every TO_FILL, add weights, then run: vanam model preflight "
+               f"{root}")
+
+
+@model_app.command("preflight")
+def model_preflight_cmd(package: Path,
+                        role: Annotated[str | None, typer.Option(
+                            help="expected role: detector or classifier")] = None) -> None:
+    """Validate a model package before register; no project or database touched."""
+    from vanam.models.package import preflight_report
+
+    report = preflight_report(package, role)
+    for problem in report['problems']:
+        typer.echo(f"FAIL {problem}")
+    for warning in report['warnings']:
+        typer.echo(f"warn {warning}")
+    if not report['ok']:
+        raise _fail("preflight failed; fix the FAIL lines before vanam model register")
+    data = report['manifest']
+    typer.echo(f"preflight ok: {data['role']} {data['name']} {data['version']}; "
+               f"{len(data['weights'])} weight file(s) hash-verified")
+    typer.echo("next: vanam model register PACKAGE inside a project, then the "
+               "evaluate/activate flow (officer auth + licence attestation).")
+
+
+@model_app.command("register")
+def model_register_cmd(ctx: typer.Context, package: Path) -> None:
+    """Validate manifest/hashes, then register. Licence chain stays unapproved."""
+    import hashlib
+
+    from vanam.model_control import register_candidate
+    from vanam.models.package import inspect_package
+    from vanam.models.registry import ModelUnavailable
+
+    p = _open(ctx)
+    try:
+        data = inspect_package(package)
+    except ModelUnavailable as e:
+        raise _fail(str(e)) from e
+    candidate = register_candidate(p, name=data['name'], version=data['version'], role=data['role'],
+                                   weights_sha256=data['weights'][0]['sha256'])
+    with p.conn:
+        p.conn.execute("INSERT INTO app_setting(key,value) VALUES (?,?)",
+                       (f"candidate_path:{candidate}", str(package.resolve())))
+        p.conn.execute("INSERT INTO app_setting(key,value) VALUES (?,?)",
+                       (f"candidate_manifest_sha256:{candidate}", hashlib.sha256(
+                           (package / "manifest.json").read_bytes()).hexdigest()))
+    typer.echo(f"Candidate {candidate} registered; licence approval required before activation.")
+
+
+@model_app.command("predict")
+def model_predict_cmd(ctx: typer.Context, candidate: int, user: str) -> None:
+    """Generate trusted frozen predictions for a registered package (authenticated)."""
+    from vanam.predictions import PredictError, generate_predictions
+
+    p = _open(ctx)
+    uid, _actor = _officer_auth(p, user)
+    try:
+        set_id = generate_predictions(p, candidate, user_id=uid)
+    except PredictError as e:
+        raise _fail(str(e)) from e
+    typer.echo(f"prediction_set {set_id} generated and recorded (append-only).")
+
+
+@model_app.command("licence-approve")
+def model_licence_cmd(ctx: typer.Context, candidate: int, user: str) -> None:
+    """Officer attests reviewed weight/training licence chain; no automatic legal finding."""
+    from vanam.db.repo import audit
+
+    p = _open(ctx)
+    uid, actor = _officer_auth(p, user)
+    if not p.conn.execute("SELECT 1 FROM candidate_model WHERE id=?", (candidate,)).fetchone():
+        raise _fail("candidate not found")
+    with p.conn:
+        p.conn.execute("UPDATE candidate_model SET licence_chain_ok=1 WHERE id=?", (candidate,))
+        audit(p.conn, actor, "licence_chain_approved", "candidate_model", candidate,
+              after={"approved_by": uid})
+    typer.echo("Licence-chain attestation recorded.")
+
+
+@model_app.command("activate")
+def model_activate_cmd(ctx: typer.Context, candidate: int, user: str) -> None:
+    from vanam.model_control import ControlError, activate
+    from vanam.models.package import load_package
+    from vanam.models.registry import ModelUnavailable
+
+    p = _open(ctx)
+    uid, _actor = _officer_auth(p, user)
+    try:
+        package = p.conn.execute("SELECT value FROM app_setting WHERE key=?",
+                                 (f"candidate_path:{candidate}",)).fetchone()
+        model = p.conn.execute("SELECT role FROM candidate_model WHERE id=?",
+                               (candidate,)).fetchone()
+        if package is None or model is None:
+            raise ControlError("register a verified runnable package before activation")
+        load_package(Path(package['value']), model['role'])
+        activate(p, candidate, user_id=uid)
+    except (ControlError, ModelUnavailable) as e:
+        raise _fail(str(e)) from e
+    typer.echo(f"Candidate {candidate} activated in the registry.")
+
+
+@model_app.command("rollback")
+def model_rollback_cmd(ctx: typer.Context, role: str, user: str) -> None:
+    from vanam.model_control import ControlError, rollback
+
+    p = _open(ctx)
+    uid, _actor = _officer_auth(p, user)
+    try:
+        previous = rollback(p, role, user_id=uid)
+    except ControlError as e:
+        raise _fail(str(e)) from e
+    typer.echo(f"Restored candidate {previous} in the registry.")
+
+
+@app.command("benchmark")
+def benchmark_cmd(ctx: typer.Context,
+                  folder: Annotated[Path, typer.Option("--folder")], limit: int = 50) -> None:
+    """Measure this machine on a representative folder, not a field performance claim."""
+    from vanam.benchmark import benchmark
+    from vanam.models.registry import ModelUnavailable
+
+    try:
+        result = benchmark(_open(ctx), folder, limit=limit)
+    except (ValueError, OSError, ModelUnavailable) as e:
+        raise _fail(str(e)) from e
+    typer.echo(json.dumps(result, sort_keys=True, indent=2))
+
+
+@app.command("second-review-sample")
+def second_review_sample_cmd(ctx: typer.Context, size: int, seed: int) -> None:
+    """Draw and persist a seeded second-review sample (already-assigned events excluded)."""
+    from vanam.review import ReviewError
+    from vanam.second_review import draw_sample
+    try:
+        drawn = draw_sample(_open(ctx), size=size, seed=seed, user_id=None)
+    except ReviewError as e:
+        raise _fail(str(e)) from e
+    typer.echo(json.dumps(drawn))
+
+
+@app.command("second-review")
+def second_review_cmd(ctx: typer.Context, event_id: int, labels: str, user: str) -> None:
+    """Record independent labels (comma-separated); same reviewer refuses."""
+    from vanam.review import ReviewError
+    from vanam.second_review import record_second_review
+
+    p = _open(ctx)
+    password = getpass.getpass(f"Password for {user}: ")
+    try:
+        account = authenticate(p, user, password)
+        agrees = record_second_review(p, event_id, user_id=account.id,
+                                      labels=[s.strip() for s in labels.split(',') if s.strip()])
+    except (AuthError, ReviewError) as e:
+        raise _fail(str(e)) from e
+    typer.echo("Agreement recorded." if agrees else "Disagreement recorded; datasets invalidated.")
+
+
+splits_app = typer.Typer(no_args_is_help=True, help="Persist leakage-safe dataset splits.")
+app.add_typer(splits_app, name="splits")
+
+
+@splits_app.command("assign")
+def splits_assign_cmd(ctx: typer.Context) -> None:
+    """Assign configured connected groups once; reuse persisted splits thereafter."""
+    from vanam.splits import SplitError, assign_splits
+
+    try:
+        result = assign_splits(_open(ctx), actor=_os_actor())
+    except SplitError as e:
+        raise _fail(str(e)) from e
+    typer.echo(f"{result.groups_total} groups, {result.groups_new} new; "
+               f"{result.events_assigned} events assigned.")
+    for message in result.merges_logged:
+        typer.echo(message)
 
 
 if __name__ == "__main__":  # pragma: no cover

@@ -8,8 +8,11 @@ not mean the product is validated on real data, hardware or users (gate G8).
 ```
 uv sync            # Python 3.11+, installs pinned dependencies from uv.lock
 uv run vanam --help
+npm --prefix frontend ci && npm --prefix frontend run build   # Node 24; builder only
 ```
-After this, everything runs offline.
+The frontend build writes `src/vanam/web/static/`, which `vanam serve` serves. It is done
+once by whoever prepares the laptop or package; field users never need Node. Without it,
+`vanam serve` answers 503 "Frontend not built". After setup, everything runs offline.
 
 ## Everyday use
 
@@ -105,8 +108,69 @@ exact "camera shows / actual" pair.
 - [x] `analyze` records `model_run` (components, params, hardware, `is_mock`). Results are shared
       per content. Resume works after a crash in detect or classify with no duplicates. Contract
       violations stop the run. Per-file errors are counted, never fatal.
-- [ ] Manifest JSON Schema validation and weights-hash check (package adapter, M10)
-- [ ] Stock adapters, MDV6-apa-rtdetr-e + SpeciesNet (M7)
+- [x] Manifest validation and weight-hash/path checks; stock-compatible package runtimes only.
+      Actual Sutharshan package absent, its contract smoke remains pending.
+- [x] Stock adapters, MDV6-apa-rtdetr-e + SpeciesNet (M7). Same contract suite, skipped
+      unless weights are present (VANAM_STOCK_DETECTOR_WEIGHTS / VANAM_STOCK_CLASSIFIER_DIR
+      or the vanam.toml keys). See the stock-models section below for setup.
+
+### G6 Review app (React + JSON API, D-053; English only until native Tamil review)
+- [x] Every /api route except login and the i18n catalogue requires a session; wrong
+      passwords refuse and lock out after repeated failures (scrypt hashes).
+- [x] Queue groups protection, uncertain, normal, low, with a Skipped tab and camera filter;
+      the mock strip shows on every page while any mock run exists; partial coverage is a chip.
+- [x] Review screen: nothing pre-ticked, scores shown as "model score, not a probability";
+      Confirm / Wrong ("What is it?", Can't tell) / Empty / Skip / Undo by single keys;
+      auto-advance with an Undo toast; all decisions append-only (D-038).
+- [x] Requests need the X-CSRF-Token header and a matching Origin; refused otherwise.
+- [x] Restricted (person/vehicle) events never reach roles without permission: queue, event,
+      frame and thumbnail routes all check server-side (404/403).
+- [x] Blind second review from a persisted, append-only sample.
+- [x] Fully offline bundle; Playwright at 1366x768 with axe checks (no violations).
+- [ ] Usability session with rangers and a range officer (time per event, errors). Pack
+      prepared in `docs/usability/` (not yet run; real-camera checks pending authorised data).
+- [ ] Native-reviewed Tamil rendering. TA values deliberately remain English placeholders.
+
+### G3 Video and events (M4)
+- [x] Frame extraction from real ffmpeg-generated clips: interval grid plus first and last
+      frame, rule recorded in `frame.extract_rule`, probe columns filled once (D-005), resumable,
+      missing files regenerated in place (frame rows are append-only; D-034). Skipped where
+      ffmpeg/ffprobe are absent (e.g. Windows without ffmpeg installed).
+- [x] Gap grouping is deterministic on fixtures: same inputs produce the same event boundaries;
+      a gap of exactly `event_gap_seconds` stays in the same event; corrected time wins over
+      raw time; cameras group separately.
+- [x] Captures from one video stay in one event; a video's duration extends its event's end.
+- [x] Unknown-time captures become singleton events with `time_unknown=1`, never grouped.
+- [x] A grouping run with review actions is frozen: regrouping starts a new run and leaves the
+      reviewed run's events untouched. Retired runs keep their events as history; nothing is
+      deleted (D-036). Unknown-camera captures never merge across media or batches (D-037).
+- [x] fuse_v1: person/vehicle above `protection_conf` flags the event (priority `protection`);
+      animal labels accumulate confidence x score across frames, all labels above
+      `suggest_min_score` are written ranked with evidence rows; multi-species events are marked
+      `uncertain`. Each event is fused from its own newest covering model run, recorded per
+      suggestion. Detection coverage is marked per event (complete/partial/none) so partial
+      analysis is never presented as complete. Thresholds are labelled development
+      placeholders, refused unless `acceptance.placeholder_thresholds_accepted` is explicitly
+      set (default false), and are not validated values.
+
+## Events
+
+```
+uv run vanam extract-frames     # needs ffmpeg/ffprobe on PATH; resumes across reruns
+uv run vanam group              # needs events.event_gap_seconds; prints the gap used
+```
+
+## Triage and audit
+
+```
+uv run vanam archive                     # preview only
+uv run vanam archive --apply             # refuses unless archive.enabled=true AND a
+                                         # calibration file exists under calibration/
+uv run vanam archive-restore 42 demo-ranger   # one logged action back to pending
+uv run vanam audit-sample --size 30      # draws archived frames not sampled before
+uv run vanam audit-record 12 empty_confirmed demo-ranger
+uv run vanam audit-report                # estimate WITH uncertainty; archived set only
+```
 
 ## Analysis
 
@@ -116,3 +180,122 @@ uv run vanam analyze --retry-errors
 uv run vanam runs
 ```
 While `[model]` uses `mock`, every output is FAKE and is labelled that way.
+
+## Stock models (M7)
+
+Install the pinned extras and download the weights ONCE (online step); everything after is
+offline:
+
+```
+uv sync --extra stock
+mkdir -p weights
+curl -L -o weights/MDV6-apa-rtdetr-e.pth \
+  "https://zenodo.org/records/15398270/files/MDV6-apa-rtdetr-e.pth?download=1"
+python -c "import kagglehub; kagglehub.model_download('google/speciesnet/pyTorch/v4.0.3b/1')"
+# copy the downloaded folder into the project, e.g. weights/speciesnet
+```
+
+vanam.toml:
+
+```
+[model]
+detector = "stock"
+classifier = "stock"
+stock_detector_weights = "weights/MDV6-apa-rtdetr-e.pth"
+stock_classifier_dir = "weights/speciesnet"
+```
+
+Verify the downloads before first use (sha256):
+
+```
+MDV6-apa-rtdetr-e.pth                              8017129225455be75998195453282f1984aa1c46ebb77b05dd7db97f1bf79117
+speciesnet/full_image_88545560_22x8_v12_epoch_00153.pt  da4a3010e5d47cecd7db4936ddccd7f444ca6024df8e5bbe9cdd624c92277f7f
+```
+
+Model versions and sources: MegaDetector MDV6-apa-rtdetr-e (Zenodo record 15398270,
+Apache-2.0) and SpeciesNet v4.0.3b model folder via the speciesnet 5.0.6 package
+(google/cameratrapai, Apache-2.0; kaggle.com/models/google/speciesnet).
+
+Then `uv run vanam analyze` runs the stock models. The contract tests exercise the stock
+adapters when the weights exist (set VANAM_STOCK_DETECTOR_WEIGHTS and
+VANAM_STOCK_CLASSIFIER_DIR), and skip cleanly when they do not. Licences and the AGPL
+dependency caveat are recorded in docs/DECISIONS.md (D-040).
+
+
+## Learning-loop commands (M10)
+
+See `docs/PHASE0.md` for order, required labels, authority, commands and limitations.
+All split proportions/buffer/seed are required config, with no silent production defaults.
+`vanam splits assign`; `vanam export dataset NEW_FOLDER`; `vanam dataset-invalidations`;
+`vanam calibrate`; `vanam model register PACKAGE`; `vanam model predict CANDIDATE OFFICER`
+(trusted, append-only prediction sets on frozen test frames); `vanam compare-models --set-a A
+--set-b B` (raw JSON accepted for exploration only); `vanam model
+licence-approve|activate|rollback`. Activation refuses evaluations not built from trusted
+prediction_set rows: user-authored prediction JSON alone can never gate activation.
+Use each command's `--help` for exact arguments. Dataset exports are reference/label manifests,
+not cropped images. Frozen labels remain local; calibration labels are never training input.
+The model comparison currently supports event classifiers only, not detector box evaluation.
+Activation does not retrain and never happens automatically. Registry activation is read by
+subsequent analysis. Package loaders never execute arbitrary package-supplied Python.
+
+### G7A automated coverage, not real-data validation
+
+- [x] Consent gate, restricted exclusion, reject-only crop exclusion, explicit crop labels only.
+- [x] Undo invalidation ledger and immutable snapshots; permission/privacy reconciliation.
+- [x] Persisted whole-event/hash groups, temporal buffer chains, unknown-camera isolation.
+- [x] Calibration refuses frozen frames and mock/unanalyzed runs; officer approval required.
+- [x] Frozen classifier comparison: exact coverage, class/camera metrics, event miss regression.
+- [x] Activation role/licence/evidence gates; audit, baseline check and one-action rollback.
+- [x] Explicit box-specific correction, seeded independent second-review CLI and disagreement ledger.
+- [x] Actual delivered-package contract run (SpeciesNet 4.0.3b and always-crop 4.0.3a).
+- [x] Trusted prediction loop with real packages: register -> predict -> compare ->
+      licence gate -> activate -> registry override -> rollback, plus tampered-hash refusal.
+- [x] Blind second-review mode in the review screen, from a persisted sample (independence
+      and restricted-event refusals enforced server-side).
+- [ ] Detector frame/box recall and probability calibration diagnostics on local held-out data.
+
+### G8 Phase 0
+
+Procedure pack: `docs/PHASE0.md`. **NOT PASSED**: needs real department-authorized data,
+independent sampling/calibration, office hardware records and real ranger usability checks.
+Stock adapter contract success and synthetic tests are not substitutes.
+
+
+## Verified build checks, 2026-11-29
+
+Default environment (no stock weight variables): `uv run pytest -q` passes 300 tests,
+with 13 stock contract tests skipped because weights are not configured. Ruff and mypy
+are separate checks. Explicit downloaded-weight checks are separate, not contradictory:
+
+```
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+VANAM_STOCK_DETECTOR_WEIGHTS=/path/MDV6-apa-rtdetr-e.pth \
+uv run pytest tests/contract/test_model_contract.py -q -k 'stock and detector'
+# 7 passed, 19 deselected
+
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+VANAM_STOCK_CLASSIFIER_DIR=/path/speciesnet \
+uv run pytest tests/contract/test_model_contract.py -q -k 'stock and classifier'
+# 6 passed, 20 deselected
+
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+VANAM_SPECIESNET_A_DIR=/path/speciesnet-4.0.3a VANAM_SPECIESNET_B_DIR=/path/speciesnet \
+uv run pytest tests/integration/test_candidate_loop.py -q
+# 2 passed (real packages, trusted end-to-end loop)
+```
+
+Measured test environment: Linux CPU, Python 3.11.18, torch 2.15.0, torchvision 0.29.2,
+PytorchWildlife 1.3.1, speciesnet 5.0.6. Model folders v4.0.3b (adapter version
+4.0.3b+vanam-crop-v1, D-051) and v4.0.3a always_crop (plain version, publisher crop
+path; classifier sha256 d099632044e92a0446869e06e5eb282e24706d5266b4acf5b42f5f23e2b50ade).
+D-052 prefers the 4.0.3a publisher crop path as the evaluation baseline candidate;
+no existing results are reattributed. Adapter contract success is not accuracy validation.
+The downloaded full-image classifier is explicitly cropped for Vanam's detection-box
+contract. This differs from upstream full-image preprocessing expectations; evaluate
+on local data before treating it as an appropriate operational baseline.
+
+Weight sources: https://zenodo.org/records/15398270 and
+https://www.kaggle.com/models/google/speciesnet . Upstream recipe:
+https://github.com/google/cameratrapai . Zenodo's collection licence says CC BY 4.0,
+so weight-level licence interpretation remains open, alongside D-043's AGPL dependency
+closure. The stack is not distribution-cleared.

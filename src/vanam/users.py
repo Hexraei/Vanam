@@ -28,6 +28,14 @@ class AuthError(Exception):
     pass
 
 
+def user_id_by_name(conn: sqlite3.Connection, name: str) -> int:
+    """Resolve a user name to its id, or raise UserError."""
+    row = conn.execute("SELECT id FROM app_user WHERE name=?", (name,)).fetchone()
+    if row is None:
+        raise UserError(f"user {name!r} not found")
+    return int(row[0])
+
+
 @dataclass(frozen=True)
 class User:
     id: int

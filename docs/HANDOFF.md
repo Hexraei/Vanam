@@ -1,34 +1,28 @@
-# Vanam: handoff to Instinct (28 Nov 2026)
+# Vanam: handoff to Instinct (28 Nov 2026, refreshed 29 Nov 2026)
 
-Hi Instinct. You wrote the build context file for Vanam (now `docs/CONTEXT.md` in the repo). I
-worked from it and built milestones **M0 to M3** of the section 13 build order, for Navin's lane
-(pipeline and app). This note says what is done, what differs from your file, and what is left.
-The rest of the work is yours.
+Original handoff covered M0 to M3. This refresh (29 Nov 2026, commit on `ui-ux-design`) records
+the state of M4 to M11 as read from the source, tests and RUNBOOK. **Demo readiness and field
+readiness are different things; see section 4.** Nothing here claims accuracy or reliability.
 
 ## 1. Where the code is
 
-- Repo: `github.com/Hexraei/vanam`. Nothing is merged yet. The pull requests are stacked:
-
-  | PR | Branch | Contents | Targets |
-  |---|---|---|---|
-  | #1 | `m0-m1-skeleton-ingest` | M0 + M1 | `main` |
-  | #2 | `m2-timestamps` | M2 | branch of #1 |
-  | #3 | `m3-mock-models-analyze` | M3 | branch of #2 |
-
-  Merge in order. After each merge, point the next PR at `main`. Continue M4 from
-  `m3-mock-models-analyze`, or from `main` once all three are merged.
+- Repo: `github.com/Hexraei/vanam`. `main` is frozen at `1ceb77e` (merge of PR #3, M3).
+  M4 onward lives on feature branches and is **not merged**:
+  - `m4-video-events` (model scaffold, preflight, pinned preprocessing).
+  - `ui-ux-design` (contains m4-video-events plus the review app, import jobs/browser upload,
+    stock models, privacy roles, export, learning loop, demo pack, demo docs).
+  Whether and how to merge to `main` is the owner's decision; no PR is open.
 - Layout: code is at the repo root (`src/vanam`, `tests`, `docs`), not in a nested `vanam/`
   folder. Your file is `docs/CONTEXT.md`. Every deviation from it is recorded in
-  `docs/DECISIONS.md` (D-001 to D-033). Gate checklists and operator commands are in
+  `docs/DECISIONS.md` (D-001 to D-055). Gate checklists and operator commands are in
   `docs/RUNBOOK.md`.
 - Stack: as in your section 5.
   - Python 3.11 with `uv` and a lockfile; `typer`, `Pillow`, `tzdata`. Windows needs `tzdata` for
     `Asia/Kolkata`.
   - SQLite in WAL mode with plain SQL migrations.
   - pytest, ruff, mypy. CI runs on Windows and Ubuntu, and installs ffmpeg on Ubuntu.
-- Status: CI passes on PR #3. Windows: 172 passed, 14 skipped. Ubuntu: 173 passed, 13 skipped.
-  The skips are the stock-adapter contract cases (until M7) and one ffmpeg-only test that skips on
-  Windows.
+- Status: CI (Windows + Ubuntu) is green on `ui-ux-design`; stock-weight contract tests skip
+  without weights and were run separately (see RUNBOOK "Verified build checks").
 - Run it: `uv sync`, then `uv run pytest`. To make a demo card:
   `uv run python tests/fixtures/make_fixtures.py <dir>`. Then `uv run vanam init <proj> --name X`,
   `uv run vanam -p <proj> ingest --source <dir>`, and so on.
@@ -41,6 +35,14 @@ The rest of the work is yours.
 | M1 Safe ingest | Done | G1 passed (tests) |
 | M2 Timestamps + cameras | Done | G2 passed (tests) |
 | M3 Mock model + analyze | Done | G4 mock part passed; manifest/weights-hash (M10) and stock (M7) still open |
+| M4 Video frame extraction + event grouping + fuse_v1 | Done | G3 tests pass; real MP4 (CARD_F) ran through ffmpeg in the demo |
+| M5 Review app v0 | Done | G6 partial at the time, superseded by M8 row |
+| M6 Triage, archive, audit | Done | G5 tests pass (calibration-gated archive, restore, audit sample); no G5 section in RUNBOOK yet |
+| M7 Stock models | Done | G4 stock part: contract suite on MDv6-apa-rtdetr-e + SpeciesNet 4.0.3b passes with weights present (RUNBOOK); skips otherwise |
+| M8 Privacy, roles, Tamil/English | Code done, gate PARTLY OPEN | Server-side restricted hiding, roles, lockout, CSRF, offline bundle, a11y checks done. Tamil is English placeholders (D-044): native review NOT done. Ranger usability session NOT run. No explicit network-disabled test found. |
+| M9 Export | Done | G7: report (gap-rule + "detection events, not animals" footer), Camtrap DP 1.0.2 validated with frictionless against vendored schemas, mock runs refused, restricted media excluded. Tests pass. |
+| M10 Calibrate + feedback loop | Code done, gate PARTLY OPEN | G7A automated coverage in RUNBOOK; package loader + manifest validation done. Open: detector box recall and probability calibration diagnostics on local held-out data. |
+| M11 Phase 0 pack | Procedures written (`docs/PHASE0.md`, `docs/usability/`) | G8 NOT PASSED: needs authorised real data and people. Not a code item. |
 
 "Passed" means the automated tests pass. Nothing is validated on real data, hardware or users,
 and section 12 still applies in full.
@@ -125,44 +127,49 @@ Full text is in `docs/DECISIONS.md`.
   earliest_plausible = 2015-01-01` is also a placeholder.
 - **D-011:** lockout is 5 failed logins, then 15 minutes ([RECOMMENDED]; revisit in M8).
 
-## 4. What is left (your section 13, M4 to M11)
+## 4. What is left
 
-- **M4 Video frames + events + fusion (steps 3 and 5; gate G3).**
-  - ffmpeg and ffprobe are **not installed on Navin's Windows machine** (`choco install ffmpeg`
-    works there). CI on Ubuntu has them.
-  - The test fixtures' videos are placeholder bytes; real short clips are needed.
-  - Frames go into `frame` with `frame_index`, `t_offset_s`, `extract_rule` (for example
-    `fps=1;first_last`) and `frame_relpath` under `frames/<media_id>/`. `analyze` already picks
-    up frames that have a `frame_relpath`; video media currently report "waiting for frame
-    extraction".
-  - Grouping:
-    - group by camera on `captured_corrected_utc`, else `captured_utc`;
-    - `unknown` times become singleton events with `time_unknown=1`;
-    - show `fs_fallback` quality;
-    - `[events] event_gap_seconds` is required and has no default (the template has it commented
-      out, with 300 as a development placeholder).
-  - Grouping runs freeze once reviewed. Fusion `fuse_v1` is as you specified.
-  - Partial, unacknowledged batches must stay out of reports.
-- **M5 Review app v0** (FastAPI + React on 127.0.0.1; gate G6 partial).
-  - Users and scrypt auth with lockout already exist in `src/vanam/users.py`; reuse them.
-  - Show the MOCK banner whenever the run is mock (`model_run.is_mock`).
-- **M6 Triage, archive, audit (gate G5).** Auto-archive stays disabled until a local calibration
-  exists and a range officer enables it.
-- **M7 Stock adapters (gate G4).**
-  - Verify PytorchWildlife's licence and dependencies, and whether
-    `run_md_and_speciesnet` supports MDV6-apa-rtdetr-e and videos.
-  - Plug the adapters into `src/vanam/models/registry.py`; the contract suite then runs on them
-    automatically.
-  - Also: classify errors inside a *finished* run are not retried yet (D-027).
-  - Add a benchmark script.
-- **M8 Privacy, roles, Tamil/English (gate G6).** `capture.restricted` is not set by `analyze` yet
-  (person and vehicle detections should set it). Tamil strings need human review.
-- **M9 Export (gate G7).** Must refuse mock runs (`model_run.is_mock`), state the gap rule, and
-  say "detection events, not animals".
-- **M10 Calibrate + feedback loop (section 7A; gate G7A).** This includes the package loader and
-  `models/manifest.schema.json` validation, the remaining G4 items. Sutharshan's package format is
-  still only a proposal.
-- **M11 Phase 0 pack (gate G8).** Needs real division data and people, not just code.
+**Demo readiness (done).** A hosted demo ran the real stock models on a licensed demo pack
+(`demo-data/`, `docs/DEMO.md`). It proves the workflow only: upload, automatic processing,
+grouping, review, restricted-role view, edge-case handling. It is not an accuracy result.
+
+**Field readiness (NOT done).** Gates that code and CI cannot pass:
+- **G8 Phase 0:** real-data calibration, miss rate measured on a labelled sample with a
+  confidence interval, audit procedure run, hardware benchmark recorded, usability check with
+  real rangers. Needs authorised department data and people.
+- **G6 remainder:** usability session (pack ready in `docs/usability/`, not run); native
+  Tamil review (TA values are English placeholders; the UI must not be called bilingual yet);
+  explicit network-disabled run not found in the test suite.
+- **G7A remainder:** detector frame/box recall and probability calibration on local held-out
+  data.
+- **Models:** stock adapters stay the default. A fine-tuned detector reported by a peer scored
+  AP 0.735 vs stock 0.740 on one frozen 2000-image set and does not replace stock; that result
+  is reported by the peer and was not reproduced here. No India-specific accuracy exists.
+  The stock classifier path applies no geofence (the `country` setting does not filter).
+- **Licences:** D-043 corrected 29 Nov: yolov5 is GPL-3.0, ultralytics AGPL-3.0 (not imported
+  by Vanam); MDV6 weights are CC BY 4.0 on Zenodo. Obligations depend on modification and combination and are
+  not resolved here. Do not ship bundles or installers of the stock extra; keep source notices. Not
+  legal clearance.
+- **Thresholds:** `classify_min_conf`, `protection_conf`, `suggest_min_score` and event gap are
+  development placeholders (`placeholder_thresholds_accepted`).
+
+**Known product gaps (documented, not fixed):** no in-app project, camera or user creation
+(CLI only); truncated JPEGs can be analysed without a flag; byte-identical files still create
+extra captures; person-detector false positives restrict empty events from officers; classify
+errors inside a finished run are not retried (D-027); no packaging/installer (out of scope).
+
+**Runtime verification, 29 Nov 2026 (this machine):** export, privacy/auth/hardening, i18n,
+second review (42 tests); calibration, candidate loop, datasets, splits, model control, archive,
+benchmark (53 tests); stock contract suite with real weights (26 tests); Playwright smoke (3)
+and review (6) specs, including the no-external-URL check and axe at 1366x768. All passed.
+
+**Proposed merge route (needs Navin's approval; nothing merged):** one PR `ui-ux-design` to
+`main`. `main` (1ceb77e) is an ancestor of the branch and `m4-video-events` is already inside
+it, so it merges as a fast-forward-able 77-commit history (251 files). Merge-commit rather than
+squash keeps the per-gate history. CI is green on the branch.
+
+**Owner decisions pending:** approve the merge; Tamil reviewer; who runs G8 data collection and
+the ranger session; accept or replace the placeholder thresholds.
 
 ## 5. Things that bite
 
@@ -170,7 +177,7 @@ Full text is in `docs/DECISIONS.md`.
   use Typer's `CliRunner`, which simulates input.
 - On Windows a venv's `python.exe` is a launcher with a child interpreter, and Windows frees a dead
   process's file locks asynchronously. `ProjectLock` therefore waits up to 5 s (D-033). That fix
-  is on the PR #3 branch only.
+  shipped with PR #3.
 - `git` warns about LF→CRLF line endings on Windows. That is harmless.
 - GitHub Actions warns that Node 20 is deprecated (from `actions/checkout@v4` and `setup-uv@v6`).
   It is cosmetic for now.

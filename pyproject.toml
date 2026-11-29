@@ -4,11 +4,29 @@ version = "0.0.1"
 description = "Offline camera-trap ingest and review pipeline (proposal stage, not validated)"
 readme = "README.md"
 license = "Apache-2.0"
-requires-python = ">=3.11"
+requires-python = ">=3.11,<3.15"
 dependencies = [
     "typer>=0.12",
     "Pillow>=10.0",
     "tzdata>=2026.6",
+    "fastapi>=0.115",
+    "python-multipart>=0.0.9",
+    "uvicorn>=0.30",
+    "frictionless>=5.21.0",
+    "jsonschema>=4.23",
+]
+
+[project.optional-dependencies]
+# Stock models (M7): MegaDetector MDV6-apa-rtdetr-e via PytorchWildlife (MIT; its
+# rtdetr_apache path is pure PyTorch) and the SpeciesNet classifier (Apache-2.0).
+# Pinned for repeatability (contract: repeatable outputs on the same machine).
+# Note: PytorchWildlife declares ultralytics/yolov5 (AGPL-3.0) among its install
+# dependencies even though the MDV6-apa-rtdetr-e path does not import them. See D-040.
+stock = [
+    "PytorchWildlife==1.3.1",
+    "speciesnet==5.0.6",
+    "soundfile>=0.12",  # undeclared PytorchWildlife 1.3.1 dependencies (bioacoustics
+    "librosa>=0.10",    # import chain pulls these even for detection-only use)
 ]
 
 [project.scripts]
@@ -17,6 +35,7 @@ vanam = "vanam.cli:app"
 [dependency-groups]
 dev = [
     "pytest>=8.0",
+    "httpx2>=2.16",  # starlette.testclient prefers httpx2; plain httpx is deprecated there
     "ruff>=0.6",
     "mypy>=1.10",
 ]
@@ -27,6 +46,7 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/vanam"]
+artifacts = ["src/vanam/web/static/**"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -43,3 +63,8 @@ select = ["E", "F", "W", "I", "B", "UP"]
 python_version = "3.11"
 ignore_missing_imports = true
 check_untyped_defs = true
+
+[tool.uv]
+# gradio 4.x (a PytorchWildlife dependency Vanam never uses) pins pillow<11, which would
+# downgrade the whole lock to pillow 10.4.0. Override it: Vanam's UI is its own FastAPI app.
+override-dependencies = ["pillow>=11", "ml-dtypes>=0.5.1"]  # >=11: escape gradio 4.x pin

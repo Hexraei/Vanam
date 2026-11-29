@@ -8,6 +8,7 @@ from pathlib import Path
 
 from vanam.config import CONFIG_FILE, Config, load_config, render_default_config
 from vanam.db.repo import connect, migrate
+from vanam.species import ensure_seeded
 
 DB_FILE = "vanam.sqlite"
 FOLDERS = ("originals", "frames", "exports", "calibration", "logs", "backups", "quarantine")
@@ -64,6 +65,7 @@ def open_project(root: str | Path) -> Project:
     config = load_config(root)
     conn = connect(root / DB_FILE)
     migrate(conn)
+    ensure_seeded(conn)
     for folder in FOLDERS:
         (root / folder).mkdir(exist_ok=True)
     return Project(root=root, config=config, conn=conn)

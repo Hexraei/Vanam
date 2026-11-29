@@ -14,3 +14,5 @@ build/
 *.sqlite-shm
 demo/
 projects/
+src/vanam/web/static/
+frontend/node_modules/
