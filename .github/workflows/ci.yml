@@ -32,9 +32,18 @@ jobs:
       - run: npm --prefix frontend run check
       - run: npm --prefix frontend test -- --run
       - run: npm --prefix frontend run build
-      - name: Playwright smoke (Linux)
-        if: runner.os == 'Linux'
+      - name: Install Playwright browser
         working-directory: frontend
-        run: |
-          npx playwright install --with-deps chromium
-          npm run e2e
+        run: npx playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
+      # End-to-end on both: the field laptops run Windows, where path, lock and SQLite
+      # behaviour differ from Linux.
+      - name: Playwright end-to-end
+        working-directory: frontend
+        run: npm run e2e
+      - name: Keep the Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-${{ matrix.os }}
+          path: frontend/playwright-report
+          if-no-files-found: ignore
