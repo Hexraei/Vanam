@@ -81,22 +81,38 @@ def queue_events(proj: Project, *, state: str = "pending", role: str | None = No
             ORDER BY {PRIORITY_ORDER}, e.start_utc IS NULL, e.start_utc, e.id""",
         (run_id, state, camera, camera)).fetchall()
     hide_restricted = not may_view_restricted(role)
+    return [_queue_item(proj, r) for r in rows
+            if not (hide_restricted and event_is_restricted(proj.conn, r["id"]))]
+
+
+def events_as_queue(proj: Project, event_ids: list[int], *, role: str | None = None,
+                    camera: str | None = None) -> list[QueueItem]:
+    """Queue items for the given events in the given order, with the same role filter."""
+    hide_restricted = not may_view_restricted(role)
     out = []
-    for r in rows:
-        if hide_restricted and event_is_restricted(proj.conn, r["id"]):
+    for eid in event_ids:
+        r = proj.conn.execute(
+            "SELECT e.*, c.code AS camera_code FROM event e LEFT JOIN camera c "
+            "ON c.id = e.camera_id WHERE e.id=? AND (? IS NULL OR c.code = ?)",
+            (eid, camera, camera)).fetchone()
+        if r is None or (hide_restricted and event_is_restricted(proj.conn, eid)):
             continue
-        top = proj.conn.execute(
-            "SELECT label, fused_score FROM event_suggestion WHERE event_id=? ORDER BY rank "
-            "LIMIT 1", (r["id"],)).fetchone()
-        out.append(QueueItem(
-            event_id=r["id"], priority_class=r["priority_class"],
-            review_state=r["review_state"], start_utc=r["start_utc"],
-            camera_code=r["camera_code"], time_unknown=bool(r["time_unknown"]),
-            has_person=bool(r["has_person"]), has_vehicle=bool(r["has_vehicle"]),
-            analysis_coverage=r["analysis_coverage"],
-            top_label=top["label"] if top else None,
-            top_score=top["fused_score"] if top else None))
+        out.append(_queue_item(proj, r))
     return out
+
+
+def _queue_item(proj: Project, r: sqlite3.Row) -> QueueItem:
+    top = proj.conn.execute(
+        "SELECT label, fused_score FROM event_suggestion WHERE event_id=? ORDER BY rank "
+        "LIMIT 1", (r["id"],)).fetchone()
+    return QueueItem(
+        event_id=r["id"], priority_class=r["priority_class"],
+        review_state=r["review_state"], start_utc=r["start_utc"],
+        camera_code=r["camera_code"], time_unknown=bool(r["time_unknown"]),
+        has_person=bool(r["has_person"]), has_vehicle=bool(r["has_vehicle"]),
+        analysis_coverage=r["analysis_coverage"],
+        top_label=top["label"] if top else None,
+        top_score=top["fused_score"] if top else None)
 
 
 def _latest_action(conn: sqlite3.Connection, event_id: int) -> sqlite3.Row | None:
