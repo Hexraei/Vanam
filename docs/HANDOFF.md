@@ -147,9 +147,9 @@ grouping, review, restricted-role view, edge-case handling. It is not an accurac
   is reported by the peer and was not reproduced here. No India-specific accuracy exists.
   The stock classifier path applies no geofence (the `country` setting does not filter).
 - **Licences:** D-043 corrected 29 Nov: yolov5 is GPL-3.0, ultralytics AGPL-3.0 (not imported
-  by Vanam); MDV6 weights are CC BY 4.0 on Zenodo. Obligations arise on distribution, not on
-  hosting. Do not ship bundles or installers of the stock extra; source-only is safe. Not
-  legal advice.
+  by Vanam); MDV6 weights are CC BY 4.0 on Zenodo. Obligations depend on modification and combination and are
+  not resolved here. Do not ship bundles or installers of the stock extra; keep source notices. Not
+  legal clearance.
 - **Thresholds:** `classify_min_conf`, `protection_conf`, `suggest_min_score` and event gap are
   development placeholders (`placeholder_thresholds_accepted`).
 
