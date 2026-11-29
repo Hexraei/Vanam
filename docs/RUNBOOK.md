@@ -127,7 +127,8 @@ exact "camera shows / actual" pair.
       frame and thumbnail routes all check server-side (404/403).
 - [x] Blind second review from a persisted, append-only sample.
 - [x] Fully offline bundle; Playwright at 1366x768 with axe checks (no violations).
-- [ ] Usability session with rangers and a range officer (time per event, errors).
+- [ ] Usability session with rangers and a range officer (time per event, errors). Pack
+      prepared in `docs/usability/` (not yet run; real-camera checks pending authorised data).
 - [ ] Native-reviewed Tamil rendering. TA values deliberately remain English placeholders.
 
 ### G3 Video and events (M4)
