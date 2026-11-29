@@ -1,6 +1,7 @@
 import { Navigate, createBrowserRouter } from 'react-router'
 import { Login } from '../pages/Login'
-import { RequireSession, ReviewPlaceholder } from './RequireSession'
+import { Queue } from '../pages/Queue'
+import { RequireSession } from './RequireSession'
 import { Shell } from './Shell'
 
 export const router = createBrowserRouter([
@@ -11,7 +12,7 @@ export const router = createBrowserRouter([
       element: <Shell />,
       children: [
         { index: true, element: <Navigate to="/review" replace /> },
-        { path: '/review', element: <ReviewPlaceholder /> },
+        { path: '/review', element: <Queue /> },
         { path: '*', element: <Navigate to="/review" replace /> },
       ],
     }],
