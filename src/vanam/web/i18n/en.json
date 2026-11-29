@@ -105,5 +105,8 @@
   "import_summary_protection": "{n} involve people or vehicles; only the protection team can see them",
   "import_summary_in_review": "{n} are now waiting in the review queue",
   "import_summary_partial": "Some files were left out; you can retry after fixing the card.",
-  "import_empty": "No imports yet."
+  "import_empty": "No imports yet.",
+  "import_state_done_issues": "Done, some files left out",
+  "import_summary_unreadable": "{n} files could not be read; they are not in any event",
+  "import_summary_partly": "{n} events are only partly analysed"
 }

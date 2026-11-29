@@ -135,3 +135,14 @@ def test_worker_runs_a_submitted_import(project, card):
     assert all(s["state"] in terminal for s in view["steps"])
     summary = view["summary"]
     assert summary["copied"] >= 1 and summary["new_events"] >= 1
+
+    # The fixture card carries files Vanam cannot read (a corrupt JPEG, undecodable
+    # videos): the job finishes, but they must stay visible as problems and the import
+    # must offer a retry - never a clean green "done".
+    assert summary["not_processed"] >= 1
+    unreadable = [p for p in view["problems"] if p["state"] == "not_analysed"]
+    assert unreadable and all(p["error"] for p in unreadable)
+    assert view["can_retry"]
+    retried = client.post(f"/api/imports/{job['id']}/retry", headers=csrf)
+    assert retried.status_code == 200
+    assert retried.json()["state"] == "queued"

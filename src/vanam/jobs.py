@@ -308,8 +308,14 @@ def summary(project: Project, batch_id: int) -> dict:
            FROM batch_event b JOIN event e ON e.id = b.event_id WHERE b.batch_id = ?""",
         (batch_id,)).fetchone()
     status = conn.execute("SELECT status FROM import_batch WHERE id=?", (batch_id,)).fetchone()[0]
+    # Copied but never processed (undecodable photo, unreadable video): the operator must
+    # see these. Content-identical duplicates are represented by their twin, not lost.
+    not_processed = conn.execute(
+        "SELECT count(*) FROM capture WHERE batch_id=? AND state='imported' "
+        "AND was_duplicate_content=0", (batch_id,)).fetchone()[0]
     return {
         "copied": files.get("copied_verified", 0),
+        "not_processed": not_processed,
         "already_had": files.get("duplicate", 0),
         "not_media": files.get("skipped_type", 0),
         "problems": sum(files.get(s, 0) for s in PROBLEM_STATES),
@@ -336,6 +342,20 @@ def job_view(project: Project, job_id: int) -> dict:
             f"SELECT source_relpath, state, error FROM ingest_file WHERE batch_id=? AND state IN "
             f"({','.join('?' * len(PROBLEM_STATES))}) ORDER BY source_relpath LIMIT 200",
             (batch_id, *PROBLEM_STATES))]
+    unprocessed = 0
+    if batch_id is not None:
+        unprocessed = conn.execute(
+            "SELECT count(*) FROM capture WHERE batch_id=? AND state='imported' "
+            "AND was_duplicate_content=0", (batch_id,)).fetchone()[0]
+        problems += [
+            {"file": r[0], "state": "not_analysed",
+             "error": ("the video frames could not be read" if r[1] == "video"
+                       else "the file could not be decoded")}
+            for r in conn.execute(
+                "SELECT c.original_relpath, m.kind FROM capture c "
+                "JOIN media m ON m.id=c.media_id WHERE c.batch_id=? AND c.state='imported' "
+                "AND c.was_duplicate_content=0 ORDER BY c.original_relpath LIMIT 200",
+                (batch_id,))]
     partial = batch is not None and batch["status"] == "partial"
     return {
         "id": job["id"], "state": job["state"], "source": params["source"],
@@ -345,7 +365,8 @@ def job_view(project: Project, job_id: int) -> dict:
         "waiting": progress.get("waiting"), "batch_id": batch_id,
         "steps": [{"name": s, **progress["steps"].get(s, {"state": "pending"})} for s in STEPS],
         "summary": progress.get("summary"), "problems": problems,
-        "can_retry": job["state"] == "failed" or (job["state"] == "done" and partial),
+        "can_retry": job["state"] == "failed"
+        or (job["state"] == "done" and (partial or unprocessed > 0)),
     }
 
 

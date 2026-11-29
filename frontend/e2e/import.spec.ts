@@ -24,11 +24,14 @@ test('range officer imports a card and sees it prepared', async ({ page }) => {
   await page.getByLabel(/note/i).fill('North ridge')
   await page.getByRole('button', { name: /import and prepare/i }).click()
   // The background worker copies, analyses and groups the card; the page polls to done.
+  // The fixture card includes unreadable files, so the honest end state flags them.
   const cardEntry = page.locator('li', { hasText: 'North ridge' })
-  await expect(cardEntry.getByText('Done', { exact: true })).toBeVisible({ timeout: 75_000 })
+  await expect(cardEntry.getByText('Done, some files left out')).toBeVisible({ timeout: 75_000 })
   await expect(cardEntry.getByText(/new photos copied and checked/)).toBeVisible()
+  await expect(cardEntry.getByText(/could not be read; they are not in any event/)).toBeVisible()
   await expect(cardEntry.getByText(/new events formed/)).toBeVisible()
   await expect(cardEntry.getByText(/waiting in the review queue/)).toBeVisible()
+  await expect(cardEntry.getByRole('button', { name: 'Retry' })).toBeVisible()
 })
 
 test('rangers cannot open the cards page API', async ({ page }) => {
