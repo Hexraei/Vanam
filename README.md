@@ -32,9 +32,11 @@ what matters. Insert an SD card, get a review-ready worklist.
 - `vanam group`: groups captures into events per camera using `events.event_gap_seconds`
   (required; 300 s is a development placeholder, not a validated value), then fuses detections
   into ranked event suggestions (fuse_v1). Thresholds in `[fusion]` are placeholders.
-- `vanam serve`: the local review app. Log in with a `vanam user add` account, then work the
-  queue: protection events first, Accept / Correct / Skip / Mark empty / Undo, all append-only.
-  English UI, EN/TA catalog scaffolding and reviewed-source English species names.
+- `vanam serve`: the local review app (React frontend + JSON API). Needs the frontend built
+  once (`npm --prefix frontend ci && npm --prefix frontend run build`, Node 24, builder only).
+  Log in with a `vanam user add` account and work the queue by keyboard: protection events
+  first, Confirm / Wrong / Empty / Skip with Undo, all append-only. English UI, EN/TA catalog
+  scaffolding and reviewed-source English species names.
   Tamil values remain English placeholders until native review; no Tamil translation claimed.
 - `vanam archive` / `archive-restore` / `audit-sample` / `audit-record` / `audit-report`:
   auto-archive preview and apply, per-event restore, and audit sampling of archived frames.

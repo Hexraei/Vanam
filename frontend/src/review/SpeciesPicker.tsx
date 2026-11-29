@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { api } from '../api/client'
 import type { LabelView } from '../api/types'
@@ -24,6 +24,10 @@ export function SpeciesPicker({ mode, onPick, onCantTell, onClose }: {
   const [q, setQ] = useState('')
   const [active, setActive] = useState(0)
   const [count, setCount] = useState('')
+  const box = useRef<HTMLDivElement>(null)
+
+  // Opened below a long suggestion list, the picker would sit under the fold.
+  useEffect(() => { box.current?.scrollIntoView?.({ block: 'nearest' }) }, [])
 
   useEffect(() => {
     const timer = setTimeout(() => { setQ(text.trim()); setActive(0) }, DEBOUNCE_MS)
@@ -52,7 +56,7 @@ export function SpeciesPicker({ mode, onPick, onCantTell, onClose }: {
   const optionId = (i: number) => `${listId}-${i}`
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-accent/40 bg-surface p-2 shadow-sm">
+    <div ref={box} className="flex flex-col gap-2 rounded-lg border border-accent/40 bg-surface p-2 shadow-sm">
       <div className="flex gap-2">
         <input role="combobox" aria-label={title} placeholder={title} autoFocus value={text}
                aria-expanded={results.length > 0} aria-controls={listId} aria-autocomplete="list"

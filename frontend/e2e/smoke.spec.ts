@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 
 const ORIGIN = 'http://127.0.0.1:8091'
 
-// Enter via /review: until Task 14 retires them, the old server-rendered pages own /login.
+// Enter via /review: the SPA sends a signed-out user to its login page.
 async function openLogin(page: import('@playwright/test').Page) {
   await page.goto('/review')
   await expect(page.getByRole('button', { name: /log in/i })).toBeVisible()
