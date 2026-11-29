@@ -113,3 +113,108 @@ def load_package(root: Path, role: str) -> Any:
                          source_url=data['base_model']['source_url'])
     component.info = lambda: info
     return component
+
+
+SCAFFOLD_MANIFEST: dict[str, Any] = {
+    'manifest_version': 1,
+    'role': 'classifier',
+    'name': 'TO_FILL',
+    'version': 'TO_FILL',
+    'base_model': {'name': 'TO_FILL', 'source_url': 'TO_FILL', 'base_version': 'TO_FILL'},
+    'input': {'type': 'crop', 'crop_padding_fraction': 0, 'resize': [0, 0], 'color': 'RGB'},
+    'label_set_id': 'TO_FILL',
+    'weights': [{'file': 'weights/model.pt',
+                 'sha256': '0' * 64}],
+    'runtime': {'framework': 'TO_FILL', 'framework_version': 'TO_FILL',
+                'python_version': 'TO_FILL'},
+    'license': {'weights': 'TO_FILL', 'use_restriction': None},
+    'training_data_summary': 'TO_FILL: sources, size, licences, any non-commercial sources',
+    'eval_data_summary': 'TO_FILL: held-out data description',
+    'created_by': 'TO_FILL',
+    'created_at': 'TO_FILL',
+}
+
+_LICENSE_TEMPLATE = """# Licence notes
+
+## Weights licence
+TO_FILL: the licence of the fine-tuned weights themselves.
+
+## Training data licences
+TO_FILL: every dataset used, with its licence. State clearly whether ANY source is
+non-commercial or share-alike.
+
+## Restrictions
+TO_FILL: any use restrictions that apply (e.g. non-commercial, evaluation only).
+"""
+
+_EVAL_TEMPLATE = """# Held-out evaluation report
+
+## Data
+TO_FILL: what held-out data this used, size, source, split rule.
+
+## Method
+TO_FILL: how it was run (hardware, batching, thresholds).
+
+## Results
+TO_FILL: headline numbers with sample sizes. State these are your own held-out
+measurements, not field-validated accuracy.
+
+## Caveats
+TO_FILL: known failure modes, classes with weak support, domain shift risks.
+
+Held-out per-sample predictions for Vanam's calibration tooling go in
+eval/predictions.jsonl (one JSON object per line).
+"""
+
+
+def scaffold_package(root: Path, role: str) -> Path:
+    """Write a fill-in package skeleton (docs/CONTEXT.md 7.3). Refuses non-empty dirs."""
+    if role not in ('detector', 'classifier'):
+        raise ModelUnavailable('scaffold role must be detector or classifier')
+    root = root.resolve()
+    if root.exists() and any(root.iterdir()):
+        raise ModelUnavailable(f'refusing to scaffold into non-empty directory: {root}')
+    (root / 'weights').mkdir(parents=True, exist_ok=True)
+    (root / 'eval').mkdir(exist_ok=True)
+    manifest = json.loads(json.dumps(SCAFFOLD_MANIFEST))
+    manifest['role'] = role
+    if role == 'detector':
+        del manifest['label_set_id']
+        manifest['input'] = {'type': 'full_image', 'resize': [0, 0], 'color': 'RGB'}
+        manifest['output_categories'] = ['animal', 'person', 'vehicle']
+    else:
+        (root / 'labels.json').write_text(
+            json.dumps(['TO_FILL_taxon_string'], indent=2) + '\n', encoding='utf-8')
+    (root / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n',
+                                        encoding='utf-8')
+    (root / 'LICENSE_NOTES.md').write_text(_LICENSE_TEMPLATE, encoding='utf-8')
+    (root / 'eval' / 'report.md').write_text(_EVAL_TEMPLATE, encoding='utf-8')
+    return root
+
+
+def preflight_report(root: Path, role: str | None = None) -> dict[str, Any]:
+    """Project-free package check. Hard failures block register; warnings do not."""
+    problems: list[str] = []
+    warnings: list[str] = []
+    data: dict[str, Any] | None = None
+    try:
+        data = inspect_package(root, role)
+    except ModelUnavailable as e:
+        problems.append(str(e))
+    if data is not None:
+        report = root / 'eval' / 'report.md'
+        try:
+            text = report.read_text(encoding='utf-8')
+            if not text.strip() or 'TO_FILL' in text:
+                warnings.append('eval/report.md is empty or still has TO_FILL sections')
+        except OSError:
+            warnings.append('eval/report.md missing (held-out evaluation is expected)')
+        if not (root / 'eval' / 'predictions.jsonl').is_file():
+            warnings.append('eval/predictions.jsonl missing (held-out predictions help '
+                            'local calibration tooling)')
+        if not data['runtime'].get('adapter'):
+            warnings.append("manifest runtime.adapter is not set; activation needs a "
+                            "tested adapter value (e.g. 'vanam-mdv6-rtdetr' or "
+                            "'vanam-speciesnet') - coordinate before filling it")
+    return {'ok': not problems, 'problems': problems, 'warnings': warnings,
+            'manifest': data}

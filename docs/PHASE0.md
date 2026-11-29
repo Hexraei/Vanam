@@ -100,7 +100,10 @@ reviewer records `vanam second-review EVENT_ID LABELS USER` with authentication.
 Agreement is recorded, disagreement invalidates affected snapshots. Check `vanam dataset-invalidations` before reusing earlier snapshots.
 Send no data to the model owner without separate department permission.
 
-Sutharshan owns training and its method/data/licence report. Register a delivered
+Sutharshan owns training and its method/data/licence report. `vanam model scaffold DIR
+--role detector|classifier` writes the fill-in package skeleton (docs/CONTEXT.md 7.3),
+and `vanam model preflight PACKAGE` validates a package with no project or database
+touched, so a delivery can be checked before it reaches any project. Register a delivered
 stock-compatible package with `vanam model register PACKAGE`. Generate trusted
 predictions with `vanam model predict CANDIDATE OFFICER`: it runs the registered
 allowlisted package on frozen test frames (animal boxes, whole-image fallback) and
