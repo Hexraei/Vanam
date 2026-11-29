@@ -191,7 +191,7 @@ uv sync --extra stock
 mkdir -p weights
 curl -L -o weights/MDV6-apa-rtdetr-e.pth \
   "https://zenodo.org/records/15398270/files/MDV6-apa-rtdetr-e.pth?download=1"
-python -c "import kagglehub; kagglehub.model_download('google/speciesnet/pyTorch/default')"
+python -c "import kagglehub; kagglehub.model_download('google/speciesnet/pyTorch/v4.0.3b/1')"
 # copy the downloaded folder into the project, e.g. weights/speciesnet
 ```
 
