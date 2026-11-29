@@ -854,6 +854,43 @@ model_app = typer.Typer(no_args_is_help=True, help="Manual candidate registry an
 app.add_typer(model_app, name="model")
 
 
+@model_app.command("scaffold")
+def model_scaffold_cmd(directory: Path,
+                       role: Annotated[str, typer.Option(help="detector or classifier")]) -> None:
+    """Write a fill-in model package skeleton (docs/CONTEXT.md 7.3). No project needed."""
+    from vanam.models.package import scaffold_package
+    from vanam.models.registry import ModelUnavailable
+
+    try:
+        root = scaffold_package(directory, role)
+    except ModelUnavailable as e:
+        raise _fail(str(e)) from e
+    typer.echo(f"Package skeleton written to {root}")
+    typer.echo("Fill every TO_FILL, add weights, then run: vanam model preflight "
+               f"{root}")
+
+
+@model_app.command("preflight")
+def model_preflight_cmd(package: Path,
+                        role: Annotated[str | None, typer.Option(
+                            help="expected role: detector or classifier")] = None) -> None:
+    """Validate a model package before register; no project or database touched."""
+    from vanam.models.package import preflight_report
+
+    report = preflight_report(package, role)
+    for problem in report['problems']:
+        typer.echo(f"FAIL {problem}")
+    for warning in report['warnings']:
+        typer.echo(f"warn {warning}")
+    if not report['ok']:
+        raise _fail("preflight failed; fix the FAIL lines before vanam model register")
+    data = report['manifest']
+    typer.echo(f"preflight ok: {data['role']} {data['name']} {data['version']}; "
+               f"{len(data['weights'])} weight file(s) hash-verified")
+    typer.echo("next: vanam model register PACKAGE inside a project, then the "
+               "evaluate/activate flow (officer auth + licence attestation).")
+
+
 @model_app.command("register")
 def model_register_cmd(ctx: typer.Context, package: Path) -> None:
     """Validate manifest/hashes, then register. Licence chain stays unapproved."""
