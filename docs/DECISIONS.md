@@ -431,6 +431,24 @@ Facts (verified 2026-11-29 against the installed stock extra):
 - The model weights themselves are Apache-2.0 (MDV6 from Zenodo; SpeciesNet from
   google/cameratrapai) with sha256 hashes pinned in docs/RUNBOOK.md.
 
+Correction (2026-11-29, checked against primary sources): yolov5 7.0.10 is **GPL-3.0**, not
+AGPL-3.0. PyPI lists "GPL" and the pip package repo's LICENSE (fcakyon/yolov5-pip) is the GNU
+GPL v3 text. ultralytics is AGPL-3.0 (its repo LICENSE). Obligations as the licence texts
+state them (not legal advice):
+- Both licences bite on conveying (distributing) a covered work, not on private use. Handing
+  someone a bundle or image that contains yolov5/ultralytics means offering their source under
+  their licence, and the combined work must meet the GPL/AGPL terms.
+- AGPL section 13 (network use) applies only if you MODIFY ultralytics; Vanam does not modify or
+  import it (D-042). GPL-3.0 has no network clause, so hosting the demo for users does not by
+  itself convey yolov5.
+- yolov5 is imported at runtime by the classifier path, so a distributed Vanam build that
+  includes it would need to be offered under GPL-compatible terms. Apache-2.0 (Vanam) is
+  one-way compatible with GPLv3.
+- Weights: Zenodo lists MDV6 under CC BY 4.0, which differs from the Apache-2.0 stated above;
+  attribution is required either way. Treat the weight licence as CC BY 4.0 until verified.
+Practical rule until a decision: do not distribute installers, images or the stock extra
+bundled. Source-only distribution with the licence notices is the simplest route.
+
 What this does and does not mean:
 
 - Vanam's own code is Navin's; the AGPL question is about distributing/operating a
