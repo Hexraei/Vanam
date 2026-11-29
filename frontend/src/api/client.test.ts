@@ -28,6 +28,15 @@ describe('api client', () => {
     expect(handler).toHaveBeenCalledWith('/review/7')
   })
 
+  it('401 keeps the query string so second review stays blind after login', async () => {
+    vi.stubGlobal('fetch', respond(401, { detail: 'log in required' }))
+    const handler = vi.fn()
+    setUnauthorizedHandler(handler)
+    window.history.pushState({}, '', '/review/7?mode=second_review')
+    await expect(api.get('/api/events/7?mode=second_review')).rejects.toBeInstanceOf(ApiError)
+    expect(handler).toHaveBeenCalledWith('/review/7?mode=second_review')
+  })
+
   it('quiet 401 does not redirect', async () => {
     vi.stubGlobal('fetch', respond(401, {}))
     const handler = vi.fn()

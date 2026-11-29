@@ -36,6 +36,13 @@ def resolve_decision(kind: str, suggestions: list[tuple[int, str]], labels: list
         return "reject", [], list(wrong_ids)
     if not labels:
         raise ReviewError("pick at least one species")
+    unique: dict[str, str] = {}
+    for label in labels:
+        unique.setdefault(canonical_key(label), label)
+    labels = list(unique.values())
+    rejected = {canonical_key(label) for sid, label in suggestions if sid in wrong_ids}
+    if rejected & set(unique):
+        raise ReviewError("a species you marked wrong cannot also be saved as the answer")
     suggested = {canonical_key(label) for _, label in suggestions}
     only_suggested = all(canonical_key(label) in suggested for label in labels)
     action = ("accept" if only_suggested and not wrong_ids and detection_id is None

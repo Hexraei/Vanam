@@ -62,3 +62,15 @@ def test_wrong_id_must_be_a_suggestion_of_this_event():
 def test_unknown_kind_refused():
     with pytest.raises(ReviewError):
         resolve_decision("accept_all", SUGG, ["axis axis"], [], None)
+
+
+def test_label_matching_a_rejected_suggestion_is_refused():
+    sugg = [(11, AXIS_SPECIESNET)]
+    with pytest.raises(ReviewError, match="marked wrong"):
+        resolve_decision("confirm", sugg, ["axis axis"], [11], None)
+
+
+def test_labels_are_deduplicated_by_canonical_key():
+    sugg = [(11, AXIS_SPECIESNET)]
+    assert resolve_decision("confirm", sugg, [AXIS_SPECIESNET, "axis axis"], [], None) == (
+        "accept", [AXIS_SPECIESNET], [])
