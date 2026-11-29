@@ -295,6 +295,20 @@ def test_person_detection_marks_capture_restricted(ingested):
     assert scalar(ingested, "SELECT count(*) FROM capture WHERE restricted=1") > 0
 
 
+class LowConfPersonDetector(MockDetector):
+    """A junk person proposal like stock detectors emit on every frame (below the floor)."""
+    def detect(self, image_paths):
+        out = super().detect(image_paths)
+        from vanam.models.api import Det
+        return [DetectResult(path=r.path, detections=[Det("person", 0.05, 0.1, 0.1, 0.2, 0.2)])
+                for r in out]
+
+
+def test_sub_floor_person_proposal_does_not_restrict(ingested):
+    analyze(ingested, actor="t", detector=LowConfPersonDetector())
+    assert scalar(ingested, "SELECT count(*) FROM capture WHERE restricted=1") == 0
+
+
 def test_animal_only_detections_leave_capture_unrestricted(ingested):
     analyze(ingested, actor="t")  # mock detector rolls are 85% animal but may vary
     restricted = scalar(ingested, "SELECT count(*) FROM capture WHERE restricted=1")
@@ -302,4 +316,4 @@ def test_animal_only_detections_leave_capture_unrestricted(ingested):
         ingested,
         "SELECT count(DISTINCT c.id) FROM capture c JOIN frame f ON f.media_id=c.media_id "
         "JOIN detection d ON d.frame_id=f.id "
-        "WHERE d.category IN ('person','vehicle')")
+        "WHERE d.category IN ('person','vehicle') AND d.conf >= 0.2")
