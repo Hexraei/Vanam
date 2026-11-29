@@ -246,3 +246,20 @@ def test_worker_ingests_a_browser_upload(project, card):
             view = client.get(f"/api/imports/{job['id']}").json()
     assert view["state"] == "done", view.get("error")
     assert view["summary"]["copied"] >= 4
+
+
+def test_waiting_captures_are_not_listed_as_undecodable_mid_run(project, card):
+    """Mid-run, captures not yet analysed are 'imported'; they must not show up as
+    "could not be decoded" until the analyse step has actually finished."""
+    from vanam.ingest.run import ingest
+    from vanam.jobs import job_view, submit_import
+
+    ingest(project, card.root, record_job=False)
+    job_id, _ = submit_import(project, source=str(card.root), camera=None, label=None,
+                              user_id=None)
+    batch_id = project.conn.execute("SELECT max(id) FROM import_batch").fetchone()[0]
+    project.conn.execute("UPDATE job SET batch_id=?, state='running' WHERE id=?",
+                         (batch_id, job_id))
+    project.conn.commit()
+    view = job_view(project, job_id)
+    assert not [p for p in view["problems"] if p["state"] == "not_analysed"]
