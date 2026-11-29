@@ -6,6 +6,7 @@ import { api, setCsrf } from '../api/client'
 import { useCatalog, useStatus } from '../api/queries'
 import type { Lang } from '../api/types'
 import { useT } from '../i18n/useT'
+import { UndoToast } from '../review/UndoToast'
 import { MockStrip } from './MockStrip'
 import { RAIL } from './rail'
 
@@ -28,9 +29,9 @@ function LanguageMenu({ current }: { current: Lang }) {
     </Menu.Item>)
   return (
     <Menu.Root>
-      <Menu.Trigger aria-label="Language"
-        className="flex min-h-11 items-center gap-1 rounded-md px-2 hover:bg-accent-soft">
+      <Menu.Trigger className="flex min-h-11 items-center gap-1 rounded-md px-2 hover:bg-accent-soft">
         <Languages aria-hidden className="size-4" />
+        <span className="sr-only">Language</span>
         {current.toUpperCase()}
         <ChevronDown aria-hidden className="size-4" />
       </Menu.Trigger>
@@ -78,12 +79,14 @@ export function Shell() {
   const items = RAIL.filter((i) => i.roles.includes(status.user.role))
   return (
     <div className="flex h-dvh flex-col">
-      {status.mock && <MockStrip />}
-      <header className="flex h-14 shrink-0 items-center gap-4 border-b border-line bg-surface px-4">
-        <span className="font-semibold text-accent">Vanam</span>
-        <span className="ml-auto text-muted">{t('left', { n: status.pending })}</span>
-        <LanguageMenu current={status.user.ui_lang} />
-        <UserMenu name={status.user.name} />
+      <header className="shrink-0">
+        {status.mock && <MockStrip />}
+        <div className="flex h-14 items-center gap-4 border-b border-line bg-surface px-4">
+          <h1 className="font-semibold text-accent">Vanam</h1>
+          <span className="ml-auto text-muted">{t('left', { n: status.pending })}</span>
+          <LanguageMenu current={status.user.ui_lang} />
+          <UserMenu name={status.user.name} />
+        </div>
       </header>
       <div className="flex min-h-0 flex-1">
         <nav className="flex w-20 shrink-0 flex-col items-center gap-1 border-r border-line bg-surface py-3">
@@ -97,5 +100,6 @@ export function Shell() {
         </nav>
         <main className="min-w-0 flex-1 overflow-auto"><Outlet /></main>
       </div>
+      <UndoToast />
     </div>)
 }

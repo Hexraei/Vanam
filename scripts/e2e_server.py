@@ -32,7 +32,7 @@ def build(workdir: Path):  # noqa: ANN201 - returns vanam.project.Project
     root = init_project(workdir / "project", name="E2E Demo")
     toml = root / "vanam.toml"
     toml.write_text(toml.read_text(encoding="utf-8").replace(
-        "# event_gap_seconds = 300", "event_gap_seconds = 300").replace(
+        "# event_gap_seconds = 300", "event_gap_seconds = 30").replace(
         "placeholder_thresholds_accepted = false",
         "placeholder_thresholds_accepted = true"), encoding="utf-8")
     project = open_project(root)

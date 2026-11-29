@@ -1,5 +1,7 @@
 {
-  "_meta": {"status": "source catalog"},
+  "_meta": {
+    "status": "source catalog"
+  },
   "app_queue": "Queue",
   "log_in": "Log in",
   "log_out": "Log out",
@@ -52,5 +54,6 @@
   "prio_low": "Low",
   "start": "Start",
   "all_cameras": "All cameras",
-  "camera": "Camera"
+  "camera": "Camera",
+  "count": "Count"
 }
