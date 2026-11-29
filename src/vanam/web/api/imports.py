@@ -137,7 +137,7 @@ async def upload_import(request: Request,
                         camera: str | None = Form(default=None),  # noqa: B008
                         label: str | None = Form(default=None)) -> dict:
     """Upload photos/videos from this device, stage them, and queue the same prepare job a
-    card import runs. Files land in a fresh upload-<id> folder beside the project, not inside.
+    card import runs. Files land in a fresh upload-<id> folder beside the project."""
     web = web_of(request)
     if len(files) > MAX_UPLOAD_FILES:
         raise HTTPException(status_code=400,
