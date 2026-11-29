@@ -59,6 +59,7 @@ export type ImportStepState = 'pending' | 'running' | 'done' | 'skipped' | 'prob
 export interface ImportStep { name: ImportStepName, state: ImportStepState }
 export interface ImportSummary {
   copied: number, already_had: number, not_media: number, problems: number, partial: boolean,
+  not_processed: number,
   new_events: number, protection_events: number, events_in_review: number,
   events_not_fully_analysed: number
 }

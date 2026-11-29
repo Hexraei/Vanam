@@ -15,7 +15,7 @@ function job(over: Partial<ImportJob> = {}): ImportJob {
     steps: [{ name: 'copy', state: 'done' }, { name: 'frames', state: 'skipped' },
             { name: 'analyse', state: 'done' }, { name: 'group', state: 'done' }],
     summary: { copied: 34, already_had: 2, not_media: 0, problems: 0, partial: false,
-               new_events: 3, protection_events: 1, events_in_review: 3,
+               not_processed: 0, new_events: 3, protection_events: 1, events_in_review: 3,
                events_not_fully_analysed: 0 },
     problems: [], can_retry: false, ...over,
   }
@@ -55,6 +55,26 @@ describe('Cards', () => {
     expect(screen.getByText(/only the protection team can see them/)).toBeTruthy()
     expect(screen.getByText(/Copy photos/)).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+  })
+
+  it('flags a done import with unreadable files instead of a plain green Done', async () => {
+    stubApi([job({
+      steps: [{ name: 'copy', state: 'done' }, { name: 'frames', state: 'problem' },
+              { name: 'analyse', state: 'problem' }, { name: 'group', state: 'done' }],
+      summary: { copied: 34, already_had: 2, not_media: 0, problems: 0, partial: false,
+                 not_processed: 2, new_events: 3, protection_events: 1, events_in_review: 3,
+                 events_not_fully_analysed: 1 },
+      problems: [{ file: 'DCIM/101MEDIA/IMG_9001.JPG', state: 'not_analysed',
+                   error: 'the file could not be decoded' }],
+      can_retry: true,
+    })])
+    renderWith(<Cards />, { session: officer })
+    expect(await screen.findByText('Done, some files left out')).toBeTruthy()
+    expect(screen.queryByText('Done', { exact: true })).toBeNull()
+    expect(screen.getByText('2 files could not be read; they are not in any event')).toBeTruthy()
+    expect(screen.getByText('1 events are only partly analysed')).toBeTruthy()
+    expect(screen.getByText('IMG_9001.JPG', { exact: false })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy()
   })
 
   it('shows the error and a working Retry for a failed import', async () => {

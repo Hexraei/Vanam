@@ -40,10 +40,14 @@ function SummaryLines({ summary }: { summary: ImportSummary }) {
     summary.already_had > 0 ? t('import_summary_already_had', { n: summary.already_had }) : null,
     summary.not_media > 0 ? t('import_summary_not_media', { n: summary.not_media }) : null,
     summary.problems > 0 ? t('import_summary_problems', { n: summary.problems }) : null,
+    summary.not_processed > 0
+      ? t('import_summary_unreadable', { n: summary.not_processed }) : null,
     t('import_summary_new_events', { n: summary.new_events }),
     summary.protection_events > 0
       ? t('import_summary_protection', { n: summary.protection_events }) : null,
     t('import_summary_in_review', { n: summary.events_in_review }),
+    summary.events_not_fully_analysed > 0
+      ? t('import_summary_partly', { n: summary.events_not_fully_analysed }) : null,
   ].filter((line): line is string => line !== null)
   return (
     <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-ink">
@@ -56,13 +60,18 @@ function JobCard({ job }: { job: ImportJob }) {
   const t = useT()
   const retry = useRetryImport()
   const title = job.label ?? basename(job.source)
-  const stateTone = job.state === 'done' ? 'accent' : job.state === 'failed' ? 'protect' : 'attn'
+  const hasIssues = job.steps.some((s) => s.state === 'problem')
+    || job.problems.length > 0 || (job.summary?.partial ?? false)
+  const stateTone = job.state === 'failed' ? 'protect'
+    : job.state === 'done' && !hasIssues ? 'accent' : 'attn'
+  const stateText = job.state === 'done' && hasIssues
+    ? t('import_state_done_issues') : t(`import_state_${job.state}`)
   return (
     <li className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
       <div className="flex flex-wrap items-center gap-2">
         <HardDriveDownload aria-hidden className="size-5 text-muted" />
         <h2 className="text-lg font-semibold text-ink">{title}</h2>
-        <Chip tone={stateTone}>{t(`import_state_${job.state}`)}</Chip>
+        <Chip tone={stateTone}>{stateText}</Chip>
         {job.camera && <Chip>{job.camera}</Chip>}
       </div>
       <p className="break-all text-sm text-muted">{job.source}</p>
