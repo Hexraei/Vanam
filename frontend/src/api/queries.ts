@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { ApiError, api, setCsrf } from './client'
-import type { Catalog, Lang, QueueRow, QueueState, Session, Status } from './types'
+import type { Catalog, EventDetail, Lang, QueueRow, QueueState, Session, Status } from './types'
 
 export function useSession() {
   return useQuery({
@@ -42,5 +42,13 @@ export function useQueue(state: QueueState, camera?: string) {
   return useQuery({
     queryKey: ['queue', state, camera ?? null],
     queryFn: () => api.get<QueueRow[]>(`/api/queue?${params}`),
+  })
+}
+
+export function useEvent(id: number, mode: 'review' | 'second_review') {
+  return useQuery({
+    queryKey: ['event', id, mode],
+    queryFn: () => api.get<EventDetail>(`/api/events/${id}${mode === 'review' ? '' : `?mode=${mode}`}`),
+    retry: false,
   })
 }
