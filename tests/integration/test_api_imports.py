@@ -185,7 +185,8 @@ def test_upload_stages_files_and_queues_job(impenv):
     body = resp.json()
     assert body["staged_files"] == 3
     staging = Path(body["job"]["source"])
-    assert staging.parent == project.root / "uploads"
+    assert staging.parent == project.root.parent / f"{project.root.name}-uploads"
+    assert not str(staging).startswith(str(project.root.resolve()) + "/")
     assert (staging / "IMG_0001.JPG").read_bytes() == b"\xff\xd8\xff jpeg-bytes"
     assert (staging / "IMG_0001 (2).JPG").read_bytes() == b"\xff\xd8\xff jpeg-bytes"
     # A path-traversal name is stripped to its basename and stays inside staging.
@@ -202,7 +203,7 @@ def test_upload_rejects_non_media(impenv):
     resp = client.post("/api/imports/upload",
                        files=[("files", ("notes.txt", b"hi", "text/plain"))], headers=csrf)
     assert resp.status_code == 400 and "notes.txt" in resp.json()["detail"]
-    uploads = project.root / "uploads"
+    uploads = project.root.parent / f"{project.root.name}-uploads"
     assert not uploads.exists() or list(uploads.iterdir()) == []
 
 
@@ -213,3 +214,35 @@ def test_upload_enforces_size_cap(impenv, monkeypatch):
     csrf = login(client)
     resp = client.post("/api/imports/upload", files=[_jpg("big.JPG")], headers=csrf)
     assert resp.status_code == 413
+
+
+def test_worker_ingests_a_browser_upload(project, card):
+    """Regression: uploads were staged inside the project and ingest refused them
+    ("overlaps the project folder"). A real upload must now run through the worker."""
+    import time
+
+    from vanam.cameras import add_camera
+    from vanam.config import load_config
+
+    toml = project.root / "vanam.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace(
+        "# event_gap_seconds = 300", "event_gap_seconds = 300").replace(
+        "placeholder_thresholds_accepted = false",
+        "placeholder_thresholds_accepted = true"), encoding="utf-8")
+    project.config = load_config(project.root)
+    add_user(project, "oviya", "range_officer", "oviya-password-1")
+    add_camera(project, "CAM-9", "North ridge")
+    files = [("files", (p.name, p.read_bytes(), "image/jpeg")) for p in card.images[:4]]
+    with TestClient(create_app(project)) as client:
+        csrf = login(client)
+        resp = client.post("/api/imports/upload", files=files,
+                           data={"camera": "CAM-9"}, headers=csrf)
+        assert resp.status_code == 201, resp.text
+        job = resp.json()["job"]
+        deadline = time.monotonic() + 60
+        view = client.get(f"/api/imports/{job['id']}").json()
+        while view["state"] in ("queued", "running") and time.monotonic() < deadline:
+            time.sleep(0.5)
+            view = client.get(f"/api/imports/{job['id']}").json()
+    assert view["state"] == "done", view.get("error")
+    assert view["summary"]["copied"] >= 4
