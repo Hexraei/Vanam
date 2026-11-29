@@ -1,0 +1,69 @@
+"""Throwaway demo project for Playwright: fixture card -> mock analysis -> events -> serve.
+
+Development only. It uses the mock models and accepts the placeholder thresholds; nothing it
+produces is a field result. Run: uv run python scripts/e2e_server.py [--port 8091]
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tests"))
+
+USERS = (("rani", "ranger"), ("perumal", "protection"), ("oviya", "range_officer"))
+
+
+def build(workdir: Path):  # noqa: ANN201 - returns vanam.project.Project
+    from fixtures.make_fixtures import build_card
+
+    from vanam.analyze import analyze
+    from vanam.cameras import add_camera
+    from vanam.config import load_config
+    from vanam.events.fusion import fuse_events
+    from vanam.events.grouping import group_events
+    from vanam.ingest.run import ingest
+    from vanam.project import init_project, open_project
+    from vanam.users import add_user
+
+    root = init_project(workdir / "project", name="E2E Demo")
+    toml = root / "vanam.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace(
+        "# event_gap_seconds = 300", "event_gap_seconds = 300").replace(
+        "placeholder_thresholds_accepted = false",
+        "placeholder_thresholds_accepted = true"), encoding="utf-8")
+    project = open_project(root)
+    project.config = load_config(root)
+    add_camera(project, "CAM-01", "Demo camera")
+    card = build_card(workdir / "card", seed=1)
+    ingest(project, card.root, camera="CAM-01", actor="e2e")
+    analyze(project, actor="e2e")
+    fuse_events(project, group_events(project, actor="e2e").run_id)
+    for name, role in USERS:
+        add_user(project, name, role, f"{name}-password-1", actor="e2e")
+    return project
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--port", type=int, default=8091)
+    args = parser.parse_args()
+
+    import uvicorn
+
+    from vanam.web.app import create_app
+
+    with tempfile.TemporaryDirectory(prefix="vanam-e2e-") as tmp:
+        project = build(Path(tmp))
+        try:
+            uvicorn.run(create_app(project), host="127.0.0.1", port=args.port,
+                        log_level="warning")
+        finally:
+            project.close()
+
+
+if __name__ == "__main__":
+    main()
