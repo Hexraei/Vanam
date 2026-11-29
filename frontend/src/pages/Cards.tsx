@@ -1,7 +1,7 @@
-import { HardDriveDownload, RotateCcw } from 'lucide-react'
+import { HardDriveDownload, RotateCcw, Upload, X } from 'lucide-react'
 import type { FormEvent } from 'react'
 import { useState } from 'react'
-import { useDetectedCards, useImports, useRetryImport, useSubmitImport } from '../api/queries'
+import { useDetectedCards, useImports, useRetryImport, useSubmitImport, useUploadImport } from '../api/queries'
 import type { ImportJob, ImportStep, ImportSummary } from '../api/types'
 import { useT } from '../i18n/useT'
 import { Chip } from '../ui/Chip'
@@ -108,16 +108,29 @@ export function Cards() {
   const jobs = useImports().data ?? []
   const detected = useDetectedCards().data ?? []
   const submit = useSubmitImport()
+  const upload = useUploadImport()
   const [source, setSource] = useState('')
   const [camera, setCamera] = useState('')
   const [label, setLabel] = useState('')
+  const [files, setFiles] = useState<File[]>([])
   const [reused, setReused] = useState(false)
+
+  const uploading = files.length > 0
+  const pending = submit.isPending || upload.isPending
+  const failed = submit.isError ? submit.error : upload.isError ? upload.error : null
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
+    const cam = camera.trim() || undefined
+    const lab = label.trim() || undefined
+    if (uploading) {
+      upload.mutate({ files, camera: cam, label: lab }, {
+        onSuccess: () => { setFiles([]); setLabel('') },
+      })
+      return
+    }
     if (!source.trim()) return
-    submit.mutate({ source: source.trim(), camera: camera.trim() || undefined,
-                    label: label.trim() || undefined }, {
+    submit.mutate({ source: source.trim(), camera: cam, label: lab }, {
       onSuccess: (res) => { setReused(!res.created); setSource(''); setLabel('') },
     })
   }
@@ -139,12 +152,35 @@ export function Cards() {
                 </button>))}
             </div>
           </div>)}
-        <label className={labelClass}>
-          {t('import_source')}
-          <input required className={inputClass} value={source}
-                 onChange={(e) => setSource(e.target.value)}
-                 placeholder={t('import_source_placeholder')} />
-        </label>
+        <div className="flex flex-col gap-2">
+          <span className="text-sm font-medium text-ink">{t('import_upload')}</span>
+          <p className="text-sm text-muted">{t('import_upload_hint')}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-line bg-bg px-4 font-medium text-ink hover:bg-accent-soft">
+              <Upload aria-hidden className="size-4" />
+              {t('import_upload_choose')}
+              <input data-testid="upload-input" type="file" multiple className="sr-only"
+                     accept=".jpg,.jpeg,.png,.mp4,.avi,.mov,image/*,video/*"
+                     onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
+            </label>
+            {uploading && (
+              <span className="inline-flex items-center gap-2 text-sm text-ink">
+                {t('import_upload_selected', { n: files.length })}
+                <button type="button" aria-label={t('import_upload_clear')}
+                        className="inline-flex min-h-11 items-center rounded-lg px-2 text-muted hover:text-protect"
+                        onClick={() => setFiles([])}>
+                  <X aria-hidden className="size-4" />
+                </button>
+              </span>)}
+          </div>
+        </div>
+        {!uploading && (
+          <label className={labelClass}>
+            {t('import_source')}
+            <input required className={inputClass} value={source}
+                   onChange={(e) => setSource(e.target.value)}
+                   placeholder={t('import_source_placeholder')} />
+          </label>)}
         <div className="flex flex-wrap gap-3">
           <label className={`${labelClass} min-w-40 flex-1`}>
             {t('import_camera')}
@@ -157,15 +193,18 @@ export function Cards() {
                    placeholder={t('import_label_placeholder')} />
           </label>
         </div>
-        {submit.isError && (
+        {failed && (
           <p role="alert" className="rounded-lg bg-protect/10 p-3 text-sm text-protect">
-            {submit.error.message}
+            {failed.message}
           </p>)}
-        {reused && !submit.isError && (
+        {reused && !failed && !uploading && (
           <p className="text-sm text-muted">{t('import_already_running')}</p>)}
         <div>
-          <button type="submit" className={startClass} disabled={submit.isPending || !source.trim()}>
-            {submit.isPending ? t('import_submitting') : t('import_submit')}
+          <button type="submit" className={startClass}
+                  disabled={pending || (!uploading && !source.trim())}>
+            {pending
+              ? (uploading ? t('import_uploading') : t('import_submitting'))
+              : (uploading ? t('import_upload_submit') : t('import_submit'))}
           </button>
         </div>
       </form>

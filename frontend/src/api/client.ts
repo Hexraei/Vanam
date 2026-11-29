@@ -20,15 +20,7 @@ export function setUnauthorizedHandler(fn: (path: string) => void): void { onUna
 
 interface Options { quiet401?: boolean }
 
-async function request<T>(method: string, path: string, body?: unknown,
-                          opts: Options = {}): Promise<T> {
-  const headers = new Headers({ Accept: 'application/json' })
-  if (body !== undefined) headers.set('Content-Type', 'application/json')
-  if (method !== 'GET' && csrf) headers.set('X-CSRF-Token', csrf)
-  const resp = await fetch(path, {
-    method, headers, credentials: 'same-origin',
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
+async function handle<T>(resp: Response, opts: Options): Promise<T> {
   if (resp.status === 204) return undefined as T
   const data: unknown = await resp.json().catch(() => null)
   if (!resp.ok) {
@@ -40,8 +32,27 @@ async function request<T>(method: string, path: string, body?: unknown,
   return data as T
 }
 
+async function request<T>(method: string, path: string, body?: unknown,
+                          opts: Options = {}): Promise<T> {
+  const headers = new Headers({ Accept: 'application/json' })
+  if (body !== undefined) headers.set('Content-Type', 'application/json')
+  if (method !== 'GET' && csrf) headers.set('X-CSRF-Token', csrf)
+  const resp = await fetch(path, {
+    method, headers, credentials: 'same-origin',
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  return handle<T>(resp, opts)
+}
+
 export const api = {
   get: <T>(path: string, opts?: Options) => request<T>('GET', path, undefined, opts),
   send: <T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, opts?: Options) =>
     request<T>(method, path, body, opts),
+  /** Multipart form POST (file upload): the browser sets the Content-Type boundary. */
+  upload: async <T>(path: string, form: FormData, opts: Options = {}): Promise<T> => {
+    const headers = new Headers({ Accept: 'application/json' })
+    if (csrf) headers.set('X-CSRF-Token', csrf)
+    const resp = await fetch(path, { method: 'POST', headers, credentials: 'same-origin', body: form })
+    return handle<T>(resp, opts)
+  },
 }

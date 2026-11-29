@@ -86,6 +86,33 @@ describe('Cards', () => {
     await waitFor(() => expect(posts.some((p) => p.path === '/api/imports/1/retry')).toBe(true))
   })
 
+  it('uploads chosen files to the upload endpoint', async () => {
+    const uploads: FormData[] = []
+    const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
+      const url = new URL(input, 'http://localhost')
+      const json = (b: unknown, status = 200) =>
+        new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } })
+      if (url.pathname === '/api/imports/cards') return json({ cards: [] })
+      if (url.pathname === '/api/imports/upload' && init?.method === 'POST') {
+        uploads.push(init.body as FormData)
+        return json({ job: job({ id: 9 }), created: true, staged_files: 2 }, 201)
+      }
+      return json({ jobs: [] })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    renderWith(<Cards />, { session: officer })
+    const input = await screen.findByTestId('upload-input')
+    await userEvent.upload(input, [
+      new File(['a'], 'IMG_0001.JPG', { type: 'image/jpeg' }),
+      new File(['b'], 'IMG_0002.JPG', { type: 'image/jpeg' }),
+    ])
+    expect(await screen.findByText('2 files chosen')).toBeTruthy()
+    expect(screen.queryByLabelText('Card or folder path')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Upload and prepare' }))
+    await waitFor(() => expect(uploads.length).toBe(1))
+    expect(uploads[0].getAll('files').length).toBe(2)
+  })
+
   it('submits a typed path as a new import', async () => {
     const posts = stubApi([])
     renderWith(<Cards />, { session: officer })
