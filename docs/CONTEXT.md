@@ -444,6 +444,7 @@ Config: `[model] detector = "mock|stock|package:<path>"`, `classifier = "mock|st
 
 - Navin's pipeline hands components a **file path to the original image or extracted frame** (RGB-decodable JPEG/PNG). Components do their own resize/normalize inside `detect`/`classify`. The pipeline never pre-resizes.
 - Crop classifiers receive the original image plus a normalized box; the component crops internally, using the same crop padding rule that was used in training. **Sutharshan must state that padding/resize rule in the manifest** so inference matches training.
+- **Preprocessing must match exactly and be pinned.** Every manifest declares `input.preprocessing`: library, library_version, interpolation, antialias, letterbox and normalisation. `load_package` compares these (and the installed library version) against the adapter's actual transform and refuses on any mismatch, so a candidate cannot be activated on an unverified preprocessing path. Unspecified is not assumed: fields left unresolved fail validation.
 - Coordinates: normalized, top-left origin, relative to the full original frame (not a crop, not a letterboxed tensor).
 - Labels: classifier emits taxon strings from its `labels.json`. They are mapped through `label_map` to `species`. Unmapped labels are kept as raw strings and flagged `needs_review`, never dropped.
 - Errors: unreadable image, unsupported format, out-of-memory on an item all become a per-item `error` string.
@@ -471,7 +472,9 @@ models/<name>/<version>/
   "name": "example-classifier",
   "version": "0.1.0",
   "base_model": {"name": "speciesnet", "source_url": "https://github.com/google/cameratrapai", "base_version": "TO_FILL"},
-  "input": {"type": "crop", "crop_padding_fraction": 0.0, "resize": [224, 224], "color": "RGB"},
+  "input": {"type": "crop", "crop_padding_fraction": 0.0, "resize": [224, 224], "color": "RGB",
+    "preprocessing": {"library": "TO_FILL", "library_version": "TO_FILL", "interpolation": "TO_FILL",
+      "antialias": false, "letterbox": false, "normalisation": "none"}},
   "label_set_id": "example-labels-v1",
   "weights": [{"file": "weights/model.pt", "sha256": "0000000000000000000000000000000000000000000000000000000000000000"}],
   "runtime": {"framework": "pytorch", "framework_version": "TO_FILL", "python_version": "TO_FILL"},

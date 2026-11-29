@@ -21,6 +21,9 @@ def _fill_classifier(root):
                               'source_url': 'https://github.com/google/cameratrapai',
                               'base_version': '4.0.3a'}
     manifest['input']['resize'] = [224, 224]
+    manifest['input']['preprocessing'] = {
+        'library': 'torchvision', 'library_version': '0.29.2', 'interpolation': 'bilinear',
+        'antialias': True, 'letterbox': False, 'normalisation': 'none'}
     manifest['weights'] = [{'file': 'weights/model.pt',
                             'sha256': hashlib.sha256(b'not-real-weights').hexdigest()}]
     manifest['runtime'] = {'framework': 'pytorch', 'framework_version': '2.x',
@@ -99,3 +102,47 @@ def test_cli_scaffold_and_preflight(tmp_path):
     result = runner.invoke(app, ['model', 'preflight', str(target)])
     assert result.exit_code == 0, result.output
     assert 'preflight ok' in result.output
+
+
+def test_load_package_refuses_preprocessing_mismatch(tmp_path):
+    from vanam.models.package import load_package
+
+    root = scaffold_package(tmp_path / 'pkg', 'detector')
+    (root / 'weights' / 'w.bin').write_bytes(b'x')
+    manifest = json.loads((root / 'manifest.json').read_text())
+    for key in ('name', 'version', 'created_by', 'created_at'):
+        manifest[key] = 'filled'
+    manifest['base_model'] = {'name': 'mdv6', 'source_url': 'https://zenodo.org/records/15398270',
+                              'base_version': 'MDV6-apa-rtdetr-e'}
+    manifest['input']['resize'] = [640, 640]
+    manifest['input']['preprocessing'] = {
+        'library': 'torchvision', 'library_version': '0.29.2', 'interpolation': 'bicubic',
+        'antialias': True, 'letterbox': False, 'normalisation': 'none'}
+    manifest['weights'] = [{'file': 'weights/w.bin',
+                            'sha256': hashlib.sha256(b'x').hexdigest()}]
+    manifest['runtime'] = {'framework': 'pytorch', 'framework_version': '2.15.0',
+                           'python_version': '3.11', 'adapter': 'vanam-mdv6-rtdetr'}
+    manifest['license']['weights'] = 'CC0-1.0'
+    manifest['training_data_summary'] = 'synthetic'
+    manifest['eval_data_summary'] = 'synthetic'
+    (root / 'manifest.json').write_text(json.dumps(manifest))
+    (root / 'LICENSE_NOTES.md').write_text('synthetic')
+    with pytest.raises(ModelUnavailable, match='preprocessing mismatch on interpolation'):
+        load_package(root, 'detector')
+
+
+def test_preflight_reports_unresolved_preprocessing(tmp_path):
+    root = scaffold_package(tmp_path / 'pkg', 'classifier')
+    manifest = json.loads((root / 'manifest.json').read_text())
+    for key in ('name', 'version', 'created_by', 'created_at'):
+        manifest[key] = 'filled'
+    manifest['base_model'] = {'name': 'speciesnet',
+                              'source_url': 'https://github.com/google/cameratrapai',
+                              'base_version': '4.0.3a'}
+    manifest['input']['resize'] = [224, 224]
+    manifest['runtime'] = {'framework': 'pytorch', 'framework_version': '2.x',
+                           'python_version': '3.11'}
+    (root / 'manifest.json').write_text(json.dumps(manifest))
+    report = preflight_report(root)
+    assert not report['ok']
+    assert any('preprocessing' in p for p in report['problems'])
