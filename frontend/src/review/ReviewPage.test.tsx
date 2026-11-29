@@ -67,7 +67,7 @@ describe('ReviewPage', () => {
     const posts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')
     expect(posts()).toHaveLength(1)
     expect(JSON.parse(String(posts()[0][1]?.body))).toEqual(
-      { kind: 'confirm', labels: ['deer'], wrong_ids: [] })
+      { kind: 'confirm', labels: ['deer'], wrong_ids: [], expected_action_id: null })
     expect(screen.getByRole('button', { name: /confirm/i })).toBeDisabled()
     await act(async () => release(json({ action_id: 1, next_event_id: 6 })))
   })

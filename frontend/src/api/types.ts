@@ -34,7 +34,7 @@ export interface EventDetail {
   mode: 'review' | 'second_review'
   frames: Frame[]
   suggestions: Suggestion[]
-  standing: { action: string, labels: string[] } | null
+  standing: { id: number, action: string, labels: string[] } | null
   next_event_id: number | null
 }
 export type DecisionKind = 'confirm' | 'cant_tell' | 'empty' | 'skip'
@@ -44,5 +44,6 @@ export interface DecisionBody {
   wrong_ids: number[]
   counts?: Record<string, number>
   detection_id?: number
+  expected_action_id?: number | null
 }
 export interface DecisionResult { action_id: number, next_event_id: number | null }

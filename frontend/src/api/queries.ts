@@ -45,10 +45,19 @@ export function useQueue(state: QueueState, camera?: string) {
   })
 }
 
-export function useEvent(id: number, mode: 'review' | 'second_review') {
+/** Query string for an event in a mode, keeping the queue's camera filter. */
+export function eventQuery(mode: 'review' | 'second_review', camera?: string | null): string {
+  const params = new URLSearchParams()
+  if (mode !== 'review') params.set('mode', mode)
+  if (camera) params.set('camera', camera)
+  const q = params.toString()
+  return q ? `?${q}` : ''
+}
+
+export function useEvent(id: number, mode: 'review' | 'second_review', camera?: string | null) {
   return useQuery({
-    queryKey: ['event', id, mode],
-    queryFn: () => api.get<EventDetail>(`/api/events/${id}${mode === 'review' ? '' : `?mode=${mode}`}`),
+    queryKey: ['event', id, mode, camera ?? null],
+    queryFn: () => api.get<EventDetail>(`/api/events/${id}${eventQuery(mode, camera)}`),
     retry: false,
   })
 }

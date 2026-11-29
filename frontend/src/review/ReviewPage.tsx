@@ -1,8 +1,8 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ApiError, api } from '../api/client'
-import { useEvent } from '../api/queries'
+import { eventQuery, useEvent } from '../api/queries'
 import type { DecisionBody, DecisionKind, DecisionResult } from '../api/types'
 import { useT } from '../i18n/useT'
 import { Chip } from '../ui/Chip'
@@ -36,31 +36,41 @@ export function ReviewPage() {
   const id = Number(useParams().id)
   const [params] = useSearchParams()
   const mode: Mode = params.get('mode') === 'second_review' ? 'second_review' : 'review'
-  return <ReviewEvent key={`${id}:${mode}`} id={id} mode={mode} />
+  const camera = params.get('camera')
+  return <ReviewEvent key={`${id}:${mode}:${camera}`} id={id} mode={mode} camera={camera} />
 }
 
-function ReviewEvent({ id, mode }: { id: number, mode: Mode }) {
+function ReviewEvent({ id, mode, camera }: { id: number, mode: Mode, camera: string | null }) {
   const t = useT()
   const navigate = useNavigate()
-  const event = useEvent(id, mode)
+  const client = useQueryClient()
+  const event = useEvent(id, mode, camera)
   const e = event.data
-  const advance = useAdvance(e, mode)
+  const advance = useAdvance(e, mode, camera)
   const [state, setState] = useState<ReviewState>(emptyState)
   const [frameIndex, setFrameIndex] = useState(0)
   const [focused, setFocused] = useState(0)
   const [showBoxes, setShowBoxes] = useState(true)
   const [picker, setPicker] = useState<PickerMode | null>(null)
+  const [answering, setAnswering] = useState<number | null>(null)  // suggestion just marked Wrong
   const busy = useRef(false)
   const second = mode === 'second_review'
 
   const save = useMutation({
-    mutationFn: (s: Send) => api.send<DecisionResult>('POST', `/api/events/${id}/${s.to}`, s.body),
-    onSuccess: (res, s) => advance(id, res.next_event_id, s.to === 'decision'),
+    mutationFn: (s: Send) => api.send<DecisionResult>(
+      'POST', `/api/events/${id}/${s.to}${s.to === 'decision' && camera ? `?camera=${encodeURIComponent(camera)}` : ''}`,
+      s.body),
+    onSuccess: (res, s) => advance(id, res.next_event_id, s.to === 'decision' ? res.action_id : null),
+    // Someone changed the event (or this is a repeat): show the message and reload it.
+    onError: (err) => {
+      if (err instanceof ApiError && err.status === 409) void client.invalidateQueries({ queryKey: ['event', id] })
+    },
     onSettled: () => { busy.current = false },
   })
   const undo = useMutation({
-    mutationFn: () => api.send('POST', `/api/events/${id}/undo`),
-    onSuccess: () => advance(id, id, false),
+    mutationFn: (actionId: number) => api.send('POST', `/api/events/${id}/undo`, { action_id: actionId }),
+    onSuccess: () => advance(id, id, null),
+    onError: () => { void client.invalidateQueries({ queryKey: ['event', id] }) },
     onSettled: () => { busy.current = false },
   })
 
@@ -78,11 +88,15 @@ function ReviewEvent({ id, mode }: { id: number, mode: Mode }) {
 
   const send = (kind: DecisionKind, s: ReviewState = state) => {
     if (busy.current || !e) return
-    if (second && kind === 'skip') { navigate(e.next_event_id === null ? '/review' : `/review/${e.next_event_id}?mode=second_review`); return }
+    if (second && kind === 'skip') {
+      navigate(e.next_event_id === null ? '/review' : `/review/${e.next_event_id}${eventQuery(mode, camera)}`)
+      return
+    }
     busy.current = true
     save.mutate(second
       ? { to: 'second-review', body: { labels: s.added } }
-      : { to: 'decision', body: buildDecision(s, kind, asPairs()) })
+      : { to: 'decision',
+          body: { ...buildDecision(s, kind, asPairs()), expected_action_id: e.standing?.id ?? null } })
   }
 
   // With a box chosen, the decision ties exactly one label to it (single-label correct).
@@ -103,9 +117,10 @@ function ReviewEvent({ id, mode }: { id: number, mode: Mode }) {
     const next = { ...state, added, counts,
                    ticked: state.detectionId !== undefined ? new Set<number>() : state.ticked }
     setState(next)
-    const answering = picker === 'what_is_it'
+    const isAnswer = picker === 'what_is_it'
     setPicker(null)
-    if (answering) send('confirm', next)  // Wrong → "What is it?" → species saves at once
+    setAnswering(null)
+    if (isAnswer) send('confirm', next)  // Wrong → "What is it?" → species saves at once
   }
 
   const run = (action: Action | 'tick' | 'picker', n?: number) => {
@@ -121,11 +136,27 @@ function ReviewEvent({ id, mode }: { id: number, mode: Mode }) {
     } else if (action === 'wrong' && enabled.wrong) {
       const s = suggestions[focused]
       if (!s) return
+      if (state.wrong.has(s.id)) {  // R again on a struck suggestion takes the mark back
+        unmarkWrong(s.id)
+        return
+      }
       setState((st) => ({ ...st, wrong: new Set(st.wrong).add(s.id) }))
+      setAnswering(s.id)
       setPicker('what_is_it')
     } else if (action === 'empty' && enabled.empty) send('empty')
     else if (action === 'skip' && enabled.skip) send('skip')
-    else if (action === 'undo' && enabled.undo) { busy.current = true; undo.mutate() }
+    else if (action === 'undo' && enabled.undo && e.standing) { busy.current = true; undo.mutate(e.standing.id) }
+  }
+  const unmarkWrong = (sid: number) => setState((st) => {
+    const wrong = new Set(st.wrong)
+    wrong.delete(sid)
+    return { ...st, wrong }
+  })
+  const closePicker = () => {
+    // Leaving "What is it?" unanswered takes back the Wrong mark that opened it.
+    if (picker === 'what_is_it' && answering !== null) unmarkWrong(answering)
+    setAnswering(null)
+    setPicker(null)
   }
 
   const runRef = useRef(run)
@@ -183,7 +214,7 @@ function ReviewEvent({ id, mode }: { id: number, mode: Mode }) {
               onToggle={toggle} onFocus={setFocused} onAdd={() => setPicker('add')}
               onRemoveAdded={(l) => setState((st) => ({ ...st, added: st.added.filter((x) => x !== l) }))} />)}
           {picker && (
-            <SpeciesPicker mode={picker} onPick={pickSpecies} onClose={() => setPicker(null)}
+            <SpeciesPicker mode={picker} onPick={pickSpecies} onClose={closePicker}
               onCantTell={() => { setPicker(null); send('cant_tell') }} />)}
           {error && (
             <div role="alert" className="rounded-md bg-attn-bg px-3 py-2 text-attn">

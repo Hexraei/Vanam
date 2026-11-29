@@ -14,8 +14,11 @@ export function UndoToast() {
   const navigate = useNavigate()
   const client = useQueryClient()
   const undo = useMutation({
-    mutationFn: (eventId: number) => api.send('POST', `/api/events/${eventId}/undo`),
-    onSuccess: (_r, eventId) => {
+    // The saved action travels with the request: if anyone changed the event since, the
+    // server refuses instead of undoing their decision.
+    mutationFn: ({ eventId, actionId }: { eventId: number, actionId: number }) =>
+      api.send('POST', `/api/events/${eventId}/undo`, { action_id: actionId }),
+    onSuccess: (_r, { eventId }) => {
       clearUndo()
       void client.invalidateQueries({ queryKey: ['event', eventId] })
       void client.invalidateQueries({ queryKey: ['queue'] })
@@ -29,7 +32,7 @@ export function UndoToast() {
     const onKey = (ev: KeyboardEvent) => {
       if (ev.defaultPrevented || commandFor(ev)?.type !== 'undo') return
       ev.preventDefault()
-      if (!undo.isPending) undo.mutate(undoable.eventId)
+      if (!undo.isPending) undo.mutate(undoable)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -38,8 +41,8 @@ export function UndoToast() {
   if (!undoable) return null
   return (
     <Toast>
-      <span>{t('saved_undo')}</span>
-      <button type="button" disabled={undo.isPending} onClick={() => undo.mutate(undoable.eventId)}
+      <span>{undo.error ? (undo.error as Error).message : t('saved_undo')}</span>
+      <button type="button" disabled={undo.isPending} onClick={() => undo.mutate(undoable)}
               className="min-h-11 rounded-md px-3 font-medium text-accent-soft underline-offset-2 hover:underline">
         {t('undo')} <kbd className="text-xs opacity-70">U</kbd>
       </button>
