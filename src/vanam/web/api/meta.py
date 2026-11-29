@@ -8,7 +8,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 
-from vanam.review import queue_events
+from vanam.review import queue_ids
 from vanam.web.api.deps import require_csrf, require_user, web_of
 from vanam.web.i18n import catalog
 
@@ -36,7 +36,7 @@ def status(request: Request, user: sqlite3.Row = Depends(require_user)) -> dict:
     web = web_of(request)
     return {
         "mock": _is_mock(web.conn),
-        "pending": len(queue_events(web.project, role=user["role"])),
+        "pending": len(queue_ids(web.project, role=user["role"])),
         "user": {"id": user["id"], "name": user["name"], "role": user["role"],
                  "ui_lang": user["ui_lang"]},
     }

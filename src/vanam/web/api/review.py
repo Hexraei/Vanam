@@ -21,6 +21,7 @@ from vanam.review import (
     events_as_queue,
     may_view_restricted,
     queue_events,
+    queue_ids,
     record_review,
     undo_last,
 )
@@ -98,8 +99,7 @@ def _next_event_id(web: WebApp, user: sqlite3.Row, event_id: int,
                    camera: str | None = None) -> int | None:
     """The pending event after this one in queue order (same camera filter), wrapping to
     what is still pending. Call it before saving, while this event is still in the list."""
-    ids = [q.event_id for q in queue_events(web.project, role=user["role"], camera=camera)]
-    return _after(ids, event_id, wrap=True)
+    return _after(queue_ids(web.project, role=user["role"], camera=camera), event_id, wrap=True)
 
 
 def _standing(web: WebApp, event_id: int) -> dict | None:
@@ -120,6 +120,12 @@ def _second_review_ids(web: WebApp, user: sqlite3.Row) -> list[int]:
         role=user["role"])]
 
 
+def _view(cache: dict[str, dict], web: WebApp, label: str, lang: str) -> dict:
+    if label not in cache:
+        cache[label] = asdict(label_view(web.conn, label, lang))
+    return cache[label]
+
+
 @router.get("/queue")
 def queue(request: Request, state: str = "pending", camera: str | None = None,
           user: sqlite3.Row = Depends(require_user)) -> list[dict]:  # noqa: B008
@@ -135,17 +141,14 @@ def queue(request: Request, state: str = "pending", camera: str | None = None,
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     lang = _lang(user)
     rows = []
+    views: dict[str, dict] = {}  # one species lookup per distinct label, not per row
     for it in items:
-        thumb = web.conn.execute(
-            "SELECT min(f.id) FROM event_capture ec JOIN capture c ON c.id=ec.capture_id "
-            "JOIN frame f ON f.media_id=c.media_id WHERE ec.event_id=?",
-            (it.event_id,)).fetchone()[0]
         chips = (["time_unknown_chip"] if it.time_unknown else []) + (
             ["partly_analysed"] if it.analysis_coverage != "complete" else [])
         rows.append({
             "event_id": it.event_id, "priority": it.priority_class, "start_utc": it.start_utc,
-            "camera": it.camera_code, "chips": chips, "thumb_frame_id": thumb,
-            "top": (asdict(label_view(web.conn, it.top_label, lang))
+            "camera": it.camera_code, "chips": chips, "thumb_frame_id": it.thumb_frame_id,
+            "top": (_view(views, web, it.top_label, lang)
                     if it.top_label and not blind else None)})
     return rows
 

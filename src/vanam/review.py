@@ -8,6 +8,7 @@ the previous one (D-038).
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from dataclasses import dataclass
 
@@ -40,6 +41,7 @@ class QueueItem:
     analysis_coverage: str
     top_label: str | None
     top_score: float | None
+    thumb_frame_id: int | None = None
 
 
 def active_run_id(conn: sqlite3.Connection) -> int | None:
@@ -50,13 +52,27 @@ def active_run_id(conn: sqlite3.Connection) -> int | None:
 QUEUE_STATES = ("pending", "skipped")
 
 
+# One definition of "restricted", used per event and inside the batched queue queries:
+# the event shows a person or vehicle, or any of its captures is restricted.
+RESTRICTED_SQL = """(e.has_person OR e.has_vehicle OR EXISTS (
+    SELECT 1 FROM event_capture ec JOIN capture c ON c.id = ec.capture_id
+    WHERE ec.event_id = e.id AND c.restricted = 1))"""
+
+# Queue columns in one statement (no per-row queries): top suggestion and first frame.
+_QUEUE_SELECT = """SELECT e.*, c.code AS camera_code,
+    (SELECT s.label FROM event_suggestion s WHERE s.event_id = e.id
+     ORDER BY s.rank LIMIT 1) AS top_label,
+    (SELECT s.fused_score FROM event_suggestion s WHERE s.event_id = e.id
+     ORDER BY s.rank LIMIT 1) AS top_score,
+    (SELECT min(f.id) FROM event_capture ec2 JOIN capture c2 ON c2.id = ec2.capture_id
+     JOIN frame f ON f.media_id = c2.media_id WHERE ec2.event_id = e.id) AS thumb_frame_id
+    FROM event e LEFT JOIN camera c ON c.id = e.camera_id"""
+
+
 def event_is_restricted(conn: sqlite3.Connection, event_id: int) -> bool:
     """True if the event shows a person or vehicle, or any of its captures is restricted."""
-    row = conn.execute(
-        """SELECT e.has_person OR e.has_vehicle OR EXISTS (
-               SELECT 1 FROM event_capture ec JOIN capture c ON c.id = ec.capture_id
-               WHERE ec.event_id = e.id AND c.restricted = 1)
-           FROM event e WHERE e.id = ?""", (event_id,)).fetchone()
+    row = conn.execute(f"SELECT {RESTRICTED_SQL} FROM event e WHERE e.id = ?",
+                       (event_id,)).fetchone()
     return bool(row and row[0])
 
 
@@ -70,49 +86,60 @@ def queue_events(proj: Project, *, state: str = "pending", role: str | None = No
     left out for roles that may not view them; role None (CLI, internal) keeps everything."""
     if state not in QUEUE_STATES:
         raise ReviewError(f"unknown queue state {state!r}")
-    run_id = active_run_id(proj.conn)
-    if run_id is None:
-        return []
     rows = proj.conn.execute(
-        f"""SELECT e.*, c.code AS camera_code FROM event e
-            LEFT JOIN camera c ON c.id = e.camera_id
-            WHERE e.grouping_run_id = ? AND e.review_state = ?
-              AND (? IS NULL OR c.code = ?)
+        f"""{_QUEUE_SELECT} {_queue_where()}
             ORDER BY {PRIORITY_ORDER}, e.start_utc IS NULL, e.start_utc, e.id""",
-        (run_id, state, camera, camera)).fetchall()
-    hide_restricted = not may_view_restricted(role)
-    return [_queue_item(proj, r) for r in rows
-            if not (hide_restricted and event_is_restricted(proj.conn, r["id"]))]
+        _queue_args(proj, state, role, camera)).fetchall()
+    return [_queue_item(r) for r in rows]
+
+
+def queue_ids(proj: Project, *, state: str = "pending", role: str | None = None,
+              camera: str | None = None) -> list[int]:
+    """Just the ids of queue_events, in the same order (cheap: no per-row columns)."""
+    if state not in QUEUE_STATES:
+        raise ReviewError(f"unknown queue state {state!r}")
+    return [r[0] for r in proj.conn.execute(
+        f"""SELECT e.id FROM event e LEFT JOIN camera c ON c.id = e.camera_id
+            {_queue_where()}
+            ORDER BY {PRIORITY_ORDER}, e.start_utc IS NULL, e.start_utc, e.id""",
+        _queue_args(proj, state, role, camera))]
+
+
+def _queue_where() -> str:
+    return f"""WHERE e.grouping_run_id = ? AND e.review_state = ?
+                 AND (? IS NULL OR c.code = ?) AND (? = 0 OR NOT {RESTRICTED_SQL})"""
+
+
+def _queue_args(proj: Project, state: str, role: str | None, camera: str | None) -> tuple:
+    hide = 0 if may_view_restricted(role) else 1
+    # No active run: -1 matches nothing.
+    return (active_run_id(proj.conn) or -1, state, camera, camera, hide)
 
 
 def events_as_queue(proj: Project, event_ids: list[int], *, role: str | None = None,
                     camera: str | None = None) -> list[QueueItem]:
     """Queue items for the given events in the given order, with the same role filter."""
-    hide_restricted = not may_view_restricted(role)
-    out = []
-    for eid in event_ids:
-        r = proj.conn.execute(
-            "SELECT e.*, c.code AS camera_code FROM event e LEFT JOIN camera c "
-            "ON c.id = e.camera_id WHERE e.id=? AND (? IS NULL OR c.code = ?)",
-            (eid, camera, camera)).fetchone()
-        if r is None or (hide_restricted and event_is_restricted(proj.conn, eid)):
-            continue
-        out.append(_queue_item(proj, r))
-    return out
+    if not event_ids:
+        return []
+    hide = 0 if may_view_restricted(role) else 1
+    rows = proj.conn.execute(
+        f"""{_QUEUE_SELECT}
+            WHERE e.id IN (SELECT value FROM json_each(?)) AND (? IS NULL OR c.code = ?)
+              AND (? = 0 OR NOT {RESTRICTED_SQL})""",
+        (json.dumps(event_ids), camera, camera, hide)).fetchall()
+    by_id = {r["id"]: r for r in rows}
+    return [_queue_item(by_id[i]) for i in event_ids if i in by_id]
 
 
-def _queue_item(proj: Project, r: sqlite3.Row) -> QueueItem:
-    top = proj.conn.execute(
-        "SELECT label, fused_score FROM event_suggestion WHERE event_id=? ORDER BY rank "
-        "LIMIT 1", (r["id"],)).fetchone()
+def _queue_item(r: sqlite3.Row) -> QueueItem:
     return QueueItem(
         event_id=r["id"], priority_class=r["priority_class"],
         review_state=r["review_state"], start_utc=r["start_utc"],
         camera_code=r["camera_code"], time_unknown=bool(r["time_unknown"]),
         has_person=bool(r["has_person"]), has_vehicle=bool(r["has_vehicle"]),
         analysis_coverage=r["analysis_coverage"],
-        top_label=top["label"] if top else None,
-        top_score=top["fused_score"] if top else None)
+        top_label=r["top_label"], top_score=r["top_score"],
+        thumb_frame_id=r["thumb_frame_id"])
 
 
 def _latest_action(conn: sqlite3.Connection, event_id: int) -> sqlite3.Row | None:
