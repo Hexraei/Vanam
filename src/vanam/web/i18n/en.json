@@ -55,5 +55,16 @@
   "start": "Start",
   "all_cameras": "All cameras",
   "camera": "Camera",
-  "count": "Count"
+  "count": "Count",
+  "triage_empty": "No animal found",
+  "triage_species": "Same species",
+  "triage_grid": "Grid",
+  "mark_n_empty": "Mark {n} empty",
+  "confirm_n_as": "Confirm {n} as {label}",
+  "review_separately": "Review separately",
+  "enlarge": "Enlarge",
+  "n_of_total": "{n} of {total}",
+  "saved_n": "Saved {n}",
+  "refused_n": "{n} changed meanwhile and were left as they are",
+  "show_more": "Show more"
 }

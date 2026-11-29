@@ -47,3 +47,9 @@ export interface DecisionBody {
   expected_action_id?: number | null
 }
 export interface DecisionResult { action_id: number, next_event_id: number | null }
+
+export type TriageKind = 'empty' | 'species'
+export interface TriagePage { total: number, rows: QueueRow[] }
+export interface TriageSummary { empty: number, species: { raw: string, count: number, label: LabelView }[] }
+export interface TriageSaved { event_id: number, action_id: number }
+export interface TriageResult { saved: TriageSaved[], refused: { event_id: number, error: string }[] }

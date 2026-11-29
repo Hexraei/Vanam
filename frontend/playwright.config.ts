@@ -5,6 +5,8 @@ const PORT = 8091
 export default defineConfig({
   testDir: './e2e',
   timeout: 30_000,
+  // One shared demo server whose data the specs change: run them one at a time.
+  workers: 1,
   retries: process.env.CI ? 1 : 0,
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,

@@ -639,3 +639,21 @@ unrecorded deviation and are retired at parity (plan
 `docs/superpowers/specs/2026-11-29-ui-ux-design.md`. The JSON API lives under `/api`
 (`src/vanam/web/api/`); sessions keep the HMAC-signed HttpOnly SameSite=Strict cookie, and
 state-changing API calls send the CSRF token in an `X-CSRF-Token` header plus the Origin check.
+
+## D-054: Grid triage for likely-empty events and single-species bursts
+
+Date: 2026-11-29 (Claude, for Navin's review)
+
+A grid view decides up to 200 events per save, in two sets only: "No animal found" (no
+suggestion, no person or vehicle) and "Same species" (exactly one suggestion, normal
+priority). Both require complete detection coverage and at least one image (D-037), so partial
+or zero coverage is never offered as empty. Protection and uncertain events never enter the
+grid. Nothing is pre-decided per event: the reviewer sees every tile of the page and pulls out
+any that need a closer look (they stay pending for one-by-one review). The save button states
+the count ("Mark 6 empty", "Confirm 12 as Spotted deer"). The server re-checks every event at
+save time and reports, rather than saves, any that no longer fit (decided meanwhile, now
+restricted for this role). Each saved event is an ordinary `mark_empty` or `accept`
+review_action with actor `web:<name>:triage`, so audit and datasets treat them like single
+decisions; a batch undo only reverts events whose standing action is still the one the batch
+saved. Cost if wrong: bulk marking could hide an animal in a small thumbnail. Z enlarges the
+focused tile to the full frame; the G6 usability session should check that this is enough.
