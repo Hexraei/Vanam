@@ -15,7 +15,9 @@ from vanam.web.session import WebApp
 from vanam.web.thumbs import thumbnail_for
 
 router = APIRouter()
-CACHE = {"Cache-Control": "private, max-age=86400"}
+# Never stored by the browser: on a shared laptop a cached frame would reach the next user
+# without the role check running.
+CACHE = {"Cache-Control": "private, no-store"}
 
 
 def frame_is_restricted(conn: sqlite3.Connection, frame_id: int) -> bool:

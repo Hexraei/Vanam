@@ -3,6 +3,7 @@ import { type FormEvent, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { ApiError, api, setCsrf } from '../api/client'
 import type { Session } from '../api/types'
+import { handleSignedOut } from '../app/signedOut'
 import { useT } from '../i18n/useT'
 import { Button } from '../ui/Button'
 import { safeNext } from './safeNext'
@@ -20,6 +21,9 @@ export function Login() {
     mutationFn: () => api.send<Session>('POST', '/api/login', { name, password }),
     onSuccess: (session) => {
       setCsrf(session.csrf)
+      // A fresh login starts from an empty cache: nothing cached for whoever used this
+      // browser before (including restricted event data) may be shown to this user.
+      handleSignedOut(client)
       client.setQueryData(['session'], session)
       void client.invalidateQueries({ queryKey: ['status'] })
       navigate(safeNext(params.get('next')), { replace: true })

@@ -9,6 +9,7 @@ import { useT } from '../i18n/useT'
 import { UndoToast } from '../review/UndoToast'
 import { MockStrip } from './MockStrip'
 import { RAIL } from './rail'
+import { handleSignedOut } from './signedOut'
 
 const menuItem = 'flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 outline-none data-[highlighted]:bg-accent-soft'
 const menuBox = 'z-50 min-w-56 rounded-lg border border-line bg-surface p-1 shadow-lg'
@@ -51,7 +52,7 @@ function UserMenu({ name }: { name: string }) {
   const logout = async () => {
     await api.send('POST', '/api/logout').catch(() => undefined)
     setCsrf(null)
-    client.clear()
+    handleSignedOut(client)
     navigate('/login')
   }
   return (

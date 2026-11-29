@@ -32,7 +32,7 @@ async function request<T>(method: string, path: string, body?: unknown,
   if (resp.status === 204) return undefined as T
   const data: unknown = await resp.json().catch(() => null)
   if (!resp.ok) {
-    if (resp.status === 401 && !opts.quiet401) onUnauthorized(window.location.pathname)
+    if (resp.status === 401 && !opts.quiet401) onUnauthorized(window.location.pathname + window.location.search)
     const d = (data ?? {}) as { error?: string, detail?: unknown }
     const message = d.error ?? (typeof d.detail === 'string' ? d.detail : resp.statusText)
     throw new ApiError(resp.status, message, data)

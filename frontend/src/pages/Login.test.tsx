@@ -34,6 +34,19 @@ describe('Login', () => {
     expect(await screen.findByText('event seven')).toBeInTheDocument()
   })
 
+  it('a new login drops data cached for the previous user', async () => {
+    stubFetch(200, { user: { id: 2, name: 'rani', role: 'ranger' }, csrf: 'c'.repeat(32) })
+    const { client } = renderWith(<Login />, { session: null, path: '/login?next=/review/7',
+                                    routes: <Route path="/review/7" element={<p>event seven</p>} /> })
+    client.setQueryData(['event', 7, 'review'], { id: 7, restricted: 'protection officer view' })
+    client.setQueryData(['queue', 'pending', null], [{ event_id: 7 }])
+    await submit('rani', 'rani-password-1')
+    expect(await screen.findByText('event seven')).toBeInTheDocument()
+    expect(client.getQueryData(['event', 7, 'review'])).toBeUndefined()
+    expect(client.getQueryData(['queue', 'pending', null])).toBeUndefined()
+    expect(client.getQueryData(['session'])).toMatchObject({ user: { id: 2 } })
+  })
+
   it('has no text besides the form', () => {
     renderWith(<Login />, { session: null, path: '/login' })
     expect(screen.queryAllByRole('paragraph')).toHaveLength(0)

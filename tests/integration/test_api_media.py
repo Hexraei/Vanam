@@ -35,7 +35,9 @@ def test_full_frame_served(webenv):
     login(client)
     resp = client.get(f"/api/frames/{fid}")
     assert resp.status_code == 200 and resp.headers["content-type"] == "image/jpeg"
-    assert resp.headers["cache-control"] == "private, max-age=86400"
+    # Never kept in the browser cache: on a shared laptop the next user would bypass the
+    # role check by reading the cached file.
+    assert resp.headers["cache-control"] == "private, no-store"
     assert Image.open(io.BytesIO(resp.content)).size == (800, 600)
 
 
@@ -45,6 +47,7 @@ def test_thumb_max_side_320(webenv):
     login(client)
     resp = client.get(f"/api/frames/{fid}/thumb")
     assert resp.status_code == 200 and resp.headers["content-type"] == "image/jpeg"
+    assert resp.headers["cache-control"] == "private, no-store"
     assert Image.open(io.BytesIO(resp.content)).size == (320, 240)
 
 
