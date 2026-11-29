@@ -108,6 +108,21 @@ def start_import(body: ImportBody, request: Request,
     return {"job": job_view(web_of(request).project, job_id), "created": created}
 
 
+def _staging_root(project_root: Path) -> Path:
+    """Uploads are staged NEXT TO the project, never inside it: ingest refuses any source
+    that overlaps the project folder. Falls back to the system temp dir if the project's
+    parent is not writable."""
+    root = project_root.resolve().parent / f"{project_root.name}-uploads"
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        return root
+    except OSError:
+        import tempfile
+        alt = Path(tempfile.gettempdir()) / f"{project_root.name}-uploads"
+        alt.mkdir(parents=True, exist_ok=True)
+        return alt
+
+
 def _safe_upload_name(raw: str) -> str:
     """Keep only the final path component of a browser-supplied name. Some browsers send
     full paths; nothing here may ever escape the staging folder."""
@@ -122,12 +137,12 @@ async def upload_import(request: Request,
                         camera: str | None = Form(default=None),  # noqa: B008
                         label: str | None = Form(default=None)) -> dict:
     """Upload photos/videos from this device, stage them, and queue the same prepare job a
-    card import runs. Files land in a fresh uploads/<id> folder inside the project."""
+    card import runs. Files land in a fresh upload-<id> folder beside the project, not inside.
     web = web_of(request)
     if len(files) > MAX_UPLOAD_FILES:
         raise HTTPException(status_code=400,
                             detail=f"too many files at once (limit {MAX_UPLOAD_FILES})")
-    staging = web.project.root / "uploads" / f"upload-{uuid4().hex[:12]}"
+    staging = _staging_root(web.project.root) / f"upload-{uuid4().hex[:12]}"
     staging.mkdir(parents=True)
     total = 0
     staged = 0
