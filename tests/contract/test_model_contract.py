@@ -27,12 +27,12 @@ def _load(loader, spec):
         pytest.skip(f"{spec} adapter unavailable: {e}")
 
 
-@pytest.fixture(params=ADAPTERS)
+@pytest.fixture(params=ADAPTERS, scope="session")
 def detector(request) -> Detector:
     return _load(load_detector, request.param)
 
 
-@pytest.fixture(params=ADAPTERS)
+@pytest.fixture(params=ADAPTERS, scope="session")
 def classifier(request) -> Classifier:
     return _load(load_classifier, request.param)
 

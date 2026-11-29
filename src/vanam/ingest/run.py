@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -66,7 +67,10 @@ def _is_within(child: Path, parent: Path) -> bool:
 
 
 def ingest(project: Project, source: str | Path, camera: str | None = None,
-           label: str | None = None, actor: str = "cli") -> IngestResult:
+           label: str | None = None, actor: str = "cli", *, record_job: bool = True,
+           progress: Callable[[int, int], None] | None = None) -> IngestResult:
+    """record_job=False when a caller's own job (the web "prepare" job) already tracks this
+    run, so no second job row is written. progress(done, total) is called after each file."""
     source = Path(source).resolve()
     if not source.is_dir():
         raise IngestError(f"source {source} is not a readable folder")
@@ -85,13 +89,14 @@ def ingest(project: Project, source: str | Path, camera: str | None = None,
     except LockedError as e:
         raise IngestError(str(e)) from e
     try:
-        return _ingest_locked(project, source, camera_id, label, actor)
+        return _ingest_locked(project, source, camera_id, label, actor, record_job, progress)
     finally:
         lock.release()
 
 
 def _ingest_locked(project: Project, source: Path, camera_id: int | None, label: str | None,
-                   actor: str) -> IngestResult:
+                   actor: str, record_job: bool = True,
+                   progress: Callable[[int, int], None] | None = None) -> IngestResult:
     conn = project.conn
     recovery = RecoveryReport()
     mark_stale_batches(project, actor, recovery)
@@ -123,7 +128,7 @@ def _ingest_locked(project: Project, source: Path, camera_id: int | None, label:
             "INSERT INTO job(kind, params_json, state, created_at, started_at) "
             "VALUES ('ingest', ?, 'running', ?, ?)",
             (json.dumps({"batch_id": batch_id, "source": str(source)}), now_utc(),
-             now_utc())).lastrowid
+             now_utc())).lastrowid if record_job else None
 
     result = IngestResult(batch_id=batch_id, status="running", resumed=resumed, counts={},
                           recovery=recovery)
@@ -137,7 +142,12 @@ def _ingest_locked(project: Project, source: Path, camera_id: int | None, label:
             f"SELECT id, source_relpath FROM ingest_file WHERE batch_id=? AND state NOT IN "
             f"({','.join('?' * len(DONE_STATES))}) ORDER BY source_relpath",
             (batch_id, *DONE_STATES)).fetchall()
+        total = len(entries)
+        done = total - len(todo)
         for row in todo:
+            if progress is not None:
+                progress(done, total)
+            done += 1
             entry = entries.get(row["source_relpath"])
             if entry is None:
                 _set_state(conn, row["id"], "source_unreadable",
@@ -147,8 +157,9 @@ def _ingest_locked(project: Project, source: Path, camera_id: int | None, label:
     except KeyboardInterrupt:
         with transaction(conn):
             conn.execute("UPDATE import_batch SET status='interrupted' WHERE id=?", (batch_id,))
-            conn.execute("UPDATE job SET state='cancelled', finished_at=? WHERE id=?",
-                         (now_utc(), job_id))
+            if job_id is not None:
+                conn.execute("UPDATE job SET state='cancelled', finished_at=? WHERE id=?",
+                             (now_utc(), job_id))
             audit(conn, actor, "batch_interrupted", "import_batch", batch_id,
                   before={"status": "running"}, after={"status": "interrupted"})
         raise
@@ -159,8 +170,9 @@ def _ingest_locked(project: Project, source: Path, camera_id: int | None, label:
     with transaction(conn):
         conn.execute("UPDATE import_batch SET status=?, finished_at=? WHERE id=?",
                      (status, now_utc(), batch_id))
-        conn.execute("UPDATE job SET state='done', finished_at=?, progress_json=? WHERE id=?",
-                     (now_utc(), json.dumps(counts), job_id))
+        if job_id is not None:
+            conn.execute("UPDATE job SET state='done', finished_at=?, progress_json=? "
+                         "WHERE id=?", (now_utc(), json.dumps(counts), job_id))
         audit(conn, actor, "batch_finished", "import_batch", batch_id,
               before={"status": "running"}, after={"status": status, "counts": counts})
     result.status = status

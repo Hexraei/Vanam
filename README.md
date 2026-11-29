@@ -6,7 +6,7 @@ what matters. Insert an SD card, get a review-ready worklist.
 > **Status: proposal and early code.** Nothing here is field-tested or validated. Vanam makes no
 > claim about accuracy, speed, time saved or adoption by any forest department.
 
-## What works today (milestones M0 to M3)
+## Implemented on the M4 feature branch (not field validated)
 
 - `vanam init`: creates a project folder with config, a SQLite database and storage folders.
 - `vanam ingest`: copies a card into the project with SHA-256 checksums.
@@ -25,11 +25,48 @@ what matters. Insert an SD card, get a review-ready worklist.
   Raw times are never overwritten.
 
 - `vanam analyze` and `vanam runs`: run a detector and classifier through the model interfaces
-  (`src/vanam/models/api.py`). Only **mock** models exist so far. Their outputs are fake, and
-  every run says so.
+  (`src/vanam/models/api.py`). Mock outputs are fake and labelled. Stock MDV6 RT-DETR
+  and SpeciesNet adapters run with separately downloaded weights, offline after setup.
+- `vanam extract-frames`: still frames from videos with ffmpeg (first and last frame always
+  included; the rule is recorded). Needs ffmpeg/ffprobe installed.
+- `vanam group`: groups captures into events per camera using `events.event_gap_seconds`
+  (required; 300 s is a development placeholder, not a validated value), then fuses detections
+  into ranked event suggestions (fuse_v1). Thresholds in `[fusion]` are placeholders.
+- `vanam serve`: the local review app (React frontend + JSON API). Needs the frontend built
+  once (`npm --prefix frontend ci && npm --prefix frontend run build`, Node 24, builder only).
+  Log in with a `vanam user add` account and work the queue by keyboard: protection events
+  first, Confirm / Wrong / Empty / Skip with Undo, all append-only. English UI, EN/TA catalog
+  scaffolding and reviewed-source English species names.
+  Tamil values remain English placeholders until native review; no Tamil translation claimed.
+- `vanam archive` / `archive-restore` / `audit-sample` / `audit-record` / `audit-report`:
+  auto-archive preview and apply, per-event restore, and audit sampling of archived frames.
+  Auto-archive REFUSES unless a calibration file exists under `calibration/` AND
+  `archive.enabled = true` in vanam.toml (a range officer's switch, default false). Archive is
+  a database state only - files are never moved or deleted - and only pending events with
+  complete analysis coverage and no detection above the calibrated threshold qualify. The
+  audit report states its estimate with uncertainty and covers the archived set only.
 
-Nothing is ever auto-deleted. Not built yet: real models (M7), video frames and events (M4), and
-the review app (M5).
+Stock models (M7): MegaDetector MDV6-apa-rtdetr-e and the SpeciesNet classifier plug in
+behind the same Detector/Classifier contract (`uv sync --extra stock`, local weights only;
+see docs/RUNBOOK.md). Nothing is ever auto-deleted.
+
+- Privacy roles hide restricted imagery, including direct image URLs. Automatic person/vehicle
+  detection flags captures restricted. The exact protection/admin role policy is provisional.
+- Range CSV/HTML and Camtrap DP 1.0.2 table-schema exports, with mock refusal and missing-field
+  checklists. Passing local schema fixtures does not prove interoperability with another system.
+- Persisted leakage-aware splits, consent-gated immutable label manifests and undo invalidations.
+  Frozen test labels stay local. Event labels never become crop training labels by inference.
+- Frame-labelled calibration, event-classifier candidate comparison, authenticated manual
+  activation/rollback and a manifest/hash-checked stock-compatible package loader.
+- `vanam benchmark` records same-machine timings; `docs/PHASE0.md` is the real-data trial plan.
+
+Box-specific corrections are explicit optional annotations. Independent second-review
+sampling/recording is available through authenticated CLI commands.
+
+Still not complete: native-reviewed Tamil, a dedicated second-review UI,
+detector ground-truth evaluation, probability calibration diagnostics, and integration of
+Sutharshan's actual package (not yet received). G8 is NOT passed. Archive is disabled by
+default. Operating thresholds and department authority remain local decisions.
 
 ## Quick start
 
@@ -48,5 +85,7 @@ See `docs/RUNBOOK.md` for operations and gates, `docs/DECISIONS.md` for design d
 ## Licence
 
 Vanam's own code is Apache-2.0 (see `LICENSE`). Model components planned for later milestones
-have their own licences. One optional component (IND-ADS-v1, CC BY-NC 4.0) is non-commercial and
+have their own licences. The optional stock dependency closure currently includes
+AGPL packages, including runtime imports on the classifier path. See D-043 in
+`docs/DECISIONS.md`; the stock stack is NOT distribution-cleared. One optional component (IND-ADS-v1, CC BY-NC 4.0) is non-commercial and
 evaluation-only. So the whole stack must not be described as "open source" without that caveat.

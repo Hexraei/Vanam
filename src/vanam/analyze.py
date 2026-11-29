@@ -88,8 +88,8 @@ def _hardware() -> dict[str, object]:
 def _load(project: Project, detector: Detector | None,
           classifier: Classifier | None) -> tuple[Detector, Classifier]:
     try:
-        det = detector or load_detector(project.config.detector)
-        cls = classifier or load_classifier(project.config.classifier)
+        det = detector or load_detector(project.config.detector, project=project)
+        cls = classifier or load_classifier(project.config.classifier, project=project)
     except (ModelUnavailable, ValueError) as e:
         raise AnalyzeError(str(e)) from e
     return det, cls
@@ -250,7 +250,14 @@ def _detect_chunk(project: Project, det: Detector, run_id: int, frame_ids: Seque
     paths = [_frame_path(project, fid) for fid in frame_ids]
     results = det.detect(paths)
     _check_detect(paths, results)
+    cfg = project.config
+    # Privacy by default (M8): a person/vehicle detection at or above the protection
+    # threshold restricts the capture. Stock detectors return every proposal above a 0.01
+    # floor, so restricting on raw proposals would restrict essentially every frame.
+    floor = cfg.protection_conf if cfg.protection_conf is not None else cfg.classify_min_conf
+    assert floor is not None  # analyze() refuses to run without classify_min_conf
     with transaction(conn):
+        restricted_media: set[int] = set()
         for fid, r in zip(frame_ids, results, strict=True):
             if r.error:
                 _record_stage(conn, fid, run_id, "detect", r.error)
@@ -261,8 +268,13 @@ def _detect_chunk(project: Project, det: Detector, run_id: int, frame_ids: Seque
                 conn.execute("INSERT INTO detection(frame_id, model_run_id, category, conf, "
                              "bbox_json) VALUES (?, ?, ?, ?, ?)",
                              (fid, run_id, d.category, d.conf, json.dumps([d.x, d.y, d.w, d.h])))
+                if d.category in ("person", "vehicle") and d.conf >= floor:
+                    restricted_media.add(conn.execute(
+                        "SELECT media_id FROM frame WHERE id=?", (fid,)).fetchone()[0])
             _record_stage(conn, fid, run_id, "detect", None)
             result.detect_done += 1
+        for media_id in restricted_media:
+            conn.execute("UPDATE capture SET restricted=1 WHERE media_id=?", (media_id,))
 
 
 def _check_classify(items: Sequence[ClassInput], results: list[ClassifyResult]) -> None:

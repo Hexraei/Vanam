@@ -12,14 +12,38 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
         with:
           python-version: "3.11"
       - name: Install ffmpeg (exercises the real ffprobe path)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: uv sync --locked
-      - run: uv run ruff check src tests
+      - run: uv run ruff check src tests scripts
       - run: uv run mypy src
       - run: uv run pytest -rs
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm --prefix frontend ci
+      - run: npm --prefix frontend run check
+      - run: npm --prefix frontend test -- --run
+      - run: npm --prefix frontend run build
+      - name: Install Playwright browser
+        working-directory: frontend
+        run: npx playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
+      # End-to-end on both: the field laptops run Windows, where path, lock and SQLite
+      # behaviour differ from Linux.
+      - name: Playwright end-to-end
+        working-directory: frontend
+        run: npm run e2e
+      - name: Keep the Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-${{ matrix.os }}
+          path: frontend/playwright-report
+          if-no-files-found: ignore

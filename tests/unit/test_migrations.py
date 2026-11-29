@@ -119,10 +119,15 @@ def test_append_only_tables_reject_update_and_delete(db, table, col, key, assign
         db.execute(f"DELETE FROM {table} WHERE {col}=?", (ids[key],))
 
 
-def test_split_assignment_is_insert_only(db):
+def test_split_assignment_is_insert_only_except_logged_split_move(db):
+    # 7A.5: a group may move between splits only as a logged exception, so the
+    # split column alone is updatable (migration 005); identity stays immutable.
     _seed(db)
-    with pytest.raises(sqlite3.DatabaseError, match="append-only"):
-        db.execute("UPDATE split_assignment SET split='test_frozen' WHERE group_key='g1'")
+    db.execute("UPDATE split_assignment SET split='test_frozen' WHERE group_key='g1'")
+    with pytest.raises(sqlite3.DatabaseError, match="immutable"):
+        db.execute("UPDATE split_assignment SET seed='other' WHERE group_key='g1'")
+    with pytest.raises(sqlite3.DatabaseError, match="immutable"):
+        db.execute("UPDATE split_assignment SET created_at='x' WHERE group_key='g1'")
     with pytest.raises(sqlite3.DatabaseError, match="append-only"):
         db.execute("DELETE FROM split_assignment WHERE group_key='g1'")
 
