@@ -239,10 +239,14 @@ project environment, then add to `[model]`:
 ```
 device = "auto"            # cuda when a GPU is usable, else cpu ("cuda" refuses without one)
 # max_crops_per_frame = 2  # optional, off by default; not validated for accuracy yet
+# max_crops_per_burst = 2  # optional, off by default: species model sees only the best 2
+                           # boxes of each burst (crop_burst_window_seconds, default 10)
 ```
 
 Measured on an RTX 3050 6 GB laptop: about 0.2 s per frame for the detector on the GPU,
-against about 24.6 s per frame on the same laptop's CPU. `scripts/measure_vanam.py`
+against about 24.6 s per frame on the same laptop's CPU. Best 2 boxes per burst cut a
+150-burst Caltech run from 950 s to 107 s with no species accuracy lost (US data; check on
+your own cameras before relying on it). `scripts/measure_vanam.py`
 (docs/MEASURE.md) re-measures on any machine.
 
 

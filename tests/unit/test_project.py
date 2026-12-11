@@ -62,7 +62,11 @@ def test_find_project_root_errors_outside_project(tmp_path):
 
 @pytest.mark.parametrize("line, msg", [('device = "gpu"', "device"),
                                        ("max_crops_per_frame = 0", "max_crops_per_frame"),
-                                       ("max_crops_per_frame = 1.5", "max_crops_per_frame")])
+                                       ("max_crops_per_frame = 1.5", "max_crops_per_frame"),
+                                       ("max_crops_per_burst = 0", "max_crops_per_burst"),
+                                       ("max_crops_per_burst = true", "max_crops_per_burst"),
+                                       ("crop_burst_window_seconds = 0",
+                                        "crop_burst_window_seconds")])
 def test_config_rejects_bad_speed_options(tmp_path, line, msg):
     init_project(tmp_path / "p", name="p")
     toml = tmp_path / "p" / "vanam.toml"

@@ -425,3 +425,79 @@ def test_gate_on_without_numpy_refuses_with_a_clear_message(burst_project, monke
     with pytest.raises(analyze_mod.AnalyzeError, match="needs numpy"):
         analyze(burst_project, actor="t", detector=CountingDetector())
     assert scalar(burst_project, "SELECT count(*) FROM model_run") == 0
+
+
+# --- best boxes per burst (model.max_crops_per_burst, D-057) -------------------------------
+
+def classified(project):
+    return rows(project, "SELECT DISTINCT d.id FROM detection d JOIN classification c ON "
+                         "c.detection_id=d.id ORDER BY d.id")
+
+
+def test_burst_crop_cap_classifies_only_the_best_boxes_of_each_burst(burst_project):
+    set_toml(burst_project, ("classify_min_conf = 0.1",
+                             "classify_min_conf = 0.1\nmax_crops_per_burst = 2"))
+    assert burst_project.config.crop_burst_window_seconds == 10.0
+    cls = CountingClassifier()
+    analyze(burst_project, actor="t", detector=CountingDetector(fixed=ANIMAL), classifier=cls)
+    params = json.loads(scalar(burst_project, "SELECT params_json FROM model_run"))
+    assert params["max_crops_per_burst"] == 2
+    assert params["crop_burst_window_seconds"] == 10.0
+    # B1, B2, B3 and D1 form one burst (1 s apart): 8 animal boxes, only the best 2 go to the
+    # classifier (both 0.9 boxes, the earliest detections first). S1 is a burst of its own.
+    assert len(cls.items) == 4
+    burst = [frame_of(burst_project, f) for f in (*BURST, "D1.JPG")]
+    best = rows(burst_project, "SELECT id FROM detection WHERE frame_id IN (?,?,?,?) AND "
+                               "conf=0.9 ORDER BY id LIMIT 2", *burst)
+    s1 = rows(burst_project, "SELECT id FROM detection WHERE frame_id=?",
+              frame_of(burst_project, "S1.JPG"))
+    assert classified(burst_project) == sorted(best + s1)
+    # Every frame finishes its classify stage; skipped boxes keep their detections.
+    assert scalar(burst_project, "SELECT count(*) FROM frame_analysis WHERE stage='classify' "
+                                 "AND state='done'") == 5
+    assert scalar(burst_project, "SELECT count(*) FROM detection") == 10
+
+
+def test_burst_crop_cap_window_splits_bursts(burst_project):
+    set_toml(burst_project, ("classify_min_conf = 0.1",
+                             "classify_min_conf = 0.1\nmax_crops_per_burst = 2\n"
+                             "crop_burst_window_seconds = 0.5"))
+    cls = CountingClassifier()
+    analyze(burst_project, actor="t", detector=CountingDetector(fixed=ANIMAL), classifier=cls)
+    assert len(cls.items) == 10      # every still is its own burst: both boxes each
+
+
+def test_burst_crop_cap_off_classifies_every_box(burst_project):
+    cls = CountingClassifier()
+    analyze(burst_project, actor="t", detector=CountingDetector(fixed=ANIMAL), classifier=cls)
+    assert len(cls.items) == 10
+    assert burst_project.config.max_crops_per_burst is None
+
+
+def test_burst_crop_cap_events_still_get_suggestions(burst_project):
+    set_toml(burst_project, ("classify_min_conf = 0.1",
+                             "classify_min_conf = 0.1\nmax_crops_per_burst = 1"),
+             ("# event_gap_seconds = 300", "event_gap_seconds = 300"),
+             ("placeholder_thresholds_accepted = false",
+              "placeholder_thresholds_accepted = true"))
+    analyze(burst_project, actor="t", detector=CountingDetector(fixed=ANIMAL),
+            classifier=CountingClassifier())
+    fuse_events(burst_project, group_events(burst_project, actor="t").run_id)
+    assert scalar(burst_project, "SELECT count(*) FROM event") > 0
+    assert scalar(burst_project, "SELECT count(*) FROM event e WHERE NOT EXISTS "
+                                 "(SELECT 1 FROM event_suggestion s WHERE s.event_id=e.id) "
+                                 "AND e.analysis_coverage='complete'") == 0
+
+
+def test_burst_crop_cap_with_gate_copies_the_chosen_classifications(burst_project):
+    gate_on(burst_project)
+    set_toml(burst_project, ("classify_min_conf = 0.1",
+                             "classify_min_conf = 0.1\nmax_crops_per_burst = 1"))
+    cls = CountingClassifier()
+    result = analyze(burst_project, actor="t", detector=CountingDetector(fixed=ANIMAL),
+                     classifier=cls)
+    assert result.frames_reused == 2
+    # Detected frames: B1, D1 (one burst) and S1: one box each.
+    assert len(cls.items) == 2
+    assert scalar(burst_project, "SELECT count(*) FROM frame_analysis WHERE stage='classify' "
+                                 "AND state='done'") == 5
