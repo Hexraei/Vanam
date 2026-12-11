@@ -446,7 +446,7 @@ def serve_cmd(ctx: typer.Context,
 
 @app.command("group")
 def group_cmd(ctx: typer.Context) -> None:
-    """Group captures into events with the configured time gap, then fuse labels (fuse_v1)."""
+    """Group captures into events with the configured time gap, then fuse labels ([fusion] rule)."""
     proj = _open(ctx)
     try:
         result = group_events(proj, actor=_os_actor())
@@ -461,10 +461,13 @@ def group_cmd(ctx: typer.Context) -> None:
     if result.retired_run_id is not None:
         typer.echo(f"Previous run {result.retired_run_id} retired; its "
                    f"{result.retired_events_kept} event(s) stay in the database as history.")
-    typer.echo(f"Fusion fuse_v1: {fusion.suggestions_written} suggestion(s) across "
+    typer.echo(f"Fusion {proj.config.fusion_rule}: {fusion.suggestions_written} "
+               f"suggestion(s) across "
                f"{fusion.events_fused} event(s); {fusion.protection_events} protection, "
-               f"{fusion.uncertain_events} uncertain, "
-               f"{fusion.events_without_detections} without detections yet.")
+               f"{fusion.uncertain_events} uncertain"
+               + (f" ({fusion.abstained_events} below fusion.abstain_below)"
+                  if fusion.abstained_events else "")
+               + f", {fusion.events_without_detections} without detections yet.")
 
 
 @app.command("extract-frames")
