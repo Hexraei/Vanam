@@ -4,6 +4,11 @@ Runs the Detector over every frame not yet analysed under the same configuration
 Classifier over each animal detection at or above `classify_min_conf`. Results are stored per
 frame, so they are shared by every capture of the same content. Per-file failures are recorded
 and counted, never fatal. An interrupted run is resumed by running the command again.
+
+With `[analysis] reuse_gate = true` (off by default; D-056), a follow-up frame of a burst that
+looks the same as the last frame the detector saw reuses that frame's detections and
+classifications as recorded copies (frame_reuse, detection_copy) instead of running the models
+again. See burst_gate.py.
 """
 
 from __future__ import annotations
@@ -18,6 +23,17 @@ from collections.abc import Iterator, Sequence
 from dataclasses import asdict, dataclass, field
 from typing import TypeVar
 
+from vanam.burst_gate import (
+    Fingerprint,
+    GateFrame,
+    Reuse,
+    group_bursts,
+    load_fingerprint,
+    numpy_available,
+    plan_burst,
+    rule_string,
+)
+from vanam.config import Config
 from vanam.db.repo import audit, transaction
 from vanam.ingest.lock import LockedError, ProjectLock
 from vanam.models.api import (
@@ -51,6 +67,9 @@ class AnalyzeResult:
     frames_todo: int
     detect_done: int = 0
     detect_errors: int = 0
+    detector_frames: int = 0      # frames sent to the detector in this session
+    frames_reused: int = 0        # frames that reused a burst frame's detections (gate on)
+    reuse_rule: str | None = None  # burst reuse gate rule when [analysis] reuse_gate = true
     classify_done: int = 0
     classify_errors: int = 0
     detections: dict[str, int] = field(default_factory=dict)   # whole run, by category
@@ -99,6 +118,10 @@ def analyze(project: Project, *, actor: str, detector: Detector | None = None,
             classifier: Classifier | None = None, batch_size: int = 16,
             retry_errors: bool = False) -> AnalyzeResult:
     cfg = project.config
+    if cfg.reuse_gate and not numpy_available():
+        raise AnalyzeError("[analysis] reuse_gate = true needs numpy, which comes with the "
+                           "stock extra (uv sync --extra stock). Install it or turn the gate "
+                           "off.")
     if cfg.classify_min_conf is None:
         raise AnalyzeError("set [model] classify_min_conf in vanam.toml before analysing "
                            "(no silent default; see the comment in the default config)")
@@ -135,6 +158,14 @@ def _analyze_locked(project: Project, det: Detector, cls: Classifier, det_info: 
     params = {"classify_min_conf": cfg.classify_min_conf, "country": cfg.country,
               "admin1": cfg.admin1, "detector_spec": cfg.detector,
               "classifier_spec": cfg.classifier}
+    rule: str | None = None
+    if cfg.reuse_gate:
+        # Only when enabled, so runs with the gate off keep byte-identical params_json and
+        # keep matching their earlier runs.
+        assert cfg.reuse_tile_z is not None and cfg.reuse_max_change is not None
+        assert cfg.reuse_window_seconds is not None
+        rule = rule_string(cfg.reuse_tile_z, cfg.reuse_max_change, cfg.reuse_window_seconds)
+        params["reuse_gate"] = rule
     params_json = _canonical(params)
     mock = is_mock(det) or is_mock(cls)
     same = [r[0] for r in conn.execute(
@@ -153,7 +184,7 @@ def _analyze_locked(project: Project, det: Detector, cls: Classifier, det_info: 
 
     result = AnalyzeResult(run_id=None, resumed=unfinished is not None, is_mock=mock,
                            frames_todo=len(todo), videos_without_frames=videos_waiting,
-                           detector=det_info, classifier=cls_info)
+                           detector=det_info, classifier=cls_info, reuse_rule=rule)
     if not todo and unfinished is None:
         return result
 
@@ -178,18 +209,30 @@ def _analyze_locked(project: Project, det: Detector, cls: Classifier, det_info: 
     result.run_id = run_id
 
     t0 = time.perf_counter()
-    for chunk in _chunks(todo, batch_size):
+    if rule is not None:
+        detect_ids, reuse = _plan_reuse(project, run_id, todo)
+    else:
+        detect_ids, reuse = list(todo), []
+    for chunk in _chunks(detect_ids, batch_size):
         _detect_chunk(project, det, run_id, chunk, result)
+    if reuse:
+        assert rule is not None
+        _apply_reuse(project, det, run_id, reuse, rule, batch_size, result)
     t1 = time.perf_counter()
     _classify_pass(project, cls, run_id, cls_info, batch_size, result)
+    _copy_classifications(project, run_id, batch_size, result)
     t2 = time.perf_counter()
 
     with transaction(conn):
         hw = json.loads(conn.execute("SELECT hardware_json FROM model_run WHERE id=?",
                                      (run_id,)).fetchone()[0] or "{}")
-        hw.setdefault("sessions", []).append(
-            {"at": now_utc(), "frames": len(todo), "detect_seconds": round(t1 - t0, 3),
-             "classify_seconds": round(t2 - t1, 3)})
+        session: dict[str, object] = {
+            "at": now_utc(), "frames": len(todo), "detect_seconds": round(t1 - t0, 3),
+            "classify_seconds": round(t2 - t1, 3)}
+        if rule is not None:
+            session.update(frames_reused=result.frames_reused,
+                           detector_frames=result.detector_frames)
+        hw.setdefault("sessions", []).append(session)
         conn.execute("UPDATE model_run SET finished_at=?, hardware_json=? WHERE id=?",
                      (now_utc(), _canonical(hw), run_id))
         conn.execute(
@@ -203,7 +246,9 @@ def _analyze_locked(project: Project, det: Detector, cls: Classifier, det_info: 
         audit(conn, actor, "model_run_finished", "model_run", run_id,
               after={"frames": len(todo), "detect_errors": result.detect_errors,
                      "classify_errors": result.classify_errors,
-                     "detections": result.detections})
+                     "detections": result.detections,
+                     **({"frames_reused": result.frames_reused,
+                         "detector_frames": result.detector_frames} if rule else {})})
     return result
 
 
@@ -244,18 +289,23 @@ def _check_detect(paths: Sequence[str], results: list[DetectResult]) -> None:
                 raise AnalyzeError(f"detector broke the contract: malformed detection {d}")
 
 
+def _restrict_floor(cfg: Config) -> float:
+    # Privacy by default (M8): a person/vehicle detection at or above the protection
+    # threshold restricts the capture. Stock detectors return every proposal above a 0.01
+    # floor, so restricting on raw proposals would restrict essentially every frame.
+    floor = cfg.protection_conf if cfg.protection_conf is not None else cfg.classify_min_conf
+    assert floor is not None  # analyze() refuses to run without classify_min_conf
+    return floor
+
+
 def _detect_chunk(project: Project, det: Detector, run_id: int, frame_ids: Sequence[int],
                   result: AnalyzeResult) -> None:
     conn = project.conn
     paths = [_frame_path(project, fid) for fid in frame_ids]
     results = det.detect(paths)
     _check_detect(paths, results)
-    cfg = project.config
-    # Privacy by default (M8): a person/vehicle detection at or above the protection
-    # threshold restricts the capture. Stock detectors return every proposal above a 0.01
-    # floor, so restricting on raw proposals would restrict essentially every frame.
-    floor = cfg.protection_conf if cfg.protection_conf is not None else cfg.classify_min_conf
-    assert floor is not None  # analyze() refuses to run without classify_min_conf
+    result.detector_frames += len(frame_ids)
+    floor = _restrict_floor(project.config)
     with transaction(conn):
         restricted_media: set[int] = set()
         for fid, r in zip(frame_ids, results, strict=True):
@@ -275,6 +325,117 @@ def _detect_chunk(project: Project, det: Detector, run_id: int, frame_ids: Seque
             result.detect_done += 1
         for media_id in restricted_media:
             conn.execute("UPDATE capture SET restricted=1 WHERE media_id=?", (media_id,))
+
+
+def _gate_frames(conn: sqlite3.Connection, frame_ids: Sequence[int]) -> list[GateFrame]:
+    """Frame, camera and capture time for burst planning (stills: corrected else raw time).
+
+    A still is given a camera only when all its (non-quarantined) captures share one known
+    camera, and a time only when every one of those captures has one; otherwise it is a burst
+    of its own, as events/grouping.py never merges across media without a camera."""
+    ids = json.dumps(list(frame_ids))
+    rows = conn.execute(
+        "SELECT f.id, f.media_id, f.frame_index FROM frame f "
+        "WHERE f.id IN (SELECT value FROM json_each(?)) ORDER BY f.id", (ids,)).fetchall()
+    caps: dict[int, list[tuple[int | None, str | None]]] = {}
+    for c in conn.execute(
+            "SELECT c.media_id, c.camera_id, COALESCE(c.captured_corrected_utc, "
+            "c.captured_utc) AS t FROM capture c WHERE c.state != 'quarantined' AND "
+            "c.media_id IN (SELECT f.media_id FROM frame f WHERE f.id IN "
+            "(SELECT value FROM json_each(?)))", (ids,)):
+        caps.setdefault(c["media_id"], []).append((c["camera_id"], c["t"]))
+    out = []
+    for r in rows:
+        camera: int | None = None
+        when: str | None = None
+        if r["frame_index"] is None:
+            mine = caps.get(r["media_id"], [])
+            cams = {cam for cam, _ in mine}
+            if len(cams) == 1 and None not in cams:
+                camera = next(iter(cams))
+            times = [t for _, t in mine]
+            if times and all(t is not None for t in times):
+                when = min(t for t in times if t is not None)
+        out.append(GateFrame(frame_id=r["id"], media_id=r["media_id"],
+                             frame_index=r["frame_index"], camera_id=camera, time_utc=when))
+    return out
+
+
+def _plan_reuse(project: Project, run_id: int,
+                todo: Sequence[int]) -> tuple[list[int], list[Reuse]]:
+    """Split todo into frames for the detector and frames that reuse a burst frame.
+
+    Frames this run already handled (on resume) take part in the plan without being redone:
+    a frame the detector saw is a reference, a frame already reused is passed over. A source
+    is always a frame of the same model run."""
+    conn = project.conn
+    cfg = project.config
+    assert cfg.reuse_tile_z is not None and cfg.reuse_max_change is not None
+    assert cfg.reuse_window_seconds is not None
+    todo_set = set(todo)
+    fixed: dict[int, str] = {}
+    for r in conn.execute(
+            "SELECT a.frame_id, EXISTS (SELECT 1 FROM frame_reuse x WHERE "
+            "x.frame_id=a.frame_id AND x.model_run_id=a.model_run_id) AS reused "
+            "FROM frame_analysis a WHERE a.model_run_id=? AND a.stage='detect'", (run_id,)):
+        if r["frame_id"] not in todo_set:
+            fixed[r["frame_id"]] = "skip" if r["reused"] else "ref"
+    frames = _gate_frames(conn, sorted(todo_set | set(fixed)))
+    detect: list[int] = []
+    reuse: list[Reuse] = []
+
+    def fingerprint(fid: int) -> Fingerprint | None:
+        return load_fingerprint(_frame_path(project, fid))
+
+    for burst in group_bursts(frames, float(cfg.reuse_window_seconds)):
+        if not any(fid in todo_set for fid in burst):
+            continue
+        d, r = plan_burst(burst, fingerprint, z=cfg.reuse_tile_z,
+                          max_change=cfg.reuse_max_change, fixed=fixed)
+        detect.extend(d)
+        reuse.extend(r)
+    return sorted(detect), sorted(reuse, key=lambda x: x.frame_id)
+
+
+def _apply_reuse(project: Project, det: Detector, run_id: int, reuse: Sequence[Reuse],
+                 rule: str, batch_size: int, result: AnalyzeResult) -> None:
+    """Copy each source frame's detections to its reused frame, or detect the frame normally
+    when the source has no finished detect pass in this run (it errored or is missing)."""
+    conn = project.conn
+    sources = json.dumps(sorted({r.source_frame_id for r in reuse}))
+    ok = {row[0] for row in conn.execute(
+        "SELECT frame_id FROM frame_analysis WHERE model_run_id=? AND stage='detect' AND "
+        "state='done' AND frame_id IN (SELECT value FROM json_each(?))", (run_id, sources))}
+    fallback = [r.frame_id for r in reuse if r.source_frame_id not in ok]
+    for chunk in _chunks(fallback, batch_size):
+        _detect_chunk(project, det, run_id, chunk, result)
+    floor = _restrict_floor(project.config)
+    copies = [r for r in reuse if r.source_frame_id in ok]
+    for part in _chunks(copies, batch_size):
+        with transaction(conn):
+            restricted_media: set[int] = set()
+            for r in part:
+                for d in conn.execute(
+                        "SELECT id, category, conf, bbox_json FROM detection WHERE frame_id=? "
+                        "AND model_run_id=? ORDER BY id", (r.source_frame_id, run_id)).fetchall():
+                    new_id = conn.execute(
+                        "INSERT INTO detection(frame_id, model_run_id, category, conf, "
+                        "bbox_json) VALUES (?, ?, ?, ?, ?)",
+                        (r.frame_id, run_id, d["category"], d["conf"], d["bbox_json"])).lastrowid
+                    conn.execute("INSERT INTO detection_copy(detection_id, source_detection_id) "
+                                 "VALUES (?, ?)", (new_id, d["id"]))
+                    if d["category"] in ("person", "vehicle") and d["conf"] >= floor:
+                        restricted_media.add(conn.execute(
+                            "SELECT media_id FROM frame WHERE id=?", (r.frame_id,)).fetchone()[0])
+                conn.execute(
+                    "INSERT INTO frame_reuse(frame_id, model_run_id, source_frame_id, "
+                    "change_score, rule, at) VALUES (?, ?, ?, ?, ?, ?)",
+                    (r.frame_id, run_id, r.source_frame_id, r.change_score, rule, now_utc()))
+                _record_stage(conn, r.frame_id, run_id, "detect", None)
+                result.detect_done += 1
+                result.frames_reused += 1
+            for media_id in restricted_media:
+                conn.execute("UPDATE capture SET restricted=1 WHERE media_id=?", (media_id,))
 
 
 def _check_classify(items: Sequence[ClassInput], results: list[ClassifyResult]) -> None:
@@ -299,7 +460,9 @@ def _classify_pass(project: Project, cls: Classifier, run_id: int, cls_info: Com
         "SELECT a.frame_id FROM frame_analysis a WHERE a.model_run_id=? AND a.stage='detect' "
         "AND a.state='done' AND NOT EXISTS (SELECT 1 FROM frame_analysis b WHERE "
         "b.frame_id=a.frame_id AND b.model_run_id=a.model_run_id AND b.stage='classify' "
-        "AND b.state='done') ORDER BY a.frame_id", (run_id,))]
+        "AND b.state='done') AND NOT EXISTS (SELECT 1 FROM frame_reuse r WHERE "
+        "r.frame_id=a.frame_id AND r.model_run_id=a.model_run_id) "
+        "ORDER BY a.frame_id", (run_id,))]
     label_set = cls_info.label_set_id or ""
     for chunk in _chunks(frames, batch_size):
         work: list[tuple[int, int, ClassInput]] = []      # (frame_id, detection_id, input)
@@ -308,7 +471,8 @@ def _classify_pass(project: Project, cls: Classifier, run_id: int, cls_info: Com
             for d in conn.execute(
                     "SELECT d.id, d.bbox_json FROM detection d WHERE d.frame_id=? AND "
                     "d.model_run_id=? AND d.category='animal' AND d.conf>=? AND NOT EXISTS "
-                    "(SELECT 1 FROM classification c WHERE c.detection_id=d.id) ORDER BY d.id",
+                    "(SELECT 1 FROM classification c WHERE c.detection_id=d.id) AND NOT EXISTS "
+                    "(SELECT 1 FROM detection_copy dc WHERE dc.detection_id=d.id) ORDER BY d.id",
                     (fid, run_id, cfg.classify_min_conf)):
                 box = tuple(json.loads(d["bbox_json"]))
                 assert len(box) == 4
@@ -335,3 +499,46 @@ def _classify_pass(project: Project, cls: Classifier, run_id: int, cls_info: Com
                 else:
                     result.classify_done += 1
 
+
+
+def _copy_classifications(project: Project, run_id: int, batch_size: int,
+                          result: AnalyzeResult) -> None:
+    """Give each reused frame its source frame's classifications (never the classifier).
+
+    Runs after the normal pass, for reused frames without a finished classify stage: if the
+    source frame's classify stage is done, each copied detection gets its source detection's
+    classification rows; if it errored, the reused frame records the error. Copies that are
+    already there are not repeated, so a crash mid-way is completed by running analyze again.
+    """
+    conn = project.conn
+    pending = conn.execute(
+        "SELECT r.frame_id, r.source_frame_id FROM frame_reuse r WHERE r.model_run_id=? AND "
+        "NOT EXISTS (SELECT 1 FROM frame_analysis b WHERE b.frame_id=r.frame_id AND "
+        "b.model_run_id=r.model_run_id AND b.stage='classify' AND b.state='done') "
+        "ORDER BY r.frame_id", (run_id,)).fetchall()
+    for part in _chunks(pending, batch_size):
+        with transaction(conn):
+            for row in part:
+                fid, src = row["frame_id"], row["source_frame_id"]
+                stage = conn.execute(
+                    "SELECT state, error FROM frame_analysis WHERE frame_id=? AND "
+                    "model_run_id=? AND stage='classify'", (src, run_id)).fetchone()
+                if stage is None:
+                    continue    # source not classified yet; the next analyze completes it
+                if stage["state"] == "done":
+                    conn.execute(
+                        "INSERT INTO classification(detection_id, rank, label, score, "
+                        "label_set_id) SELECT dc.detection_id, c.rank, c.label, c.score, "
+                        "c.label_set_id FROM detection_copy dc JOIN detection d ON "
+                        "d.id=dc.detection_id JOIN classification c ON "
+                        "c.detection_id=dc.source_detection_id WHERE d.frame_id=? AND "
+                        "d.model_run_id=? AND NOT EXISTS (SELECT 1 FROM classification x "
+                        "WHERE x.detection_id=dc.detection_id) ORDER BY dc.detection_id, c.rank",
+                        (fid, run_id))
+                    _record_stage(conn, fid, run_id, "classify", None)
+                    result.classify_done += 1
+                else:
+                    err = f"source frame {src}: {stage['error']}"
+                    _record_stage(conn, fid, run_id, "classify", err)
+                    result.classify_errors += 1
+                    result.errors.append(("classify", _frame_label(project, fid), err))

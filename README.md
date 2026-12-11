@@ -68,6 +68,27 @@ detector ground-truth evaluation, probability calibration diagnostics, and integ
 Sutharshan's actual package (not yet received). G8 is NOT passed. Archive is disabled by
 default. Operating thresholds and department authority remain local decisions.
 
+## Burst reuse gate (off by default, not validated)
+
+`[analysis] reuse_gate = true` in vanam.toml makes `vanam analyze` detect once per static burst:
+a follow-up frame of the same burst (stills of one camera a few seconds apart, or frames of one
+video) that looks nearly identical to the last frame sent to the detector reuses that frame's
+detections and classifications instead of running the models again. Every copy is recorded
+(`frame_reuse`, `detection_copy`; D-056), copied person/vehicle detections still restrict the
+capture, and copied boxes are never exported as training crops. It is **off by default**.
+
+Measured so far, outside Vanam on 2,377 labelled LILA images (Snapshot Serengeti S4 and Caltech
+Camera Traps, 840 whole sequences, half of them empty): with the placeholder settings
+(z=1.0, max_change=0.02) 23.7% of all frames (37% of follow-up burst frames) would skip the
+detector; reused pairs with ground-truth box counts disagreed 0 times in 16 pairs (a small
+check); the gate cost about 2 ms per frame plus about 9 ms JPEG decode at 320x240 on a
+4-core CPU. Copied boxes can lag a moving animal (presence right, position stale).
+
+NOT validated: agreement with the real MegaDetector between a full and a gated run, and any
+Indian footage. The settings are development placeholders. Check them on your own footage
+with `scripts/burst_gate_eval.py` (manifest mode, or `--compare-runs` on two runs) before
+turning the gate on.
+
 ## Quick start
 
 ```

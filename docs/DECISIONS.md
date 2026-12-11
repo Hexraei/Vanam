@@ -692,3 +692,65 @@ provenance, never re-derived from live event state. Cost if wrong: a re-grouped 
 silently change events a ranger already signed off; the new-events-only rule makes every
 import additive and auditable, at the price of a burst that straddles two cards appearing as
 two events instead of one.
+
+## D-056: Burst reuse gate - detect once per static burst (off by default) **FLAG**
+
+Date: 2026-12-11 (Claude, for Navin's review)
+
+CONTEXT section 10 step 4 runs the detector over every unanalysed frame. Camera traps fire
+bursts (usually 3 stills in 1-2 s, or video frames at a fixed interval), and many follow-up
+frames are near-identical to the frame before, so the detector does the same work again. With
+`[analysis] reuse_gate = true` (default **false**), `vanam analyze` plans each burst before
+calling the detector: the first frame is detected; each next frame is compared with the last
+frame sent to the detector, and if the change measure is at most `reuse_max_change` it reuses
+that frame's detections instead of being detected. Classification follows the detections:
+copied detections are never sent to the classifier; they get their source detection's
+classification rows. This is the FLAG: with the gate on, some frames are not seen by the
+detector at all.
+
+- Bursts: video frames of one media in frame order; stills of one camera within
+  `reuse_window_seconds` of the previous still (corrected time, else raw). No camera or no
+  time means a burst of one, as in grouping (D-037).
+- Change measure `burst_gate_v1` (`src/vanam/burst_gate.py`): greyscale 320x240, 16 rows
+  cropped top and bottom, gamma lift sqrt(a)*16, per-image mean removed, 6x8 tiles, per tile
+  the fraction of 3x3-blurred absolute differences above `reuse_tile_z` times the tile spread
+  (floor 6.0); the largest tile fraction counts. An unreadable image is never reused. Tile
+  rows are split like numpy.array_split (208 rows into 35,35,35,35,34,34).
+- Fallback: if the source frame's detect pass errored or is missing, the follow-up frame is
+  detected normally. A source is always a frame detected in the same model run. On resume,
+  frames the run already handled keep their roles.
+- Provenance (migration 011, append-only): `frame_reuse(frame_id, model_run_id,
+  source_frame_id, change_score, rule)` and `detection_copy(detection_id,
+  source_detection_id)`. The rule (e.g. `burst_gate_v1;z=1.0;max=0.02;win=10`) goes into the
+  run's `params_json` only when the gate is on, so runs with the gate off keep byte-identical
+  params and keep matching earlier runs; turning the gate on starts a new model run. Session
+  counts (`frames_reused`, `detector_frames`) are recorded in `hardware_json`.
+- Copied person/vehicle detections restrict their media like any detection. Fusion needs no
+  change: copies are ordinary detection rows of the run, and coverage stays 'complete'.
+- Copied boxes can lag a moving animal (presence right, position stale), so a crop label on a
+  copied detection is exported as weak with `box_copied`, never in `crop_labels.jsonl`.
+- numpy: the gate needs numpy, which comes with the `stock` extra (and the dev group for
+  tests), not the base install: numpy 1.26 (pinned by the stock extra) has no wheels for
+  Python 3.13+, so a base dependency would make a plain install need a compiler there.
+  `vanam analyze` refuses to run with the gate on and no numpy, with a clear message.
+- Reused frames whose source frame's classify stage errored record the error ("source frame
+  N: ..."); a later pass in the same run that completes the source also completes the copy.
+
+Evidence (measured outside Vanam on 2,377 LILA images in 840 whole sequences, Snapshot
+Serengeti S4 + Caltech Camera Traps, 50% empty sequences, about 30-48% night, 1,537 follow-up
+frames): at z=1.0, max_change=0.02, 563/2,377 frames (23.7%; 37% of follow-up frames) would
+skip the detector; at max_change=0, 14.8%. Reused pairs with ground-truth box counts on both
+frames: 0 disagreements in 16 pairs (a small check). An earlier global-normalisation version
+reused a frame where a dark warthog entered at dusk (0 -> 1 boxes); the gamma lift and per-tile
+normalisation fix that case. Cost about 2 ms/frame plus about 9 ms JPEG decode at 320x240 on a
+4-core CPU. A visual check of 12 random reused pairs from animal sequences found the animals
+present in both frames; one small flying bird had moved. `scripts/burst_gate_eval.py` on the
+same manifest with this implementation reports 566/2,377 (23.8%) at max_change=0.02, 14.5% at
+max_change=0, and 0 box-count disagreements in 18 pairs; the small differences from the
+earlier measurement are not explained here (likely tile boundaries).
+
+NOT validated: agreement with the real MegaDetector between full and gated runs (needs the
+model weights; use `scripts/burst_gate_eval.py --compare-runs`), and any Indian footage. The
+z, max_change and window values are development placeholders. Cost if wrong: a frame where an
+animal enters, leaves or a person appears could be given the earlier frame's result; the
+tile-level measure targets that case but has only the small check above behind it.
