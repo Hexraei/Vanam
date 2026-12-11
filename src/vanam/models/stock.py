@@ -52,6 +52,33 @@ SPECIESNET_SOURCE = "https://github.com/google/cameratrapai (kaggle.com/models/g
 
 # Detector returns everything above this floor; Vanam's own thresholds decide what matters.
 DETECTION_FLOOR = 0.01
+# Frames sent through the detector in one forward pass. Results are the same as one at a
+# time; batching only cuts per-call overhead (measured by scripts/measure_vanam.py).
+DETECT_BATCH = 8
+
+
+def resolve_device(device: str) -> str:
+    """'cpu' | 'cuda' | 'auto' (model.device in vanam.toml) to a torch device string.
+
+    'cuda' with no usable GPU is refused rather than silently falling back, so a run never
+    reports GPU speed it did not have."""
+    if device not in ("cpu", "cuda", "auto"):
+        raise ValueError(f"unknown device {device!r}; use cpu, cuda or auto")
+    if device == "cpu":
+        return "cpu"
+    try:
+        import torch  # noqa: PLC0415
+        available = torch.cuda.is_available()
+    except ImportError:
+        available = False
+    if device == "auto":
+        return "cuda" if available else "cpu"
+    if not available:
+        from vanam.models.registry import ModelUnavailable
+        raise ModelUnavailable(
+            'model.device = "cuda" but no CUDA GPU is usable (install a CUDA build of torch, '
+            'or set device = "auto" or "cpu")')
+    return "cuda"
 
 # Adapter preprocessing signatures (docs/CONTEXT.md 7.2). A candidate package manifest
 # must declare input.preprocessing matching these exactly, plus the installed library
@@ -140,7 +167,7 @@ def _load_megadetector(weights: Path):
 class StockDetector(Detector):
     """MegaDetector MDV6-apa-rtdetr-e via the Apache RT-DETRv2 implementation (D-042)."""
 
-    def __init__(self, weights: Path):
+    def __init__(self, weights: Path, device: str = "cpu"):
         weights = Path(weights)
         if not weights.is_file():
             from vanam.models.registry import ModelUnavailable
@@ -148,8 +175,9 @@ class StockDetector(Detector):
                 f"MDV6 weights not found at {weights}. Download MDV6-apa-rtdetr-e.pth once "
                 "(see docs/RUNBOOK.md, stock models) and set model.stock_detector_weights.")
         self._weights = weights
+        self.device = resolve_device(device)
         try:
-            self._model = _load_megadetector(weights)
+            self._model = _load_megadetector(weights).to(self.device)
         except ImportError as e:
             from vanam.models.registry import ModelUnavailable
             raise ModelUnavailable(
@@ -163,47 +191,80 @@ class StockDetector(Detector):
             use_restriction=None, source_url=MDV6_SOURCE)
 
     def detect(self, image_paths: Sequence[str]) -> list[DetectResult]:
-        import torch  # noqa: PLC0415
+        out: list[DetectResult] = []
+        for i in range(0, len(image_paths), DETECT_BATCH):
+            out.extend(self._detect_batch(image_paths[i:i + DETECT_BATCH]))
+        return out
+
+    def _detect_batch(self, image_paths: Sequence[str]) -> list[DetectResult]:
         import torchvision.transforms as T  # noqa: PLC0415
         from PIL import Image
 
         transform = T.Compose([T.Resize((640, 640)), T.ToTensor()])
-        out = []
-        for path in image_paths:
+        results: dict[int, DetectResult] = {}
+        loaded: list[tuple[int, object, int, int]] = []    # (index, tensor, width, height)
+        for i, path in enumerate(image_paths):
             try:
                 with Image.open(path) as im:
                     width, height = im.size
-                    tensor = transform(im.convert("RGB")).unsqueeze(0)
-                with torch.no_grad():
-                    labels, boxes, scores = self._model(
-                        tensor, torch.tensor([[width, height]]))
-                keep = scores[0] > DETECTION_FLOOR
-                dets = []
-                for label, box, conf in zip(
-                        labels[0][keep], boxes[0][keep], scores[0][keep], strict=True):
-                    # MDV6 boxes can extend past the image edge; clip to the frame.
-                    x1, y1, x2, y2 = (float(v) for v in box)
-                    x1, y1 = min(max(0.0, x1), width), min(max(0.0, y1), height)
-                    x2, y2 = min(max(x1, x2), width), min(max(y1, y2), height)
-                    if x2 - x1 <= 0.0 or y2 - y1 <= 0.0:
-                        continue
-                    dets.append(Det(
-                        category=("animal", "person", "vehicle")[int(label)],
-                        conf=float(conf),
-                        x=x1 / width,
-                        y=y1 / height,
-                        w=(x2 - x1) / width,
-                        h=(y2 - y1) / height))
-                out.append(DetectResult(path=str(path), detections=dets))
+                    loaded.append((i, transform(im.convert("RGB")), width, height))
             except Exception as e:  # per-item error, never raise
-                out.append(DetectResult(path=str(path), detections=[], error=str(e)))
-        return out
+                results[i] = DetectResult(path=str(path), detections=[], error=str(e))
+        if loaded:
+            try:
+                outputs = self._forward(loaded)
+            except Exception:
+                # One bad item must not fail the batch: retry one at a time for per-item errors.
+                outputs = []
+                for item in loaded:
+                    try:
+                        outputs.extend(self._forward([item]))
+                    except Exception as e:
+                        outputs.append(e)
+            for (i, _, width, height), res in zip(loaded, outputs, strict=True):
+                path = str(image_paths[i])
+                if isinstance(res, Exception):
+                    results[i] = DetectResult(path=path, detections=[], error=str(res))
+                else:
+                    labels, boxes, scores = res
+                    results[i] = DetectResult(
+                        path=path, detections=_to_dets(labels, boxes, scores, width, height))
+        return [results[i] for i in range(len(image_paths))]
+
+    def _forward(self, items):
+        import torch  # noqa: PLC0415
+
+        batch = torch.stack([t for _, t, _, _ in items]).to(self.device)
+        sizes = torch.tensor([[w, h] for _, _, w, h in items], device=self.device)
+        with torch.no_grad():
+            labels, boxes, scores = self._model(batch, sizes)
+        return [(labels[k].cpu(), boxes[k].cpu(), scores[k].cpu()) for k in range(len(items))]
+
+
+def _to_dets(labels, boxes, scores, width: int, height: int) -> list[Det]:
+    keep = scores > DETECTION_FLOOR
+    dets = []
+    for label, box, conf in zip(labels[keep], boxes[keep], scores[keep], strict=True):
+        # MDV6 boxes can extend past the image edge; clip to the frame.
+        x1, y1, x2, y2 = (float(v) for v in box)
+        x1, y1 = min(max(0.0, x1), width), min(max(0.0, y1), height)
+        x2, y2 = min(max(x1, x2), width), min(max(y1, y2), height)
+        if x2 - x1 <= 0.0 or y2 - y1 <= 0.0:
+            continue
+        dets.append(Det(
+            category=("animal", "person", "vehicle")[int(label)],
+            conf=float(conf),
+            x=x1 / width,
+            y=y1 / height,
+            w=(x2 - x1) / width,
+            h=(y2 - y1) / height))
+    return dets
 
 
 class StockClassifier(Classifier):
     """SpeciesNet classifier on crops from external (MDV6) boxes, or the whole frame."""
 
-    def __init__(self, model_dir: Path):
+    def __init__(self, model_dir: Path, device: str = "cpu"):
         model_dir = Path(model_dir)
         if not model_dir.is_dir():
             from vanam.models.registry import ModelUnavailable
@@ -219,7 +280,8 @@ class StockClassifier(Classifier):
                 "speciesnet is not installed. Install the stock extras: "
                 "uv sync --extra stock") from e
         self._dir = model_dir
-        self._model = SpeciesNetClassifier(model_name=str(model_dir), device="cpu")
+        self.device = resolve_device(device)
+        self._model = SpeciesNetClassifier(model_name=str(model_dir), device=self.device)
         self._labels_path = Path(self._model.model_info.classifier_labels)
 
     def info(self) -> ComponentInfo:

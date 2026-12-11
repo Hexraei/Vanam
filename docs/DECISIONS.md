@@ -754,3 +754,50 @@ model weights; use `scripts/burst_gate_eval.py --compare-runs`), and any Indian 
 z, max_change and window values are development placeholders. Cost if wrong: a frame where an
 animal enters, leaves or a person appears could be given the earlier frame's result; the
 tile-level measure targets that case but has only the small check above behind it.
+
+## D-057: Opt-in speed options for the stock models (device, batching, crop caps)
+
+Date: 2026-12-11 (Claude, for Navin's review)
+
+Three changes, all measured with `scripts/measure_vanam.py` before they were added, and two
+of them off by default:
+
+- `[model] device = "cpu" | "cuda" | "auto"` (default `cpu`). Both stock models run on the
+  chosen device. `cuda` with no usable GPU is refused, never a silent fallback, so a run
+  never claims GPU speed it did not have. The device is recorded in `model_run.hardware_json`
+  (it used to say `cpu` always). It is not part of `params_json`: on the RTX 3050 laptop the
+  GPU detections matched the CPU ones (same boxes, top scores within 0.001), so switching
+  device does not re-analyse a project. Measured: about 0.2 s per frame on an RTX 3050 6 GB
+  against about 24.6 s per frame on that laptop's CPU for MDV6-apa-rtdetr-e.
+- The stock detector now runs frames in batches of 8 (`DETECT_BATCH`) instead of one at a
+  time. Same model, same inputs; a batch that fails is retried one frame at a time so a
+  bad file still gives a per-file error, never a failed batch.
+- `[model] max_crops_per_frame` (absent by default). When set, only the highest-scoring
+  animal boxes of each frame go to the classifier; the other boxes keep their detection
+  rows with no classification. It is added to `params_json` only when set, so it starts a
+  new model run and existing projects are untouched. Reason: on the Caltech sample the
+  detector returns about 23 boxes per frame above `classify_min_conf = 0.1`, so the
+  classifier is most of the run time.
+- `[model] max_crops_per_burst` (absent by default) with `crop_burst_window_seconds`
+  (default 10 when the cap is set). Analysis groups the frames it classifies into bursts with
+  the same rule as the reuse gate (D-056): the frames of one video, or stills of one camera
+  within the window of each other; a still with no camera or no time is a burst of its own.
+  Only the best N animal boxes of the burst (highest detector score, earliest detection on a
+  tie) go to the classifier; the rest keep their detections with no classification. A burst
+  is classified and recorded in one transaction, so a crash never leaves half a burst done.
+  It runs after `max_crops_per_frame` when both are set, and frames reused by the gate copy
+  their source frame's classifications as before. Both values go into `params_json` only
+  when the cap is set. Measured on 150 Caltech bursts (US data, about 222 photos, RTX 3050):
+  best 2 crops per burst took the run from 950 s to 107 s (8.9x) with species accuracy
+  38.7% -> 45.3% over about 75 animal bursts; best 1 crop: 11.7x, 44.0%. A burst here is the
+  dataset's own sequence, so this window rule is close to, not the same as, what was
+  measured. Not validated on Indian data. Known limit: a frame added to a burst after the
+  burst was classified becomes a burst of its own and gets its own best N.
+
+Not done, on purpose: stopping a burst's detection early once an animal is sure (measured
+1.23x). Analysis
+(step 4) runs before grouping (step 5), so a burst is not known yet, and skipped frames would
+make event coverage partial (D-037), which keeps them out of triage. That needs a design
+change, not a flag. Cost if wrong: a crop cap set too low can miss a second species in a
+frame or a burst, because fusion only sees classified boxes (person and vehicle protection
+flags come from detections and are not affected); keep it off until it is checked on the division's own labelled sample.
