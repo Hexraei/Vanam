@@ -417,3 +417,11 @@ def test_eval_script_manifest_mode(tmp_path, capsys):
     assert "frames 5  sequences 2  follow-up frames 3  refused paths 1" in out
     assert "reused 2/5 frames = 40.0%" in out
     assert "reused pairs with box counts on both frames: 2; box-count disagreements: 0" in out
+
+
+def test_gate_on_without_numpy_refuses_with_a_clear_message(burst_project, monkeypatch):
+    gate_on(burst_project)
+    monkeypatch.setattr(analyze_mod, "numpy_available", lambda: False)
+    with pytest.raises(analyze_mod.AnalyzeError, match="needs numpy"):
+        analyze(burst_project, actor="t", detector=CountingDetector())
+    assert scalar(burst_project, "SELECT count(*) FROM model_run") == 0

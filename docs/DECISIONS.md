@@ -729,6 +729,10 @@ detector at all.
   change: copies are ordinary detection rows of the run, and coverage stays 'complete'.
 - Copied boxes can lag a moving animal (presence right, position stale), so a crop label on a
   copied detection is exported as weak with `box_copied`, never in `crop_labels.jsonl`.
+- numpy: the gate needs numpy, which comes with the `stock` extra (and the dev group for
+  tests), not the base install: numpy 1.26 (pinned by the stock extra) has no wheels for
+  Python 3.13+, so a base dependency would make a plain install need a compiler there.
+  `vanam analyze` refuses to run with the gate on and no numpy, with a clear message.
 - Reused frames whose source frame's classify stage errored record the error ("source frame
   N: ..."); a later pass in the same run that completes the source also completes the copy.
 
