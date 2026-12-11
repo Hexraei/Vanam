@@ -226,8 +226,9 @@ class StockDetector(Detector):
                 if isinstance(res, Exception):
                     results[i] = DetectResult(path=path, detections=[], error=str(res))
                 else:
-                    results[i] = DetectResult(path=path,
-                                              detections=_to_dets(*res, width, height))
+                    labels, boxes, scores = res
+                    results[i] = DetectResult(
+                        path=path, detections=_to_dets(labels, boxes, scores, width, height))
         return [results[i] for i in range(len(image_paths))]
 
     def _forward(self, items):
