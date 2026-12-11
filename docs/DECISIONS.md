@@ -801,3 +801,36 @@ make event coverage partial (D-037), which keeps them out of triage. That needs 
 change, not a flag. Cost if wrong: a crop cap set too low can miss a second species in a
 frame or a burst, because fusion only sees classified boxes (person and vehicle protection
 flags come from detections and are not affected); keep it off until it is checked on the division's own labelled sample.
+
+## D-058: fuse_v2 - burst fusion by mean log-probability, with an abstain limit (off by default)
+
+Date: 2026-12-11 (Claude, for Navin's review)
+
+- New fusion rule `fuse_v2`, chosen with `[fusion] rule = "fuse_v2"`. `fuse_v1` stays the
+  default and is unchanged; `fuse_v1` is never edited in place. The rule used is written on
+  every `event_suggestion` row and on the `grouping_run`, so mixed projects stay readable.
+- fuse_v2 takes the mean log-probability of each label over the event's classified crops
+  (a product of experts) and turns it back into probabilities with a softmax, divided by
+  `fusion.temperature` (default 1). Only the top-5 scores are stored, so a label a crop did
+  not list gets that crop's floor: min(lowest listed score, mass left unlisted), never under
+  1e-6. `fused_score` is then in [0, 1] and an event's scores sum to 1, so
+  `suggest_min_score` reads as a probability under fuse_v2.
+- `fusion.abstain_below` (optional, fuse_v2 only): an event whose top fused score is below
+  it is marked `uncertain`, so a person checks it. Protection always wins over it. Setting
+  `temperature` or `abstain_below` with fuse_v1 is refused, never silently ignored.
+- Why, and the evidence so far (proxy models only: ViT on Serengeti and Caltech crops,
+  December research). Fusing all crops of a burst beat the first frame alone by +0.8 to
+  +1.6 points (+3.8 points on multi-crop bursts), but mean, sum and mean-log rules were
+  within 0.1 point of each other. So fuse_v2 is not expected to beat fuse_v1 on accuracy
+  by itself. Its point is that its scores are probabilities a temperature can calibrate,
+  which the abstain limit needs: on the proxies, temperature scaling cut calibration error
+  from 5.2% to 2.5%, and keeping the 80% most confident bursts raised their accuracy from
+  89.2% to 97.3% (about 4x fewer errors in what is auto-labelled; 20% go to a person).
+  None of this is measured on SpeciesNet or Indian data yet. `scripts/research_eval.py`
+  measures fuse_v1 against fuse_v2 and the abstain limit on SpeciesNet with
+  location-held-out folds, and prints the temperature and abstain values to use. Keep
+  fuse_v2 off until that run, and refit both values on labelled Indian bursts before
+  relying on them.
+- Cost if wrong: one crop that finds the true species very unlikely pulls it down hard
+  (that is the point of a product, and also its risk with a bad crop). The laptop run
+  compares it against fuse_v1 on the same bursts before anyone turns it on.

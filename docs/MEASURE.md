@@ -54,3 +54,28 @@ bursts would be archived), animal-event miss rate (must not rise), species accur
   Vanam's fusion step and is applied the same way to every policy.
 - The C detector (MDV6-apa-rtdetr-c) is fetched from the same Zenodo record; if that file is
   not there, the small-detector and cascade rows are skipped and the table says so.
+
+## Burst fusion, abstain and a small head (`scripts/research_eval.py`)
+
+A second script tests three accuracy ideas from the December research on about 300 labelled
+animal bursts, using Vanam's own StockDetector and SpeciesNet crop rule:
+
+```
+git fetch origin
+git checkout vanam-burst-fusion
+uv run --extra stock --with kagglehub python scripts/research_eval.py --device cuda
+```
+
+It reuses the weights in `weights\` and copies photos already downloaded into
+`measure_out_cuda_full\images` or `measure_out\images`. Send back `research_out\results.md`.
+
+| Part | What it measures |
+|---|---|
+| A. Fusion rules | fuse_v1 (today) against fuse_v2 (D-058, the exact app code), with all crops, best 2 and best 1, and fuse_v2 on full probabilities to show what storing only the top 5 costs |
+| B. Temperature and abstain | fuse_v2 temperature fitted on training locations; calibration error and accuracy when unsure bursts go to a person, on held-out locations |
+| C. Small head | Logistic regression on SpeciesNet's own pre-logit features (saved in `research_out\features`), against SpeciesNet's own label on the same held-out bursts |
+| D. Label budget | The head with 10%, 25%, 50% and 100% of the training bursts |
+
+Fitting and testing never share a camera location. `--analyse-only` reruns the analysis
+from the saved features; `--selftest` checks the analysis code on synthetic data with no
+weights.
