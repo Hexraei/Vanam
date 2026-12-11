@@ -755,7 +755,7 @@ z, max_change and window values are development placeholders. Cost if wrong: a f
 animal enters, leaves or a person appears could be given the earlier frame's result; the
 tile-level measure targets that case but has only the small check above behind it.
 
-## D-057: Opt-in speed options for the stock models (device, batching, crop cap)
+## D-057: Opt-in speed options for the stock models (device, batching, crop caps)
 
 Date: 2026-12-11 (Claude, for Navin's review)
 
@@ -777,11 +777,27 @@ of them off by default:
   rows with no classification. It is added to `params_json` only when set, so it starts a
   new model run and existing projects are untouched. Reason: on the Caltech sample the
   detector returns about 23 boxes per frame above `classify_min_conf = 0.1`, so the
-  classifier is most of the run time. Accuracy effect is NOT validated on Indian data; the
-  measured policy was best-2 crops per *event*, which needs events before analysis.
+  classifier is most of the run time.
+- `[model] max_crops_per_burst` (absent by default) with `crop_burst_window_seconds`
+  (default 10 when the cap is set). Analysis groups the frames it classifies into bursts with
+  the same rule as the reuse gate (D-056): the frames of one video, or stills of one camera
+  within the window of each other; a still with no camera or no time is a burst of its own.
+  Only the best N animal boxes of the burst (highest detector score, earliest detection on a
+  tie) go to the classifier; the rest keep their detections with no classification. A burst
+  is classified and recorded in one transaction, so a crash never leaves half a burst done.
+  It runs after `max_crops_per_frame` when both are set, and frames reused by the gate copy
+  their source frame's classifications as before. Both values go into `params_json` only
+  when the cap is set. Measured on 150 Caltech bursts (US data, about 222 photos, RTX 3050):
+  best 2 crops per burst took the run from 950 s to 107 s (8.9x) with species accuracy
+  38.7% -> 45.3% over about 75 animal bursts; best 1 crop: 11.7x, 44.0%. A burst here is the
+  dataset's own sequence, so this window rule is close to, not the same as, what was
+  measured. Not validated on Indian data. Known limit: a frame added to a burst after the
+  burst was classified becomes a burst of its own and gets its own best N.
 
-Not done, on purpose: stopping a burst's detection early once an animal is sure. Analysis
+Not done, on purpose: stopping a burst's detection early once an animal is sure (measured
+1.23x). Analysis
 (step 4) runs before grouping (step 5), so a burst is not known yet, and skipped frames would
 make event coverage partial (D-037), which keeps them out of triage. That needs a design
 change, not a flag. Cost if wrong: a crop cap set too low can miss a second species in a
-frame; keep it off until it is checked on the division's own labelled sample.
+frame or a burst, because fusion only sees classified boxes (person and vehicle protection
+flags come from detections and are not affected); keep it off until it is checked on the division's own labelled sample.
