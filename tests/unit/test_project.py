@@ -58,3 +58,21 @@ def test_find_project_root_walks_up(tmp_path):
 def test_find_project_root_errors_outside_project(tmp_path):
     with pytest.raises(ProjectError, match="vanam init"):
         find_project_root(tmp_path)
+
+
+@pytest.mark.parametrize("line, msg", [('device = "gpu"', "device"),
+                                       ("max_crops_per_frame = 0", "max_crops_per_frame"),
+                                       ("max_crops_per_frame = 1.5", "max_crops_per_frame")])
+def test_config_rejects_bad_speed_options(tmp_path, line, msg):
+    init_project(tmp_path / "p", name="p")
+    toml = tmp_path / "p" / "vanam.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace(
+        "[model]\n", f"[model]\n{line}\n", 1), encoding="utf-8")
+    with pytest.raises(ConfigError, match=msg):
+        load_config(tmp_path / "p")
+
+
+def test_speed_options_default_off(tmp_path):
+    init_project(tmp_path / "p", name="p")
+    cfg = load_config(tmp_path / "p")
+    assert cfg.device == "cpu" and cfg.max_crops_per_frame is None

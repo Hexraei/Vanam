@@ -79,10 +79,10 @@ def ensure_still_frames(conn: sqlite3.Connection) -> int:
     return cur.rowcount
 
 
-def _hardware() -> dict[str, object]:
+def _hardware(device: str = "cpu") -> dict[str, object]:
     return {"platform": platform.platform(), "python": sys.version.split()[0],
             "machine": platform.machine(), "processor": platform.processor(),
-            "cpu_count": os.cpu_count(), "device": "cpu"}
+            "cpu_count": os.cpu_count(), "device": device}
 
 
 def _load(project: Project, detector: Detector | None,
@@ -135,6 +135,9 @@ def _analyze_locked(project: Project, det: Detector, cls: Classifier, det_info: 
     params = {"classify_min_conf": cfg.classify_min_conf, "country": cfg.country,
               "admin1": cfg.admin1, "detector_spec": cfg.detector,
               "classifier_spec": cfg.classifier}
+    if cfg.max_crops_per_frame is not None:
+        # Only when set, so existing projects keep their params and are not re-analysed.
+        params["max_crops_per_frame"] = cfg.max_crops_per_frame
     params_json = _canonical(params)
     mock = is_mock(det) or is_mock(cls)
     same = [r[0] for r in conn.execute(
@@ -169,7 +172,8 @@ def _analyze_locked(project: Project, det: Detector, cls: Classifier, det_info: 
                 "INSERT INTO model_run(started_at, adapter, detector_json, classifier_json, "
                 "params_json, hardware_json, is_mock) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (now_utc(), adapter, det_json, cls_json, params_json,
-                 _canonical({**_hardware(), "sessions": []}), int(mock))).lastrowid
+                 _canonical({**_hardware(_device_of(det, cls)), "sessions": []}),
+                 int(mock))).lastrowid
             assert new_id is not None
             run_id = new_id
             audit(conn, actor, "model_run_started", "model_run", run_id,
@@ -188,7 +192,8 @@ def _analyze_locked(project: Project, det: Detector, cls: Classifier, det_info: 
         hw = json.loads(conn.execute("SELECT hardware_json FROM model_run WHERE id=?",
                                      (run_id,)).fetchone()[0] or "{}")
         hw.setdefault("sessions", []).append(
-            {"at": now_utc(), "frames": len(todo), "detect_seconds": round(t1 - t0, 3),
+            {"at": now_utc(), "frames": len(todo), "device": _device_of(det, cls),
+             "detect_seconds": round(t1 - t0, 3),
              "classify_seconds": round(t2 - t1, 3)})
         conn.execute("UPDATE model_run SET finished_at=?, hardware_json=? WHERE id=?",
                      (now_utc(), _canonical(hw), run_id))
@@ -205,6 +210,11 @@ def _analyze_locked(project: Project, det: Detector, cls: Classifier, det_info: 
                      "classify_errors": result.classify_errors,
                      "detections": result.detections})
     return result
+
+
+def _device_of(det: Detector, cls: Classifier) -> str:
+    devices = {str(getattr(m, "device", "cpu")) for m in (det, cls)}
+    return devices.pop() if len(devices) == 1 else "+".join(sorted(devices))
 
 
 def _frame_path(project: Project, frame_id: int) -> str:
@@ -301,6 +311,9 @@ def _classify_pass(project: Project, cls: Classifier, run_id: int, cls_info: Com
         "b.frame_id=a.frame_id AND b.model_run_id=a.model_run_id AND b.stage='classify' "
         "AND b.state='done') ORDER BY a.frame_id", (run_id,))]
     label_set = cls_info.label_set_id or ""
+    # Optional cap (model.max_crops_per_frame): only the highest-scoring animal boxes of a
+    # frame are classified; the rest keep their detections but get no classification.
+    cap = cfg.max_crops_per_frame
     for chunk in _chunks(frames, batch_size):
         work: list[tuple[int, int, ClassInput]] = []      # (frame_id, detection_id, input)
         for fid in chunk:
@@ -308,8 +321,9 @@ def _classify_pass(project: Project, cls: Classifier, run_id: int, cls_info: Com
             for d in conn.execute(
                     "SELECT d.id, d.bbox_json FROM detection d WHERE d.frame_id=? AND "
                     "d.model_run_id=? AND d.category='animal' AND d.conf>=? AND NOT EXISTS "
-                    "(SELECT 1 FROM classification c WHERE c.detection_id=d.id) ORDER BY d.id",
-                    (fid, run_id, cfg.classify_min_conf)):
+                    "(SELECT 1 FROM classification c WHERE c.detection_id=d.id) "
+                    + ("ORDER BY d.conf DESC, d.id LIMIT ?" if cap else "ORDER BY d.id"),
+                    (fid, run_id, cfg.classify_min_conf, *((cap,) if cap else ()))):
                 box = tuple(json.loads(d["bbox_json"]))
                 assert len(box) == 4
                 work.append((fid, d["id"], ClassInput(path, (box[0], box[1], box[2], box[3]))))

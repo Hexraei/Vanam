@@ -692,3 +692,34 @@ provenance, never re-derived from live event state. Cost if wrong: a re-grouped 
 silently change events a ranger already signed off; the new-events-only rule makes every
 import additive and auditable, at the price of a burst that straddles two cards appearing as
 two events instead of one.
+
+## D-056: Opt-in speed options for the stock models (device, batching, crop cap)
+
+Date: 2026-12-11 (Claude, for Navin's review)
+
+Three changes, all measured with `scripts/measure_vanam.py` before they were added, and two
+of them off by default:
+
+- `[model] device = "cpu" | "cuda" | "auto"` (default `cpu`). Both stock models run on the
+  chosen device. `cuda` with no usable GPU is refused, never a silent fallback, so a run
+  never claims GPU speed it did not have. The device is recorded in `model_run.hardware_json`
+  (it used to say `cpu` always). It is not part of `params_json`: on the RTX 3050 laptop the
+  GPU detections matched the CPU ones (same boxes, top scores within 0.001), so switching
+  device does not re-analyse a project. Measured: about 0.2 s per frame on an RTX 3050 6 GB
+  against about 24.6 s per frame on that laptop's CPU for MDV6-apa-rtdetr-e.
+- The stock detector now runs frames in batches of 8 (`DETECT_BATCH`) instead of one at a
+  time. Same model, same inputs; a batch that fails is retried one frame at a time so a
+  bad file still gives a per-file error, never a failed batch.
+- `[model] max_crops_per_frame` (absent by default). When set, only the highest-scoring
+  animal boxes of each frame go to the classifier; the other boxes keep their detection
+  rows with no classification. It is added to `params_json` only when set, so it starts a
+  new model run and existing projects are untouched. Reason: on the Caltech sample the
+  detector returns about 23 boxes per frame above `classify_min_conf = 0.1`, so the
+  classifier is most of the run time. Accuracy effect is NOT validated on Indian data; the
+  measured policy was best-2 crops per *event*, which needs events before analysis.
+
+Not done, on purpose: stopping a burst's detection early once an animal is sure. Analysis
+(step 4) runs before grouping (step 5), so a burst is not known yet, and skipped frames would
+make event coverage partial (D-037), which keeps them out of triage. That needs a design
+change, not a flag. Cost if wrong: a crop cap set too low can miss a second species in a
+frame; keep it off until it is checked on the division's own labelled sample.
