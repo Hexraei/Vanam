@@ -317,3 +317,36 @@ def test_animal_only_detections_leave_capture_unrestricted(ingested):
         "SELECT count(DISTINCT c.id) FROM capture c JOIN frame f ON f.media_id=c.media_id "
         "JOIN detection d ON d.frame_id=f.id "
         "WHERE d.category IN ('person','vehicle') AND d.conf >= 0.2")
+
+
+def test_max_crops_per_frame_classifies_only_the_top_boxes(ingested):
+    toml = ingested.root / "vanam.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace(
+        "classify_min_conf = 0.1", "classify_min_conf = 0.1\nmax_crops_per_frame = 1"),
+        encoding="utf-8")
+    ingested.config = load_config(ingested.root)
+    result = analyze(ingested, actor="tester")
+    assert json.loads(q(ingested, "SELECT params_json FROM model_run WHERE id=?",
+                        result.run_id)[0][0])["max_crops_per_frame"] == 1
+    capped = 0
+    for (fid,) in q(ingested, "SELECT DISTINCT frame_id FROM detection WHERE model_run_id=?",
+                    result.run_id):
+        eligible = q(ingested, "SELECT id, conf FROM detection WHERE frame_id=? AND "
+                               "model_run_id=? AND category='animal' AND conf>=0.1 "
+                               "ORDER BY conf DESC, id", fid, result.run_id)
+        done = [r[0] for r in q(ingested, "SELECT DISTINCT d.id FROM detection d JOIN "
+                                          "classification c ON c.detection_id=d.id WHERE "
+                                          "d.frame_id=? AND d.model_run_id=?", fid,
+                                result.run_id)]
+        assert done == [r[0] for r in eligible[:1]]
+        capped += max(0, len(eligible) - 1)
+    assert capped > 0            # the mock card has frames with several animal boxes
+
+
+def test_default_run_records_cpu_and_no_crop_cap(ingested):
+    result = analyze(ingested, actor="tester")
+    run = q(ingested, "SELECT params_json, hardware_json FROM model_run WHERE id=?",
+            result.run_id)[0]
+    assert "max_crops_per_frame" not in json.loads(run[0])
+    hw = json.loads(run[1])
+    assert hw["device"] == "cpu" and hw["sessions"][0]["device"] == "cpu"

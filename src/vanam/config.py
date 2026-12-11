@@ -93,6 +93,13 @@ classify_min_conf = 0.1
 # stock adapter is unavailable, never a silent swap to another model.
 # stock_detector_weights = "weights/MDV6-apa-rtdetr-e.pth"
 # stock_classifier_dir = "weights/speciesnet"
+# Where the stock models run: "cpu" (default), "cuda" (an NVIDIA GPU; refused if absent) or
+# "auto" (cuda when available, else cpu). Results match across devices; only speed changes.
+# device = "cpu"
+# Optional speedup: send at most this many animal boxes per frame (highest detector score
+# first) to the classifier. Absent means every box at or above classify_min_conf. Not
+# validated for accuracy; see docs/MEASURE.md before turning it on.
+# max_crops_per_frame = 2
 """
 
 
@@ -123,6 +130,8 @@ class Config:
     classify_min_conf: float | None
     stock_detector_weights: str | None
     stock_classifier_dir: str | None
+    device: str
+    max_crops_per_frame: int | None
     split_buffer_hours: float | None
     split_seed: str | None
     split_train: float | None
@@ -232,6 +241,13 @@ def load_config(root: str | Path) -> Config:
         val = model.get(key)
         if val is not None and not isinstance(val, str):
             raise ConfigError(f"model.{key} must be a path string")
+    device = model.get("device", "cpu")
+    if device not in ("cpu", "cuda", "auto"):
+        raise ConfigError('model.device must be "cpu", "cuda" or "auto"')
+    max_crops = model.get("max_crops_per_frame")
+    if max_crops is not None and (isinstance(max_crops, bool) or not isinstance(max_crops, int)
+                                  or max_crops < 1):
+        raise ConfigError("model.max_crops_per_frame must be a whole number of 1 or more")
 
     def _exts(key: str) -> frozenset[str]:
         values = ingest.get(key, [])
@@ -267,4 +283,6 @@ def load_config(root: str | Path) -> Config:
         classify_min_conf=None if min_conf is None else float(min_conf),
         stock_detector_weights=model.get("stock_detector_weights"),
         stock_classifier_dir=model.get("stock_classifier_dir"),
+        device=device,
+        max_crops_per_frame=max_crops,
     )

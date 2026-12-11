@@ -221,6 +221,18 @@ adapters when the weights exist (set VANAM_STOCK_DETECTOR_WEIGHTS and
 VANAM_STOCK_CLASSIFIER_DIR), and skip cleanly when they do not. Licences and the AGPL
 dependency caveat are recorded in docs/DECISIONS.md (D-040).
 
+Faster runs (D-056). On a laptop with an NVIDIA GPU, install a CUDA build of torch into the
+project environment, then add to `[model]`:
+
+```
+device = "auto"            # cuda when a GPU is usable, else cpu ("cuda" refuses without one)
+# max_crops_per_frame = 2  # optional, off by default; not validated for accuracy yet
+```
+
+Measured on an RTX 3050 6 GB laptop: about 0.2 s per frame for the detector on the GPU,
+against about 24.6 s per frame on the same laptop's CPU. `scripts/measure_vanam.py`
+(docs/MEASURE.md) re-measures on any machine.
+
 
 ## Learning-loop commands (M10)
 
