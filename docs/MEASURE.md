@@ -87,3 +87,29 @@ Result of the first real run (11 Dec 2026, 300 Caltech bursts, laptop GPU): fuse
 best crop of each burst was best (44.0% against 36.7% for all crops); fuse_v2 lost (27.7%);
 abstaining gave no useful trade; a small head on SpeciesNet's features reached 50.3% on 17
 classes. Details and the settings to use are in D-059.
+
+## Why species answers are wrong, and fixes (`scripts/species_errors.py`, D-060)
+
+Reads what `research_eval.py` saved in `research_out` (no new model run, about a minute):
+
+```powershell
+git fetch origin
+git checkout vanam-species-errors
+.venv\Scripts\python scripts\species_errors.py
+```
+
+Optional GPU step (downloads SpeciesNet v4.0.3a through kagglehub, then about 10 minutes on
+an RTX 3050): classifies the same crops with v4.0.3a (the publisher's crop model) and runs
+v4.0.3b on whole frames (the publisher's full-image recipe), then repeats the analysis:
+
+```powershell
+.venv\Scripts\python scripts\species_errors.py --classify-variants --device cuda
+```
+
+Use `.venv\Scripts\python`, not `uv run`: `uv run` swaps the CUDA torch build for a CPU one.
+Send back `research_out\species_errors.md`. It gives each wrong burst one cause (no box,
+blank / "animal" label, right animal at too coarse a rank, near miss, a species not found in
+the USA, other wrong animal) and measures fixes on the same bursts with paired intervals:
+SpeciesNet's geofence for the USA, SpeciesNet's own ensemble rules (geofence + roll-up), a
+0.5 box floor, a local species list (closed set) and the small head. Fixed settings only;
+nothing is tuned on these bursts. `--selftest` runs it on synthetic data with no weights.

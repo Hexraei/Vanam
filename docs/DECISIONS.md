@@ -880,3 +880,22 @@ Date: 2026-12-11 (Claude, from the laptop run of `scripts/research_eval.py`; for
   the pooled layer by shape, because SpeciesNet's last layer is an ONNX MatMul, not an
   nn.Linear (the first run saved logits as features). `uv run` had also swapped the CUDA
   torch build for a CPU one; the run used `.venv\Scripts\python` directly.
+
+## D-060: Error analysis for low species accuracy (script only, not yet measured)
+
+- Status: open. `scripts/species_errors.py` reads the saved D-059 run and splits every wrong
+  burst into one cause, then measures fixes on the same 300 bursts. No numbers yet: they
+  need the laptop's saved logits and the SpeciesNet model folder (taxonomy and geofence).
+- Why accuracy may be low (hypotheses to test, not findings): Vanam returns SpeciesNet's raw
+  classifier top-5 with no geofence and no roll-up (D-040), so a species from another
+  continent or a guess below 0.65 is kept as is; v4.0.3b is a full-image model but Vanam
+  feeds it tight crops (D-051); low-scoring boxes (down to 0.10) add noise (D-059); the
+  scoring needs the exact rank (D-056), so a right genus for a species-level class counts
+  as wrong.
+- Fixes it measures (each a fixed setting from SpeciesNet or Vanam, none tuned on the test):
+  geofence for the USA before fuse_v1; SpeciesNet's own ensemble rules per crop and on fused
+  burst scores; a 0.5 box floor; a local species list (closed set; in the field, the
+  reserve's checklist); the D-059 small head, alone and averaged with the closed set. With
+  `--classify-variants` it also tries v4.0.3a on crops and v4.0.3b on whole frames.
+- No app behaviour changes here. A switch goes into the app only after a fix wins on the
+  laptop run, and then off by default.
