@@ -4541,6 +4541,7 @@ stock = [
 dev = [
     { name = "httpx2" },
     { name = "mypy" },
+    { name = "numpy" },
     { name = "pytest" },
     { name = "ruff" },
 ]
@@ -4566,6 +4567,7 @@ provides-extras = ["stock"]
 dev = [
     { name = "httpx2", specifier = ">=2.16" },
     { name = "mypy", specifier = ">=1.10" },
+    { name = "numpy", specifier = ">=1.26" },
     { name = "pytest", specifier = ">=8.0" },
     { name = "ruff", specifier = ">=0.6" },
 ]

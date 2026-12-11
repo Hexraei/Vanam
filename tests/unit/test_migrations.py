@@ -16,6 +16,7 @@ EXPECTED_TABLES = {
     "dataset_version", "dataset_item", "dataset_item_invalidation", "split_assignment",
     "split_group_member", "candidate_model", "evaluation_result", "model_activation",
     "archive_decision", "audit_log", "app_setting", "backup_copy",
+    "frame_reuse", "detection_copy",
 }
 
 
@@ -181,3 +182,52 @@ def test_existing_version_1_database_upgrades_and_keeps_data(tmp_path, monkeypat
     assert migrate(conn) == len(all_migrations)
     assert conn.execute("SELECT code FROM camera").fetchone()[0] == "OLD"
     conn.close()
+
+
+def _seed_reuse(conn: sqlite3.Connection) -> dict[str, int]:
+    ids = _seed(conn)
+    x = conn.execute
+    f1 = x("INSERT INTO frame(media_id, frame_index, extract_rule, frame_relpath) "
+           "VALUES (?, 0, 'r', 'a.jpg')", (ids["media"],)).lastrowid
+    f2 = x("INSERT INTO frame(media_id, frame_index, extract_rule, frame_relpath) "
+           "VALUES (?, 1, 'r', 'b.jpg')", (ids["media"],)).lastrowid
+    run = x("INSERT INTO model_run(started_at, adapter, detector_json, params_json, is_mock) "
+            "VALUES (?, 'mock', '{}', '{}', 1)", (NOW,)).lastrowid
+    d1 = x("INSERT INTO detection(frame_id, model_run_id, category, conf, bbox_json) "
+           "VALUES (?, ?, 'animal', 0.9, '[0,0,1,1]')", (f1, run)).lastrowid
+    d2 = x("INSERT INTO detection(frame_id, model_run_id, category, conf, bbox_json) "
+           "VALUES (?, ?, 'animal', 0.9, '[0,0,1,1]')", (f2, run)).lastrowid
+    ids["frame_reuse"] = x("INSERT INTO frame_reuse(frame_id, model_run_id, source_frame_id, "
+                           "change_score, rule, at) VALUES (?, ?, ?, 0.0, 'burst_gate_v1', ?)",
+                           (f2, run, f1, NOW)).lastrowid
+    x("INSERT INTO detection_copy(detection_id, source_detection_id) VALUES (?, ?)", (d2, d1))
+    ids.update(f1=f1, f2=f2, run=run, d1=d1, d2=d2)
+    return ids
+
+
+def test_burst_reuse_provenance_is_append_only(db):
+    ids = _seed_reuse(db)
+    with pytest.raises(sqlite3.DatabaseError, match="immutable"):
+        db.execute("UPDATE frame_reuse SET change_score=1 WHERE id=?", (ids["frame_reuse"],))
+    with pytest.raises(sqlite3.DatabaseError, match="never deleted"):
+        db.execute("DELETE FROM frame_reuse WHERE id=?", (ids["frame_reuse"],))
+    with pytest.raises(sqlite3.DatabaseError, match="immutable"):
+        db.execute("UPDATE detection_copy SET source_detection_id=? WHERE detection_id=?",
+                   (ids["d2"], ids["d2"]))
+    with pytest.raises(sqlite3.DatabaseError, match="never deleted"):
+        db.execute("DELETE FROM detection_copy WHERE detection_id=?", (ids["d2"],))
+
+
+def test_burst_reuse_rows_are_unique_per_frame_and_run_and_never_self_sourced(db):
+    ids = _seed_reuse(db)
+    with pytest.raises(sqlite3.IntegrityError):
+        db.execute("INSERT INTO frame_reuse(frame_id, model_run_id, source_frame_id, "
+                   "change_score, rule, at) VALUES (?, ?, ?, 0, 'r', ?)",
+                   (ids["f2"], ids["run"], ids["f1"], NOW))
+    with pytest.raises(sqlite3.IntegrityError):
+        db.execute("INSERT INTO frame_reuse(frame_id, model_run_id, source_frame_id, "
+                   "change_score, rule, at) VALUES (?, ?, ?, 0, 'r', ?)",
+                   (ids["f1"], ids["run"], ids["f1"], NOW))
+    with pytest.raises(sqlite3.IntegrityError):
+        db.execute("INSERT INTO detection_copy(detection_id, source_detection_id) "
+                   "VALUES (?, ?)", (ids["d1"], 999999))

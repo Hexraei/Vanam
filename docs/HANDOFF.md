@@ -56,6 +56,8 @@ and section 12 still applies in full.
 - 002 adds `capture.time_note`.
 - 003 adds `frame_analysis` (per frame, per run, per stage, `done`/`error`), one still frame per
   image, and makes model outputs never-deleted, with detections and classifications immutable.
+- 011 (Dec 2026, branch `perf/burst-reuse-gate`) adds append-only `frame_reuse` and
+  `detection_copy` for the optional burst reuse gate (D-056, off by default).
 - Migration tests prove every trigger fires, and an M1-era database upgrades cleanly.
 
 **CLI so far:** `init`, `camera add|list`, `user add`, `ingest [--camera --label --backup-to]`,
