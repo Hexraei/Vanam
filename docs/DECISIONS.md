@@ -961,7 +961,7 @@ US wildlife, not Indian; every number below needs a check on labelled Indian bur
   but not Indian fox or grey mongoose.
 - Open issue: `confirm_species_settings.py` (same day) measured the app's `species_list = "file"`
   switch at 78.3% with the best box, below 82.3% without it, while the closed list on saved
-  logits (U1) scores 90.0%. The app's list decoder (deepest listed taxon) behaves like a roll-up,
+  logits (U1) scores 90.0%. Not yet checked why; a likely cause is that the app's list decoder (deepest listed taxon) acts like a roll-up,
   which loses here; it needs a fix before the list switch is used.
 - Evidence behind each idea (measured by others, not on Vanam):
   - SpeciesNet's own classifier crops only the top box, unpadded, and its ensemble lets "blank"
