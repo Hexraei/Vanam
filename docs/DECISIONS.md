@@ -899,3 +899,27 @@ Date: 2026-12-11 (Claude, from the laptop run of `scripts/research_eval.py`; for
   `--classify-variants` it also tries v4.0.3a on crops and v4.0.3b on whole frames.
 - No app behaviour changes here. A switch goes into the app only after a fix wins on the
   laptop run, and then off by default.
+
+## D-061: Ideas to lift species accuracy past the best crop (script only, not yet measured)
+
+- Status: open. `scripts/accuracy_ideas.py` tests the strongest ideas from the 11 Dec research
+  (four parallel research lines) on the saved v4.0.3a crop and v4.0.3b whole-frame logits. No
+  numbers yet; they come from the laptop run.
+- Evidence behind each idea (measured by others, not on Vanam):
+  - SpeciesNet's own classifier crops only the top box, unpadded, and its ensemble lets "blank"
+    win only when the top box is under 0.2 (cameratrapai `classifier.py`,
+    `ensemble_prediction_combiner.py`). Vanam's crops all come from animal boxes, so blank /
+    human / vehicle / "animal" answers are dropped before choosing (H1).
+  - Fusing box probabilities over a burst: 45.2 -> 51.4% (AnimalTrack) and 77.2 -> 81.9%
+    (MammAlps), Muthivhi et al. 2026 (arXiv 2605.16672) (H2, H3).
+  - Crop + full image: iWildCam 2020 and 2021 winners used 0.7 crop + 0.3 full image without an
+    ablation; Kittler et al. 1998 found the sum rule more robust than the product rule (F1-F6).
+  - Auto list and prior shift: Saerens et al. 2002, Sulc & Matas 2018 (+2.8% on PlantCLEF with
+    MAP-EM); no camera-trap measurement found (L1-L5).
+  - Few-shot head on SpeciesNet features: WildObserve (Tabak 2026): balanced accuracy 0.914
+    with 5 labels per species on Caltech, new cameras at most 0.016 lower (K rows).
+- Settings are fixed in advance (0.2 box, 0.65 roll-up, 0.7 crop weight, list = score >= 0.5
+  in >= 2 bursts) or chosen by location cross-validation; nothing is tuned on scored bursts.
+- Caveats: Caltech is likely in SpeciesNet's training data, so absolute numbers may be high;
+  the sample is US, not Indian. A switch goes into the app only after a rule wins on the
+  laptop run, and then off by default.

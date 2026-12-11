@@ -113,3 +113,24 @@ the USA, other wrong animal) and measures fixes on the same bursts with paired i
 SpeciesNet's geofence for the USA, SpeciesNet's own ensemble rules (geofence + roll-up), a
 0.5 box floor, a local species list (closed set) and the small head. Fixed settings only;
 nothing is tuned on these bursts. `--selftest` runs it on synthetic data with no weights.
+
+## Ideas past the best crop: fusion, hard-error rules, auto species list (`scripts/accuracy_ideas.py`, D-061)
+
+Reads what `species_errors.py --classify-variants` saved in `research_out` (`v403a` and
+`v403b_fullframe`). No GPU, no download, numpy only, a few minutes:
+
+```powershell
+git fetch origin
+git checkout vanam-accuracy-ideas
+.venv\Scripts\python scripts\accuracy_ideas.py
+```
+
+Send back `research_out\accuracy_ideas.md`. It measures, on the same 300 bursts with paired
+intervals against the v4.0.3a best crop (82.3%): dropping blank / human / vehicle / "animal"
+labels when the detector already found an animal; best box per frame pooled over the burst;
+fusing the v4.0.3a crop with v4.0.3b whole frames (fixed 0.7 / 0.3, 0.5 / 0.5, product rule,
+and temperatures + weight chosen by location cross-validation); a species list built
+automatically from the season's own predictions (no labels; also from other locations only);
+a few-shot list and head from K verified bursts per class at other locations; and how many
+species SpeciesNet allows in India. Rows marked UPPER BOUND use the true classes.
+`--selftest` runs it on synthetic data with no weights.
