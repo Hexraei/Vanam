@@ -210,6 +210,44 @@ def crop_list(sample: dict, dets: dict, max_crops: int) -> list[dict]:
     return crops
 
 
+def _pooled_layer(model, n_labels: int, device: str, torch):
+    """The last layer whose output is one feature vector per crop and is not the logits.
+
+    SpeciesNet's classifier is a converted ONNX graph that ends in MatMul + Add, not an
+    nn.Linear, so the features are found by shape: one probe pass records every leaf
+    module's output, and the last one shaped (N, D) or (N, D, 1, 1) with D != n_labels
+    (the global average pool, 1280 values for SpeciesNet v4) is used.
+    """
+    size = 480
+    try:
+        from speciesnet.classifier import SpeciesNetClassifier  # noqa: PLC0415
+        size = SpeciesNetClassifier.IMG_SIZE
+    except Exception:  # noqa: BLE001
+        pass
+    seen: list = []
+    handles = []
+    for name, mod in model.named_modules():
+        if next(mod.children(), None) is not None:
+            continue
+
+        def rec(_mod, _inp, outp, name=name, mod=mod):
+            if isinstance(outp, torch.Tensor):
+                seen.append((name, mod, tuple(outp.shape)))
+        handles.append(mod.register_forward_hook(rec))
+    try:
+        with torch.no_grad():
+            model(torch.zeros(2, size, size, 3, dtype=torch.float32, device=device))
+    finally:
+        for h in handles:
+            h.remove()
+    for name, mod, shape in reversed(seen):
+        if len(shape) == 2 or (len(shape) == 4 and shape[2:] == (1, 1)):
+            dim = shape[1]
+            if shape[0] == 2 and dim != n_labels and 16 <= dim <= 8192:
+                return name, mod, dim
+    return None
+
+
 def classify_all(crops: list[dict], model_dir: Path, device: str, out: Path) -> dict:
     """Full logits and pre-logit features for every crop, through Vanam's crop rule."""
     import numpy as np  # noqa: PLC0415
@@ -227,15 +265,16 @@ def classify_all(crops: list[dict], model_dir: Path, device: str, out: Path) -> 
         return json.loads(meta_file.read_text(encoding="utf-8"))
     sc = StockClassifier(model_dir, device=device)
     m = sc._model                                    # speciesnet.SpeciesNetClassifier
-    labels = list(m.labels)
-    linears = [mod for mod in m.model.modules() if isinstance(mod, torch.nn.Linear)]
+    # m.labels is {index: label}; keep it in index order so labels[j] matches logit j.
+    labels = [m.labels[i] for i in range(len(m.labels))]
     captured: dict = {}
-    feature_source = "logits (no final Linear layer found)"
-    if linears and linears[-1].out_features == len(labels):
-        linears[-1].register_forward_hook(
-            lambda _mod, inp, _out: captured.__setitem__("f", inp[0].detach().flatten(1)))
-        feature_source = (f"input of the last Linear layer "
-                          f"({linears[-1].in_features} values per crop)")
+    feature_source = "logits (no pooled layer found)"
+    feat_mod = _pooled_layer(m.model, len(labels), sc.device, torch)
+    if feat_mod is not None:
+        name, mod, dim = feat_mod
+        mod.register_forward_hook(
+            lambda _mod, _inp, outp: captured.__setitem__("f", outp.detach().flatten(1)))
+        feature_source = f"output of the pooled layer {name!r} ({dim} values per crop)"
     mv.log(f"Classify: {len(crops)} crops on {sc.device}; features = {feature_source}")
 
     def prep(c: dict):
@@ -247,8 +286,8 @@ def classify_all(crops: list[dict], model_dir: Path, device: str, out: Path) -> 
             left, top = int(x * W), int(y * H)
             img = img.crop((left, top, max(left + 1, min(W, int((x + w) * W))),
                             max(top + 1, min(H, int((y + h) * H)))))
-            return m.preprocess(img, None)
-        return m.preprocess(img, [BBox(xmin=x, ymin=y, width=w, height=h)])
+            return m.preprocess(img, None)[0]   # preprocess returns a list of crops
+        return m.preprocess(img, [BBox(xmin=x, ymin=y, width=w, height=h)])[0]
 
     all_logits, all_feats, failed = [], [], []
     t0 = time.perf_counter()
@@ -694,6 +733,14 @@ def write_report(out: Path, res: dict, setup: dict) -> None:
     else:
         lines += ["fuse_v2 was clearly worse than fuse_v1 on this sample. Keep fuse_v1 (the "
                   "default)."]
+    for how, n in (("best 1 crop", 1), ("best 2 crops", 2)):
+        key = next((k for k in a if k.startswith("fuse_v1") and how in k), None)
+        if key and a[key]["vs_v1"]["lo"] > 0:
+            lines += ["", f"fuse_v1 on the {how} of each burst beat fuse_v1 on all crops "
+                      f"({100 * a[key]['vs_v1']['diff']:+.1f} pts, interval above 0). It also "
+                      "classifies fewer crops. To use it:", "", "```toml", "[model]",
+                      f"max_crops_per_burst = {n}", "```"]
+            break
     (out / "results.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 

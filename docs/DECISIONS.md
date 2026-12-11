@@ -834,3 +834,49 @@ Date: 2026-12-11 (Claude, for Navin's review)
 - Cost if wrong: one crop that finds the true species very unlikely pulls it down hard
   (that is the point of a product, and also its risk with a bad crop). The laptop run
   compares it against fuse_v1 on the same bursts before anyone turns it on.
+
+## D-059: Real SpeciesNet run - keep fuse_v1; the best crop per burst wins; fuse_v2 stays off
+
+Date: 2026-12-11 (Claude, from the laptop run of `scripts/research_eval.py`; for Navin's review)
+
+- Run: 300 single-species animal bursts from 139 Caltech Camera Traps locations, MDV6 +
+  SpeciesNet v4 on the laptop GPU (RTX 3050, 861 s; 0.345 s per frame to detect, 0.174 s
+  per crop to classify). Fitting and testing never shared a location. US data, not Indian.
+- A. Burst species accuracy (95% bootstrap intervals; change is paired against fuse_v1 on
+  all crops):
+
+  | Rule | Accuracy | Change |
+  |---|---|---|
+  | fuse_v1, all crops (today's default) | 36.7% (31.3 to 42.0) | - |
+  | fuse_v1, best 2 crops | 41.0% | |
+  | fuse_v1, best 1 crop | 44.0% | +7.3 pts (+3.7 to +11.3) |
+  | fuse_v2, all crops | 27.7% | -9.0 pts |
+  | fuse_v2, best 2 crops | 40.7% | |
+  | fuse_v2, all crops, weighted by detector score | 36.3% | |
+  | fuse_v2 on full probabilities | 28.3% | |
+
+- fuse_v2 lost on real data. The proxy result in D-058 did not carry over. A likely cause
+  (not tested): low-scoring boxes (down to `classify_min_conf` 0.10) are often background or
+  part of an animal, and a product of experts lets one such crop veto the right species.
+  fuse_v1 stays the default, and fuse_v2 stays in the code, off, for later tests.
+- B. Temperature and abstain (on fuse_v2, all crops). Temperature about 3.1 cut the
+  calibration error from 38.3% to 6.6%, so the raw scores are far too sure of themselves.
+  But abstaining did not give a useful trade: keeping 80% of bursts gave 29.7% accuracy,
+  70% gave 33.2%. By limit: abstain_below 0.3 keeps 26.3% of bursts at 57.0% accuracy, 0.5
+  keeps 10.3% at 77.4%, 0.6 keeps 5.3% at 93.8%. High accuracy is only reached by sending
+  about 90% of bursts to a person. So no temperature or abstain value is recommended.
+- C/D. A small logistic head on SpeciesNet's pooled features (1280 values), trained on
+  held-out-location folds over 17 Caltech classes: 50.3% (45.0 to 56.3) against 27.7% for
+  SpeciesNet + fuse_v2 on the same bursts. This is not like-for-like (a closed 17-class
+  head against SpeciesNet's full label list). Label budget: 10% of the training bursts gave
+  35.8%, 25% gave 42.7%, 50% gave 48.1%, 100% gave 50.3%. It points to a head trained on
+  the team's own labelled Indian bursts as the next accuracy step; nothing in the app
+  uses it yet.
+- Decision: recommend `[model] max_crops_per_burst = 1` (D-057's existing option) with
+  fuse_v1. It was the only change with an interval above 0, and it also classifies fewer
+  crops. It stays opt-in: check it on labelled Indian bursts before making it a default.
+- Script fixes found on the laptop and committed here: `preprocess` returns a list (take
+  the first crop); `labels` is a dict (built in index order); the features hook now finds
+  the pooled layer by shape, because SpeciesNet's last layer is an ONNX MatMul, not an
+  nn.Linear (the first run saved logits as features). `uv run` had also swapped the CUDA
+  torch build for a CPU one; the run used `.venv\Scripts\python` directly.

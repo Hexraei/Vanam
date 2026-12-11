@@ -62,9 +62,12 @@ animal bursts, using Vanam's own StockDetector and SpeciesNet crop rule:
 
 ```
 git fetch origin
-git checkout vanam-burst-fusion
-uv run --extra stock --with kagglehub python scripts/research_eval.py --device cuda
+git checkout vanam-speedups
+.venv\Scripts\python scripts\research_eval.py --device cuda
 ```
+
+Run it with the project's own `.venv` Python. On the laptop, `uv run` replaced the CUDA build
+of torch with a CPU one; if that happens, reinstall the CUDA build before running.
 
 It reuses the weights in `weights\` and copies photos already downloaded into
 `measure_out_cuda_full\images` or `measure_out\images`. Send back `research_out\results.md`.
@@ -79,3 +82,8 @@ It reuses the weights in `weights\` and copies photos already downloaded into
 Fitting and testing never share a camera location. `--analyse-only` reruns the analysis
 from the saved features; `--selftest` checks the analysis code on synthetic data with no
 weights.
+
+Result of the first real run (11 Dec 2026, 300 Caltech bursts, laptop GPU): fuse_v1 on the
+best crop of each burst was best (44.0% against 36.7% for all crops); fuse_v2 lost (27.7%);
+abstaining gave no useful trade; a small head on SpeciesNet's features reached 50.3% on 17
+classes. Details and the settings to use are in D-059.
