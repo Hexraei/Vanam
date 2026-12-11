@@ -93,6 +93,17 @@ classify_min_conf = 0.1
 # stock adapter is unavailable, never a silent swap to another model.
 # stock_detector_weights = "weights/MDV6-apa-rtdetr-e.pth"
 # stock_classifier_dir = "weights/speciesnet"
+
+[analysis]
+# Detect once per static burst: a follow-up frame in the same burst that is nearly
+# identical to the last frame sent to the detector reuses that frame's detections (and
+# classifications) instead of running the models again. Off by default.
+# Development placeholder values, not validated: confirm with scripts/burst_gate_eval.py on
+# your own footage before turning it on.
+reuse_gate = false
+reuse_tile_z = 1.0
+reuse_max_change = 0.02
+reuse_window_seconds = 10
 """
 
 
@@ -129,6 +140,10 @@ class Config:
     split_val: float | None
     split_calibration: float | None
     split_test_frozen: float | None
+    reuse_gate: bool = False
+    reuse_tile_z: float | None = None
+    reuse_max_change: float | None = None
+    reuse_window_seconds: float | None = None
 
     def kind_for(self, path: str | Path) -> str | None:
         """'image', 'video', or None for unsupported file types."""
@@ -233,6 +248,30 @@ def load_config(root: str | Path) -> Config:
         if val is not None and not isinstance(val, str):
             raise ConfigError(f"model.{key} must be a path string")
 
+    analysis = data.get("analysis", {})
+    reuse_gate = analysis.get("reuse_gate", False)
+    if not isinstance(reuse_gate, bool):
+        raise ConfigError("analysis.reuse_gate must be true or false")
+    tile_z = analysis.get("reuse_tile_z")
+    if tile_z is not None and (isinstance(tile_z, bool) or not isinstance(tile_z, int | float)
+                               or not float(tile_z) > 0):
+        raise ConfigError("analysis.reuse_tile_z must be a number greater than 0")
+    max_change = analysis.get("reuse_max_change")
+    if max_change is not None and (isinstance(max_change, bool)
+                                   or not isinstance(max_change, int | float)
+                                   or not 0.0 <= float(max_change) <= 1.0):
+        raise ConfigError("analysis.reuse_max_change must be a number between 0 and 1")
+    window = analysis.get("reuse_window_seconds")
+    if window is not None and (isinstance(window, bool) or not isinstance(window, int | float)
+                               or not float(window) > 0):
+        raise ConfigError("analysis.reuse_window_seconds must be a number greater than 0")
+    if reuse_gate:
+        missing = [k for k, v in (("reuse_tile_z", tile_z), ("reuse_max_change", max_change),
+                                  ("reuse_window_seconds", window)) if v is None]
+        if missing:
+            raise ConfigError("analysis.reuse_gate = true needs " + ", ".join(
+                f"analysis.{k}" for k in missing) + " (no silent default; see the template)")
+
     def _exts(key: str) -> frozenset[str]:
         values = ingest.get(key, [])
         return frozenset(v.lower() if v.startswith(".") else "." + v.lower() for v in values)
@@ -267,4 +306,8 @@ def load_config(root: str | Path) -> Config:
         classify_min_conf=None if min_conf is None else float(min_conf),
         stock_detector_weights=model.get("stock_detector_weights"),
         stock_classifier_dir=model.get("stock_classifier_dir"),
+        reuse_gate=reuse_gate,
+        reuse_tile_z=None if tile_z is None else float(tile_z),
+        reuse_max_change=None if max_change is None else float(max_change),
+        reuse_window_seconds=None if window is None else window,
     )
