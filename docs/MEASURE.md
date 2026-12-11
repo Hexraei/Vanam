@@ -113,3 +113,14 @@ the USA, other wrong animal) and measures fixes on the same bursts with paired i
 SpeciesNet's geofence for the USA, SpeciesNet's own ensemble rules (geofence + roll-up), a
 0.5 box floor, a local species list (closed set) and the small head. Fixed settings only;
 nothing is tuned on these bursts. `--selftest` runs it on synthetic data with no weights.
+
+Confirm the D-060 settings through Vanam's own classifier adapter (StockClassifier with
+`stock_classifier_input` and `species_list`) and the app's fuse_v1 rule, on the same bursts
+(about 15 to 20 minutes on an RTX 3050; needs both SpeciesNet folders, kagglehub cache by
+default):
+
+```powershell
+.venv\Scripts\python scripts\confirm_species_settings.py --device cuda
+```
+
+Send back `research_out\confirm_species.md`.

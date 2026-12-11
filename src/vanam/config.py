@@ -99,6 +99,17 @@ classify_min_conf = 0.1
 # stock adapter is unavailable, never a silent swap to another model.
 # stock_detector_weights = "weights/MDV6-apa-rtdetr-e.pth"
 # stock_classifier_dir = "weights/speciesnet"
+# Which SpeciesNet folder stock_classifier_dir points at is the model choice. v4.0.3a
+# (always_crop, the publisher's crop model) scored 74.0% burst accuracy against 36.7% for
+# v4.0.3b on 300 Caltech bursts (US data, D-060); see docs/RUNBOOK.md to download it.
+# What the stock classifier sees: "crop" (default, each detection box) or "frame" (the whole
+# frame for every box, the publisher's recipe for v4.0.3b: 76.0% in D-060).
+# stock_classifier_input = "crop"
+# Optional local species list (off by default): a text file of SpeciesNet labels, one per
+# line, copied from the model folder's label file. Answers are limited to these taxa. Raised
+# v4.0.3a from 74.0% to 91.0% on a 17-class Caltech list (D-060). It can never name an
+# animal that is not on the list, so keep it complete for your site. Project-relative.
+# species_list = "species_list.txt"
 # Where the stock models run: "cpu" (default), "cuda" (an NVIDIA GPU; refused if absent) or
 # "auto" (cuda when available, else cpu). Results match across devices; only speed changes.
 # device = "cpu"
@@ -171,6 +182,8 @@ class Config:
     fusion_rule: str = "fuse_v1"
     fusion_temperature: float | None = None
     fusion_abstain_below: float | None = None
+    stock_classifier_input: str = "crop"
+    species_list: str | None = None
 
     def kind_for(self, path: str | Path) -> str | None:
         """'image', 'video', or None for unsupported file types."""
@@ -290,6 +303,12 @@ def load_config(root: str | Path) -> Config:
         val = model.get(key)
         if val is not None and not isinstance(val, str):
             raise ConfigError(f"model.{key} must be a path string")
+    cls_input = model.get("stock_classifier_input", "crop")
+    if cls_input not in ("crop", "frame"):
+        raise ConfigError('model.stock_classifier_input must be "crop" or "frame"')
+    species_list = model.get("species_list")
+    if species_list is not None and (not isinstance(species_list, str) or not species_list):
+        raise ConfigError("model.species_list must be a path string")
     device = model.get("device", "cpu")
     if device not in ("cpu", "cuda", "auto"):
         raise ConfigError('model.device must be "cpu", "cuda" or "auto"')
@@ -378,4 +397,6 @@ def load_config(root: str | Path) -> Config:
         fusion_rule=fusion_rule,
         fusion_temperature=None if temperature is None else float(temperature),
         fusion_abstain_below=None if abstain_below is None else float(abstain_below),
+        stock_classifier_input=cls_input,
+        species_list=species_list,
     )

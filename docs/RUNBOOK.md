@@ -224,6 +224,25 @@ MDV6-apa-rtdetr-e.pth                              8017129225455be75998195453282
 speciesnet/full_image_88545560_22x8_v12_epoch_00153.pt  da4a3010e5d47cecd7db4936ddccd7f444ca6024df8e5bbe9cdd624c92277f7f
 ```
 
+Better species accuracy (D-060, opt-in): use the publisher's crop model v4.0.3a instead of
+v4.0.3b. On 300 Caltech bursts (US data) it gave 74.0% burst accuracy against 36.7%, and
+82.3% with `max_crops_per_burst = 1`. Download it and point `stock_classifier_dir` at it:
+
+```
+python -c "import kagglehub; print(kagglehub.model_download('google/speciesnet/pyTorch/v4.0.3a/1'))"
+# copy the printed folder into the project, e.g. weights/speciesnet-4.0.3a
+```
+
+```
+stock_classifier_dir = "weights/speciesnet-4.0.3a"
+max_crops_per_burst = 1
+# species_list = "species_list.txt"   # optional; see the template
+```
+
+v4.0.3a weights sha256 (always_crop_99710272_22x8_v12_epoch_00148.pt):
+d099632044e92a0446869e06e5eb282e24706d5266b4acf5b42f5f23e2b50ade. Changing the folder
+changes the recorded classifier version, so old results stay labelled with the old model.
+
 Model versions and sources: MegaDetector MDV6-apa-rtdetr-e (Zenodo record 15398270,
 Apache-2.0) and SpeciesNet v4.0.3b model folder via the speciesnet 5.0.6 package
 (google/cameratrapai, Apache-2.0; kaggle.com/models/google/speciesnet).

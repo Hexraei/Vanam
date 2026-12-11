@@ -262,9 +262,20 @@ def _to_dets(labels, boxes, scores, width: int, height: int) -> list[Det]:
 
 
 class StockClassifier(Classifier):
-    """SpeciesNet classifier on crops from external (MDV6) boxes, or the whole frame."""
+    """SpeciesNet classifier on crops from external (MDV6) boxes, or the whole frame.
 
-    def __init__(self, model_dir: Path, device: str = "cpu"):
+    Which SpeciesNet folder model.stock_classifier_dir points at is the model choice: v4.0.3a
+    (always_crop, the publisher's crop model) or v4.0.3b (full_image). D-060 measured v4.0.3a
+    on crops at 74.0% burst accuracy against 36.7% for v4.0.3b on crops (Caltech, US data).
+    """
+
+    def __init__(self, model_dir: Path, device: str = "cpu", *, input_mode: str = "crop",
+                 species_list: Path | None = None):
+        """input_mode "crop" (default) classifies each detection box; "frame" classifies the
+        whole frame for every box (the publisher's full-image recipe for v4.0.3b, D-060).
+        species_list (off by default) limits answers to a local list (species_list.py)."""
+        if input_mode not in ("crop", "frame"):
+            raise ValueError(f"unknown classifier input {input_mode!r}; use crop or frame")
         model_dir = Path(model_dir)
         if not model_dir.is_dir():
             from vanam.models.registry import ModelUnavailable
@@ -283,13 +294,34 @@ class StockClassifier(Classifier):
         self.device = resolve_device(device)
         self._model = SpeciesNetClassifier(model_name=str(model_dir), device=self.device)
         self._labels_path = Path(self._model.model_info.classifier_labels)
+        self._input_mode = input_mode
+        self._species_list: list[str] | None = None
+        if species_list is not None:
+            from vanam.models.registry import ModelUnavailable
+            from vanam.models.species_list import SpeciesListError, load_species_list
+            try:
+                self._species_list = load_species_list(
+                    Path(species_list), self._model.labels.values())
+            except SpeciesListError as e:
+                raise ModelUnavailable(f"model.species_list: {e}") from e
+
+    def _version(self) -> str:
+        """Every input or answer change gets its own version, so old runs are not reused."""
+        version = self._model.model_info.version
+        if getattr(self, "_input_mode", "crop") == "frame":
+            version += "+vanam-frame-v1"
+        elif self._model.model_info.type_ == "full_image":
+            version += "+vanam-crop-v1"
+        species_list = getattr(self, "_species_list", None)
+        if species_list:
+            from vanam.models.species_list import species_list_sha
+            version += "+list-" + species_list_sha(species_list)[:12]
+        return version
 
     def info(self) -> ComponentInfo:
         return ComponentInfo(
             role="classifier", name="SpeciesNet",
-            version=(self._model.model_info.version + "+vanam-crop-v1"
-                     if self._model.model_info.type_ == "full_image"
-                     else self._model.model_info.version),
+            version=self._version(),
             label_set_id=f"speciesnet-{self._model.model_info.version}",
             weights_sha256=[_sha256(Path(self._model.model_info.classifier))],
             license="Apache-2.0", use_restriction=None, source_url=SPECIESNET_SOURCE)
@@ -312,6 +344,8 @@ class StockClassifier(Classifier):
                     img = im.convert("RGB")
                 bboxes = None
                 box = item.box
+                if getattr(self, "_input_mode", "crop") == "frame":
+                    box = None                  # whole frame for every box (D-060)
                 if self._model.model_info.type_ == "always_crop" and box is None:
                     box = (0.0, 0.0, 1.0, 1.0)  # contract: no box = whole image
                 if box is not None:
@@ -328,8 +362,9 @@ class StockClassifier(Classifier):
                         bboxes = [BBox(xmin=box[0], ymin=box[1],
                                        width=box[2], height=box[3])]
                 crops = self._model.preprocess(img, bboxes)
-                predictions = self._model.batch_predict([item.path], [crops],
-                                                        num_classes=5)
+                species_list = getattr(self, "_species_list", None)
+                predictions = self._model.batch_predict(
+                    [item.path], [crops], num_classes=None if species_list else 5)
                 entry = predictions[0]
                 if "failures" in entry:
                     out.append(_cls_error(item, ",".join(entry["failures"])))
@@ -342,6 +377,10 @@ class StockClassifier(Classifier):
                             classifications.get("scores", []), strict=True):
                         top_k.append(Cls(label=str(label), score=float(score)))
                 top_k.sort(key=lambda c: c.score, reverse=True)
+                if species_list:
+                    from vanam.models.species_list import restrict_to_list
+                    top_k = [Cls(label=lab, score=sc) for lab, sc in restrict_to_list(
+                        [c.label for c in top_k], [c.score for c in top_k], species_list)]
                 out.append(_cls_ok(item, top_k))
             except Exception as e:  # per-item error, never raise
                 out.append(_cls_error(item, str(e)))

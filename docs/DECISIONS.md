@@ -881,21 +881,52 @@ Date: 2026-12-11 (Claude, from the laptop run of `scripts/research_eval.py`; for
   nn.Linear (the first run saved logits as features). `uv run` had also swapped the CUDA
   torch build for a CPU one; the run used `.venv\Scripts\python` directly.
 
-## D-060: Error analysis for low species accuracy (script only, not yet measured)
+## D-060: Why species accuracy was low, and the fixes (crop model, best box, species list)
 
-- Status: open. `scripts/species_errors.py` reads the saved D-059 run and splits every wrong
-  burst into one cause, then measures fixes on the same 300 bursts. No numbers yet: they
-  need the laptop's saved logits and the SpeciesNet model folder (taxonomy and geofence).
-- Why accuracy may be low (hypotheses to test, not findings): Vanam returns SpeciesNet's raw
-  classifier top-5 with no geofence and no roll-up (D-040), so a species from another
-  continent or a guess below 0.65 is kept as is; v4.0.3b is a full-image model but Vanam
-  feeds it tight crops (D-051); low-scoring boxes (down to 0.10) add noise (D-059); the
-  scoring needs the exact rank (D-056), so a right genus for a species-level class counts
-  as wrong.
-- Fixes it measures (each a fixed setting from SpeciesNet or Vanam, none tuned on the test):
-  geofence for the USA before fuse_v1; SpeciesNet's own ensemble rules per crop and on fused
-  burst scores; a 0.5 box floor; a local species list (closed set; in the field, the
-  reserve's checklist); the D-059 small head, alone and averaged with the closed set. With
-  `--classify-variants` it also tries v4.0.3a on crops and v4.0.3b on whole frames.
-- No app behaviour changes here. A switch goes into the app only after a fix wins on the
-  laptop run, and then off by default.
+Date: 2026-12-11. Measured on the laptop GPU (RTX 3050) with Vanam's real models on the
+same 300 Caltech bursts (139 locations) as D-059, by `scripts/species_errors.py`. Caltech is
+US wildlife, not Indian; every number below needs a check on labelled Indian bursts.
+
+- Main cause: v4.0.3b is a full-image model, and Vanam feeds it tight crops (D-051). On
+  crops it answers "blank" (or human / vehicle / "animal") for an animal box in 138 of 300
+  bursts (46.0%). The v4.0.3a crop model does this in 59 bursts. Today's errors, v4.0.3b on
+  crops, fuse_v1, all boxes: right 110 (36.7%); blank / human / vehicle / "animal" 138
+  (46.0%); other wrong animal 24 (8.0%); near miss at the next rank up 12 (4.0%); a species
+  not found in the USA 10 (3.3%); right animal at too coarse a rank 6 (2.0%); no box 0.
+  Most common: bird answered as blank (33 bursts), then rabbit, coyote and raccoon as blank.
+  Worst slices: bursts with 6+ boxes 20.5%, largest box 1-5% of the frame 17.3%, night
+  (grey IR) photos 30.8%.
+- So the geofence (3.3% of bursts) and roll-up rules were not the main problem. SpeciesNet's
+  own ensemble rules did not help (35.3% best box; 23.3% on fused scores).
+- Burst accuracy (95% bootstrap intervals where given; v4.0.3b crops | v4.0.3a crops |
+  v4.0.3b whole frames):
+
+  | Rule | v4.0.3b crops | v4.0.3a crops | v4.0.3b whole frames |
+  |---|---|---|---|
+  | fuse_v1, all boxes (today) | 36.7% | 74.0% | 76.0% |
+  | fuse_v1, best box per burst | 44.0% (+7.3, +3.7 to +11.3) | 82.3% | 79.3% |
+  | geofence USA + fuse_v1 | 37.3% | 74.0% | 76.0% |
+  | box floor 0.5 + fuse_v1 | 42.0% | 81.7% | 76.3% |
+  | SpeciesNet ensemble, best box | 35.3% | 78.3% | 75.3% |
+  | SpeciesNet ensemble on fused scores | 23.3% | 57.7% | 70.3% |
+  | 17-class species list, all boxes | 54.3% | 91.0% | 84.3% |
+  | species list + box floor 0.5 | 55.3% | 90.7% | 84.3% |
+  | small head (location-held-out) | 50.3% | 75.3% | 85.3% |
+  | small head + species list | 59.7% | 90.7% | 89.0% |
+
+- Weak spot left: fox, 32.3% on v4.0.3a, and 3.2% with v4.0.3b on whole frames (it answers
+  "canine family", too coarse for a genus-level class).
+- Changes (all off by default, existing projects unchanged):
+  - Model choice: point `model.stock_classifier_dir` at the v4.0.3a folder (RUNBOOK). The
+    adapter already handled always_crop; the version recorded is plain 4.0.3a.
+  - `model.stock_classifier_input = "frame"`: classify the whole frame for every box (the
+    publisher's recipe for v4.0.3b). Version suffix +vanam-frame-v1.
+  - `model.species_list = "file"`: answers only among listed SpeciesNet taxa; each label's
+    score goes to the deepest listed taxon that contains it (vanam/models/species_list.py).
+    Version suffix +list-<sha>. The 17-class list matches this test; a real site needs the
+    reserve's full checklist, and a list can never name an animal that is not on it.
+  - With `max_crops_per_burst = 1` (D-057, D-059).
+- Recommended to try first: v4.0.3a + `max_crops_per_burst = 1` (82.3% here). Add a species
+  list once the site's checklist exists (91.0% here with a list that fits the test exactly,
+  which is the best case). `scripts/confirm_species_settings.py` re-checks these settings
+  through Vanam's classifier adapter and the app's fuse_v1 rule.
