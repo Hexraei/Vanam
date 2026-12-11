@@ -62,6 +62,12 @@ protection_conf = 0.2
 # Minimum score-weighted evidence for a label to be written as an event suggestion.
 # Development placeholder, not validated: set from Phase 0 calibration on real footage.
 suggest_min_score = 0.2
+# Fusion rule: "fuse_v1" (default: summed detector x classifier score) or "fuse_v2" (mean
+# log-probability over the event's crops, D-058). temperature and abstain_below work with
+# fuse_v2 only; fit them with scripts/research_eval.py on labelled bursts, never guess.
+# rule = "fuse_v1"
+# temperature = 1.0
+# abstain_below = 0.6
 
 [archive]
 # Frames whose detector finds nothing above this confidence are archivable.
@@ -162,6 +168,9 @@ class Config:
     reuse_tile_z: float | None = None
     reuse_max_change: float | None = None
     reuse_window_seconds: float | None = None
+    fusion_rule: str = "fuse_v1"
+    fusion_temperature: float | None = None
+    fusion_abstain_below: float | None = None
 
     def kind_for(self, path: str | Path) -> str | None:
         """'image', 'video', or None for unsupported file types."""
@@ -240,6 +249,22 @@ def load_config(root: str | Path) -> Config:
         if val is not None and (not isinstance(val, int | float)
                                 or not 0.0 <= float(val) <= 1.0):
             raise ConfigError(f"fusion.{key} must be a number between 0 and 1")
+    fusion_rule = fusion.get("rule", "fuse_v1")
+    if fusion_rule not in ("fuse_v1", "fuse_v2"):
+        raise ConfigError('fusion.rule must be "fuse_v1" or "fuse_v2"')
+    temperature = fusion.get("temperature")
+    if temperature is not None and (isinstance(temperature, bool)
+                                    or not isinstance(temperature, int | float)
+                                    or not 0.05 <= float(temperature) <= 20.0):
+        raise ConfigError("fusion.temperature must be a number between 0.05 and 20")
+    abstain_below = fusion.get("abstain_below")
+    if abstain_below is not None and (isinstance(abstain_below, bool)
+                                      or not isinstance(abstain_below, int | float)
+                                      or not 0.0 < float(abstain_below) <= 1.0):
+        raise ConfigError("fusion.abstain_below must be a number greater than 0, at most 1")
+    if fusion_rule == "fuse_v1" and (temperature is not None or abstain_below is not None):
+        raise ConfigError('fusion.temperature and fusion.abstain_below need fusion.rule = '
+                          '"fuse_v2"; fuse_v1 would silently ignore them')
 
     split = data.get("split", {})
     split_fractions: dict[str, float | None] = {}
@@ -350,4 +375,7 @@ def load_config(root: str | Path) -> Config:
         reuse_tile_z=None if tile_z is None else float(tile_z),
         reuse_max_change=None if max_change is None else float(max_change),
         reuse_window_seconds=None if window is None else window,
+        fusion_rule=fusion_rule,
+        fusion_temperature=None if temperature is None else float(temperature),
+        fusion_abstain_below=None if abstain_below is None else float(abstain_below),
     )
