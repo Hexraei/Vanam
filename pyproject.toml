@@ -38,6 +38,7 @@ dev = [
     "httpx2>=2.16",  # starlette.testclient prefers httpx2; plain httpx is deprecated there
     "ruff>=0.6",
     "mypy>=1.10",
+    "numpy>=1.26",  # burst reuse gate tests; at runtime numpy comes with the stock extra
 ]
 
 [build-system]

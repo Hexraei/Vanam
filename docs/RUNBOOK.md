@@ -181,6 +181,18 @@ uv run vanam runs
 ```
 While `[model]` uses `mock`, every output is FAKE and is labelled that way.
 
+Burst reuse gate (D-056, off by default; placeholder settings, not validated). With
+`[analysis] reuse_gate = true`, `analyze` sends one frame per static burst to the detector and
+records copies for the rest; the summary prints `detector frames` and `frames reused`. Turning
+it on starts a new model run. Check it before use:
+```
+# frames the gate would skip on a labelled LILA-style manifest (no detector involved)
+uv run python -I scripts/burst_gate_eval.py --manifest DATA/manifest.csv --root DATA
+# same frames analysed twice (gate off = run A, gate on = run B): frame and event agreement
+uv run python -I scripts/burst_gate_eval.py --compare-runs --project PROJ --run-a A --run-b B
+```
+Both modes only read. Run data you did not create with `python -I`.
+
 ## Stock models (M7)
 
 Install the pinned extras and download the weights ONCE (online step); everything after is

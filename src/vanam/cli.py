@@ -390,6 +390,10 @@ def _echo_analysis(result: AnalyzeResult) -> None:
     typer.echo(f"  frames analysed    {result.frames_todo}")
     typer.echo(f"  detect errors      {result.detect_errors}")
     typer.echo(f"  classify errors    {result.classify_errors}")
+    if result.reuse_rule is not None:
+        typer.echo(f"  detector frames    {result.detector_frames}")
+        typer.echo(f"  frames reused      {result.frames_reused}  (burst reuse gate "
+                   f"{result.reuse_rule}; placeholder settings, not validated)")
     dets = ", ".join(f"{k} {v}" for k, v in sorted(result.detections.items())) or "none"
     typer.echo(f"  detections (run)   {dets}")
     typer.echo("  Scores are model scores, not probabilities of being correct.")
