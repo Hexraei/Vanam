@@ -23,9 +23,12 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any
 
-import numpy as np
 from PIL import Image
+
+if TYPE_CHECKING:
+    import numpy as np
 
 GATE_VERSION = "burst_gate_v1"
 SIZE = (320, 240)          # (width, height) after resize
@@ -33,7 +36,17 @@ CROP_ROWS = 16             # dropped top and bottom (camera info bars)
 GRID = (6, 8)              # tile rows, tile cols
 STD_FLOOR = 6.0            # lower bound on a tile's spread, so flat tiles are not noise-driven
 
-Fingerprint = np.ndarray
+Fingerprint = Any  # numpy.ndarray; numpy is imported lazily (see numpy_available)
+
+
+def numpy_available() -> bool:
+    """The gate needs numpy. It ships with the 'stock' extra, not the base install, so that a
+    plain install on Python 3.13+ needs no compiler (numpy 1.26 has no wheels there)."""
+    try:
+        import numpy  # noqa: F401
+    except ImportError:
+        return False
+    return True
 
 
 def rule_string(z: float, max_change: float, window_seconds: float) -> str:
@@ -46,6 +59,8 @@ def load_fingerprint(path: str) -> Fingerprint | None:
 
     An unreadable image is never reused (the caller treats None as changed), so a corrupt
     follow-up frame still goes to the detector and gets its own per-file error."""
+    import numpy as np
+
     try:
         with Image.open(path) as im:
             im.draft("L", (640, 480))
@@ -61,6 +76,8 @@ def load_fingerprint(path: str) -> Fingerprint | None:
 
 def _box3(x: np.ndarray) -> np.ndarray:
     """3x3 box blur, valid region only (output is 2 smaller in each dimension)."""
+    import numpy as np
+
     h, w = x.shape
     out = np.zeros((h - 2, w - 2), dtype=np.float32)
     for dy in range(3):
@@ -80,6 +97,8 @@ def _bounds(n: int, parts: int) -> list[int]:
 
 def change(a: Fingerprint, b: Fingerprint, z: float) -> float:
     """Largest per-tile fraction of changed pixels between two fingerprints, in [0, 1]."""
+    import numpy as np
+
     if a.shape != b.shape:
         return 1.0
     a = a - float(a.mean())

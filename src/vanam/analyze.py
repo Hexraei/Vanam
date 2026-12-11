@@ -23,13 +23,13 @@ from collections.abc import Iterator, Sequence
 from dataclasses import asdict, dataclass, field
 from typing import TypeVar
 
-import numpy as np
-
 from vanam.burst_gate import (
+    Fingerprint,
     GateFrame,
     Reuse,
     group_bursts,
     load_fingerprint,
+    numpy_available,
     plan_burst,
     rule_string,
 )
@@ -118,6 +118,10 @@ def analyze(project: Project, *, actor: str, detector: Detector | None = None,
             classifier: Classifier | None = None, batch_size: int = 16,
             retry_errors: bool = False) -> AnalyzeResult:
     cfg = project.config
+    if cfg.reuse_gate and not numpy_available():
+        raise AnalyzeError("[analysis] reuse_gate = true needs numpy, which comes with the "
+                           "stock extra (uv sync --extra stock). Install it or turn the gate "
+                           "off.")
     if cfg.classify_min_conf is None:
         raise AnalyzeError("set [model] classify_min_conf in vanam.toml before analysing "
                            "(no silent default; see the comment in the default config)")
@@ -380,7 +384,7 @@ def _plan_reuse(project: Project, run_id: int,
     detect: list[int] = []
     reuse: list[Reuse] = []
 
-    def fingerprint(fid: int) -> np.ndarray | None:
+    def fingerprint(fid: int) -> Fingerprint | None:
         return load_fingerprint(_frame_path(project, fid))
 
     for burst in group_bursts(frames, float(cfg.reuse_window_seconds)):
