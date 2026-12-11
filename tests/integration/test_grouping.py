@@ -348,3 +348,70 @@ def test_fuse_drops_labels_below_suggest_min_score(gproject):
     fusion = fuse_events(gproject, run_id)
     assert fusion.suggestions_written == 0
     assert scalar(gproject, "SELECT count(*) FROM event_suggestion") == 0
+
+
+def _use_v2(gproject, extra=""):
+    toml = gproject.root / "vanam.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace(
+        "[fusion]\n", f'[fusion]\nrule = "fuse_v2"\n{extra}', 1), encoding="utf-8")
+    gproject.config = load_config(gproject.root)
+
+
+def test_fuse_v2_is_off_by_default_and_v1_rows_say_so(gproject):
+    cap = add_capture(gproject, utc=ts(0))
+    add_detection(gproject, cap, "animal", 0.9, labels=[("tiger", 0.8)])
+    run_id = group_events(gproject).run_id
+    fuse_events(gproject, run_id)
+    assert scalar(gproject, "SELECT fusion_rule FROM event_suggestion") == "fuse_v1"
+    assert scalar(gproject, "SELECT fusion_rule FROM grouping_run") == "fuse_v1"
+
+
+def test_fuse_v2_writes_probabilities_and_records_rule(gproject):
+    _use_v2(gproject)
+    cap = add_capture(gproject, utc=ts(0))
+    det = add_detection(gproject, cap, "animal", 0.9, labels=[("deer", 0.6), ("boar", 0.3)])
+    run_model = scalar(gproject, "SELECT model_run_id FROM detection WHERE id=?", det)
+    add_detection(gproject, cap, "animal", 0.9, labels=[("deer", 0.6), ("boar", 0.3)],
+                  model_run_id=run_model)
+    add_detection(gproject, cap, "animal", 0.9, labels=[("boar", 0.7), ("deer", 0.25)],
+                  model_run_id=run_model)
+    run_id = group_events(gproject).run_id
+    fuse_events(gproject, run_id)
+    rows = q(gproject, "SELECT label, fused_score, rank, fusion_rule FROM event_suggestion "
+                       "ORDER BY rank")
+    assert rows[0]["label"] == "deer" and rows[0]["fusion_rule"] == "fuse_v2"
+    assert sum(r["fused_score"] for r in rows) <= 1.0 + 1e-9
+    assert scalar(gproject, "SELECT fusion_rule FROM grouping_run") == "fuse_v2"
+    deer_id = q(gproject, "SELECT id FROM event_suggestion WHERE label='deer'")[0]["id"]
+    assert scalar(gproject, "SELECT count(*) FROM event_suggestion_evidence "
+                            "WHERE suggestion_id=?", deer_id) == 3
+
+
+def test_fuse_v2_abstain_marks_unsure_events_uncertain(gproject):
+    _use_v2(gproject, "abstain_below = 0.8\n")
+    sure = add_capture(gproject, camera="C1", utc=ts(0))
+    unsure = add_capture(gproject, camera="C2", utc=ts(0))
+    add_detection(gproject, sure, "animal", 0.9, labels=[("tiger", 0.97), ("cat", 0.03)])
+    add_detection(gproject, unsure, "animal", 0.9, labels=[("tiger", 0.7), ("cat", 0.3)])
+    run_id = group_events(gproject).run_id
+    fusion = fuse_events(gproject, run_id)
+    assert fusion.abstained_events == 1 and fusion.uncertain_events == 1
+    by_cam = {r["code"]: r["priority_class"] for r in q(
+        gproject, "SELECT DISTINCT cam.code, e.priority_class FROM event e "
+                  "JOIN event_capture ec ON ec.event_id = e.id "
+                  "JOIN capture c ON c.id = ec.capture_id "
+                  "JOIN camera cam ON cam.id = c.camera_id")}
+    assert by_cam == {"C1": "normal", "C2": "uncertain"}
+
+
+def test_fuse_v2_abstain_never_overrides_protection(gproject):
+    _use_v2(gproject, "abstain_below = 0.99\n")
+    cap = add_capture(gproject, utc=ts(0))
+    det = add_detection(gproject, cap, "person", 0.9)
+    run_model = scalar(gproject, "SELECT model_run_id FROM detection WHERE id=?", det)
+    add_detection(gproject, cap, "animal", 0.9, labels=[("tiger", 0.6), ("cat", 0.4)],
+                  model_run_id=run_model)
+    run_id = group_events(gproject).run_id
+    fusion = fuse_events(gproject, run_id)
+    assert scalar(gproject, "SELECT priority_class FROM event") == "protection"
+    assert fusion.abstained_events == 0

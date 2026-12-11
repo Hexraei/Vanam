@@ -90,13 +90,13 @@ def group_events(proj: Project, *, actor: str = "cli") -> GroupResult:
             result.retired_run_id = active["id"]
         cur = conn.execute(
             "INSERT INTO grouping_run(created_at, created_by, scope_batch_id, gap_seconds, "
-            "fusion_rule, status) VALUES (?, NULL, NULL, ?, 'fuse_v1', 'active')",
-            (now_utc(), gap))
+            "fusion_rule, status) VALUES (?, NULL, NULL, ?, ?, 'active')",
+            (now_utc(), gap, proj.config.fusion_rule))
         run_id = cur.lastrowid
         assert run_id is not None
         result.run_id = run_id
         audit(conn, actor, "grouping_run_created", "grouping_run", run_id,
-              after={"gap_seconds": gap, "fusion_rule": "fuse_v1",
+              after={"gap_seconds": gap, "fusion_rule": proj.config.fusion_rule,
                      "retired_run_id": result.retired_run_id})
 
         captures = conn.execute(
@@ -143,11 +143,12 @@ def group_batch(proj: Project, batch_id: int, *, job_id: int | None = None,
         if active is None:
             run_id = conn.execute(
                 "INSERT INTO grouping_run(created_at, created_by, scope_batch_id, gap_seconds, "
-                "fusion_rule, status) VALUES (?, NULL, ?, ?, 'fuse_v1', 'active')",
-                (now_utc(), batch_id, gap)).lastrowid
+                "fusion_rule, status) VALUES (?, NULL, ?, ?, ?, 'active')",
+                (now_utc(), batch_id, gap, proj.config.fusion_rule)).lastrowid
             assert run_id is not None
             audit(conn, actor, "grouping_run_created", "grouping_run", run_id,
-                  after={"gap_seconds": gap, "fusion_rule": "fuse_v1", "scope_batch_id": batch_id})
+                  after={"gap_seconds": gap, "fusion_rule": proj.config.fusion_rule,
+                         "scope_batch_id": batch_id})
         else:
             run_id = int(active["id"])
         result.run_id = run_id
