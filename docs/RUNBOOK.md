@@ -241,7 +241,15 @@ device = "auto"            # cuda when a GPU is usable, else cpu ("cuda" refuses
 # max_crops_per_frame = 2  # optional, off by default; not validated for accuracy yet
 # max_crops_per_burst = 2  # optional, off by default: species model sees only the best 2
                            # boxes of each burst (crop_burst_window_seconds, default 10)
+# classify_batch = 16      # optional, off by default: decode each photo once, 16 crops per
+                           # species-model call (D-059); for the GPU
+# classifier_fp16 = false  # optional: float16 species model on the GPU (D-059)
 ```
+
+To see which chip each model really runs on, and how fast, run
+`.venv\Scripts\python scripts\device_check.py` (Windows) or
+`uv run --extra stock python scripts/device_check.py`. It writes
+`device_check_out/results.md`.
 
 Measured on an RTX 3050 6 GB laptop: about 0.2 s per frame for the detector on the GPU,
 against about 24.6 s per frame on the same laptop's CPU. Best 2 boxes per burst cut a

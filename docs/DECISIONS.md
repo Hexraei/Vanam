@@ -834,3 +834,36 @@ Date: 2026-12-11 (Claude, for Navin's review)
 - Cost if wrong: one crop that finds the true species very unlikely pulls it down hard
   (that is the point of a product, and also its risk with a bad crop). The laptop run
   compares it against fuse_v1 on the same bursts before anyone turns it on.
+
+## D-059: Batched, decode-once species classifier and a device check script (off by default)
+
+Date: 2026-12-11 (Claude, for review)
+
+- New `[model] classify_batch = N` (absent by default). The stock SpeciesNet adapter then
+  decodes each photo once for all its boxes, cuts the crops from the 8-bit image, turns only
+  the crop into floats, and runs the model on N crops per call with no autograd. Absent
+  means today's path: one photo decode, one SpeciesNet preprocess and one model call per box.
+- The crops are the same pixels as SpeciesNet's own preprocess (unit test compares them
+  pixel for pixel, both model types). Scores match within float rounding (test: same top-5
+  labels, score change under 1e-5), so the model version is unchanged and existing projects
+  are not re-analysed.
+- New `[model] classifier_fp16 = true` (false by default): float16 on a CUDA GPU only; no
+  effect on CPU. Scores change slightly, so the classifier version gets "+fp16" and results
+  are recorded under it.
+- Why: the December research (Claude Doc "Vanam: 100x upgrade hunt") found the classifier is
+  about 95% of the time and the laptop's 0.20 s per crop matches EfficientNetV2-M at 480 px on
+  a CPU (measured 214 ms per crop on a 4-core cloud CPU), not on a GPU (estimated 12-25 ms on
+  an RTX 3050). `scripts/measure_vanam.py` pins the classifier to the CPU (line 398), so the
+  laptop's GPU numbers may have had the classifier on the CPU. Vanam itself already moves
+  both models with `model.device`; this change adds the batching and decode-once parts that
+  make the GPU worth it.
+- Measured on CPU (cloud, 4 threads, random-weight EfficientNetV2-M): batching gave no clear
+  gain (172-218 ms per crop either way). The gain is expected on the GPU only and is not
+  measured yet. `scripts/device_check.py` measures it on the laptop: which device each
+  model's weights sit on, detector seconds per photo, classifier seconds per crop for today's
+  path, the batched path and fp16, top-1 agreement, and the CPU detector with default and
+  all threads (the 24.6 s per photo CPU number looks wrong: the same-size RT-DETRv2 R101 took
+  0.66 s per photo on the cloud CPU).
+- Cost if wrong: a batch too large for the GPU fails with out-of-memory; each failed batch
+  retries one crop at a time, so results stay right but slow. Lower classify_batch. Keep
+  fp16 off until device_check shows top-1 agreement near 100% on your photos.

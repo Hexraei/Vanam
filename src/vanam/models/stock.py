@@ -29,6 +29,7 @@ ModelUnavailable with a clear message; the contract tests skip in that case (gat
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import os
 from collections.abc import Sequence
@@ -262,9 +263,21 @@ def _to_dets(labels, boxes, scores, width: int, height: int) -> list[Det]:
 
 
 class StockClassifier(Classifier):
-    """SpeciesNet classifier on crops from external (MDV6) boxes, or the whole frame."""
+    """SpeciesNet classifier on crops from external (MDV6) boxes, or the whole frame.
 
-    def __init__(self, model_dir: Path, device: str = "cpu"):
+    Two code paths give the same crops (D-059):
+    - batch_size None (default): one photo decode, one SpeciesNet preprocess and one model
+      call per box, through SpeciesNet's own preprocess + batch_predict.
+    - batch_size N (model.classify_batch): each photo is decoded once for all its boxes,
+      crops are cut from the 8-bit image and only the crop is turned into floats, and the
+      model runs on N crops per call with no autograd. The crop pixels are the same as
+      SpeciesNet's own preprocess; scores match within float rounding.
+    fp16 (model.classifier_fp16) runs the model in float16 on a CUDA GPU only. It changes
+    scores slightly, so info() marks the version with "+fp16".
+    """
+
+    def __init__(self, model_dir: Path, device: str = "cpu", batch_size: int | None = None,
+                 fp16: bool = False):
         model_dir = Path(model_dir)
         if not model_dir.is_dir():
             from vanam.models.registry import ModelUnavailable
@@ -283,13 +296,19 @@ class StockClassifier(Classifier):
         self.device = resolve_device(device)
         self._model = SpeciesNetClassifier(model_name=str(model_dir), device=self.device)
         self._labels_path = Path(self._model.model_info.classifier_labels)
+        self.batch_size = batch_size
+        # float16 only where it is fast and supported; on CPU the option has no effect.
+        self.fp16 = bool(fp16) and self.device == "cuda"
 
     def info(self) -> ComponentInfo:
+        version = (self._model.model_info.version + "+vanam-crop-v1"
+                   if self._model.model_info.type_ == "full_image"
+                   else self._model.model_info.version)
+        if getattr(self, "fp16", False):
+            version += "+fp16"
         return ComponentInfo(
             role="classifier", name="SpeciesNet",
-            version=(self._model.model_info.version + "+vanam-crop-v1"
-                     if self._model.model_info.type_ == "full_image"
-                     else self._model.model_info.version),
+            version=version,
             label_set_id=f"speciesnet-{self._model.model_info.version}",
             weights_sha256=[_sha256(Path(self._model.model_info.classifier))],
             license="Apache-2.0", use_restriction=None, source_url=SPECIESNET_SOURCE)
@@ -299,6 +318,8 @@ class StockClassifier(Classifier):
         # country/admin1 are accepted by the contract; the raw SpeciesNet classifier does
         # not geofence (that is its ensemble step). Vanam does not silently filter here;
         # see D-040.
+        if getattr(self, "batch_size", None):
+            return self._classify_batched(items)
         from PIL import Image
         from speciesnet.utils import BBox
 
@@ -346,6 +367,119 @@ class StockClassifier(Classifier):
             except Exception as e:  # per-item error, never raise
                 out.append(_cls_error(item, str(e)))
         return out
+
+
+    # --- batched path (model.classify_batch, D-059) ------------------------------------
+
+    def _classify_batched(self, items: Sequence[ClassInput]) -> list:
+        """Decode each photo once, cut every box from it, run the model on batch_size crops
+        at a time. Same crop rule and same output shape as the one-by-one path."""
+        import torchvision.transforms.functional as F  # noqa: PLC0415
+        from PIL import Image
+
+        batch_size = int(self.batch_size or 1)
+        out: list = [None] * len(items)
+        groups: dict[str, list[int]] = {}
+        for i, item in enumerate(items):
+            groups.setdefault(str(item.path), []).append(i)
+        pending: list[tuple[int, object]] = []
+        for path, idxs in groups.items():
+            todo = []
+            for i in idxs:
+                box = items[i].box
+                if box is not None and not box_is_valid(*box):
+                    out[i] = _cls_error(items[i], f"box {box} lies outside the image")
+                else:
+                    todo.append(i)
+            if not todo:
+                continue
+            try:
+                with Image.open(path) as im:
+                    img = im.convert("RGB")
+                full = F.pil_to_tensor(img)              # uint8, CHW, decoded once
+            except Exception as e:  # per-item error, never raise
+                for i in todo:
+                    out[i] = _cls_error(items[i], str(e))
+                continue
+            for i in todo:
+                try:
+                    pending.append((i, self._crop(full, items[i].box)))
+                except Exception as e:  # per-item error, never raise
+                    out[i] = _cls_error(items[i], str(e))
+                if len(pending) >= batch_size:
+                    self._flush(items, pending, out)
+                    pending = []
+        if pending:
+            self._flush(items, pending, out)
+        return out
+
+    def _crop(self, full, box):
+        """One crop as SpeciesNet's preprocess makes it: 480x480 uint8 HWC numpy array.
+
+        Cutting the 8-bit image first and converting only the crop to floats gives the same
+        pixels as SpeciesNet (which converts the whole photo first): the 8-bit to float step
+        is per pixel, and crops are plain slices."""
+        import torch  # noqa: PLC0415
+        import torchvision.transforms.functional as F  # noqa: PLC0415
+
+        m = self._model
+        height, width = int(full.shape[1]), int(full.shape[2])
+        size = [m.IMG_SIZE, m.IMG_SIZE]
+        if m.model_info.type_ == "always_crop":
+            x, y, w, h = box if box is not None else (0.0, 0.0, 1.0, 1.0)
+            # Same integer rule as speciesnet's preprocess (F.crop on the whole photo).
+            crop = F.crop(full, int(y * height), int(x * width), int(h * height),
+                          int(w * width))
+        else:  # full_image: honour the box first (D-051), then SpeciesNet's border crop
+            if box is not None:
+                x, y, w, h = box
+                left, top = int(x * width), int(y * height)
+                right = max(left + 1, min(width, int((x + w) * width)))
+                bottom = max(top + 1, min(height, int((y + h) * height)))
+                full = full[:, top:bottom, left:right]
+                height, width = bottom - top, right - left
+            target = max(int(height * (1.0 - m.MAX_CROP_RATIO)), height - m.MAX_CROP_SIZE)
+            crop = F.center_crop(full, [target, width])
+        crop = F.convert_image_dtype(crop, torch.float32)
+        crop = F.resize(crop, size, antialias=False)
+        crop = F.convert_image_dtype(crop, torch.uint8)
+        return crop.permute([1, 2, 0]).numpy()
+
+    def _forward(self, arrays):
+        import numpy as np  # noqa: PLC0415
+        import torch  # noqa: PLC0415
+
+        # Same scaling as speciesnet's batch_predict (float64 divide, then float32).
+        batch = np.stack([a / 255.0 for a in arrays], axis=0, dtype=np.float32)
+        x = torch.from_numpy(batch).to(self.device)
+        amp = (torch.autocast("cuda", dtype=torch.float16) if self.fp16
+               else contextlib.nullcontext())
+        with torch.inference_mode(), amp:
+            logits = self._model.model(x)
+        return logits.float().cpu()
+
+    def _flush(self, items, pending, out) -> None:
+        import torch  # noqa: PLC0415
+
+        try:
+            logits_rows = list(self._forward([a for _, a in pending]))
+        except Exception:
+            # One bad crop must not fail the batch: retry one at a time for per-item errors.
+            logits_rows = []
+            for _, a in pending:
+                try:
+                    logits_rows.append(self._forward([a])[0])
+                except Exception as e:
+                    logits_rows.append(e)
+        labels = self._model.labels
+        for (i, _), row in zip(pending, logits_rows, strict=True):
+            if isinstance(row, Exception):
+                out[i] = _cls_error(items[i], str(row))
+                continue
+            scores = torch.softmax(row, dim=-1)
+            top, idx = torch.topk(scores, k=min(5, int(scores.shape[-1])))
+            out[i] = _cls_ok(items[i], [Cls(label=str(labels[int(j)]), score=float(s))
+                                        for s, j in zip(top, idx, strict=True)])
 
 
 def _cls_ok(item: ClassInput, top_k: list[Cls]):

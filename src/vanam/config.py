@@ -113,6 +113,14 @@ classify_min_conf = 0.1
 # lost. Not validated on your own cameras; see docs/MEASURE.md before turning it on.
 # max_crops_per_burst = 2
 # crop_burst_window_seconds = 10
+# Optional speedup for the stock species model: decode each photo once for all its boxes and
+# run the model on this many crops per call (16 fits a 6 GB GPU). Absent means one box per
+# call. Same crops and same scores within float rounding; see docs/DECISIONS.md D-059.
+# classify_batch = 16
+# Optional: run the stock species model in float16 on a CUDA GPU (no effect on CPU). Faster,
+# but scores change slightly, so results are recorded under a new model version. Off by
+# default; compare with scripts/device_check.py before turning it on.
+# classifier_fp16 = false
 
 [analysis]
 # Detect once per static burst: a follow-up frame in the same burst that is nearly
@@ -158,6 +166,8 @@ class Config:
     max_crops_per_frame: int | None
     max_crops_per_burst: int | None
     crop_burst_window_seconds: float | None
+    classify_batch: int | None
+    classifier_fp16: bool
     split_buffer_hours: float | None
     split_seed: str | None
     split_train: float | None
@@ -301,6 +311,13 @@ def load_config(root: str | Path) -> Config:
     if burst_cap is not None and (isinstance(burst_cap, bool) or not isinstance(burst_cap, int)
                                   or burst_cap < 1):
         raise ConfigError("model.max_crops_per_burst must be a whole number of 1 or more")
+    cls_batch = model.get("classify_batch")
+    if cls_batch is not None and (isinstance(cls_batch, bool) or not isinstance(cls_batch, int)
+                                  or not 1 <= cls_batch <= 1024):
+        raise ConfigError("model.classify_batch must be a whole number from 1 to 1024")
+    cls_fp16 = model.get("classifier_fp16", False)
+    if not isinstance(cls_fp16, bool):
+        raise ConfigError("model.classifier_fp16 must be true or false")
     burst_win = model.get("crop_burst_window_seconds")
     if burst_win is not None and (isinstance(burst_win, bool)
                                   or not isinstance(burst_win, int | float)
@@ -371,6 +388,8 @@ def load_config(root: str | Path) -> Config:
         max_crops_per_frame=max_crops,
         max_crops_per_burst=burst_cap,
         crop_burst_window_seconds=None if burst_win is None else float(burst_win),
+        classify_batch=cls_batch,
+        classifier_fp16=cls_fp16,
         reuse_gate=reuse_gate,
         reuse_tile_z=None if tile_z is None else float(tile_z),
         reuse_max_change=None if max_change is None else float(max_change),

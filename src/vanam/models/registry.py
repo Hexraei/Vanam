@@ -107,7 +107,10 @@ def load_classifier(spec: str, project: Any = None) -> Classifier:
             raise ModelUnavailable(
                 "the stock SpeciesNet adapter needs its model folder: set "
                 "model.stock_classifier_dir in vanam.toml (or VANAM_STOCK_CLASSIFIER_DIR)")
-        return StockClassifier(cls, device=_device(project))
+        cfg = getattr(project, "config", None)
+        return StockClassifier(cls, device=_device(project),
+                               batch_size=getattr(cfg, "classify_batch", None),
+                               fp16=bool(getattr(cfg, "classifier_fp16", False)))
     from vanam.models.package import load_package
 
     path = Path(spec.removeprefix("package:"))

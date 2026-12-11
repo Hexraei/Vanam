@@ -115,3 +115,28 @@ def test_fusion_v2_options_load(tmp_path):
     cfg = load_config(tmp_path / "p")
     assert (cfg.fusion_rule, cfg.fusion_temperature, cfg.fusion_abstain_below) == (
         "fuse_v2", 1.6, 0.7)
+
+
+@pytest.mark.parametrize("line, msg", [("classify_batch = 0", "classify_batch"),
+                                       ("classify_batch = 2000", "classify_batch"),
+                                       ("classify_batch = true", "classify_batch"),
+                                       ('classifier_fp16 = "yes"', "classifier_fp16")])
+def test_config_rejects_bad_classifier_speed_options(tmp_path, line, msg):
+    init_project(tmp_path / "p", name="p")
+    toml = tmp_path / "p" / "vanam.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace(
+        "[model]\n", f"[model]\n{line}\n", 1), encoding="utf-8")
+    with pytest.raises(ConfigError, match=msg):
+        load_config(tmp_path / "p")
+
+
+def test_classifier_speed_options_default_off_and_load(tmp_path):
+    init_project(tmp_path / "p", name="p")
+    cfg = load_config(tmp_path / "p")
+    assert cfg.classify_batch is None and cfg.classifier_fp16 is False
+    toml = tmp_path / "p" / "vanam.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace(
+        "[model]\n", "[model]\nclassify_batch = 16\nclassifier_fp16 = true\n", 1),
+        encoding="utf-8")
+    cfg = load_config(tmp_path / "p")
+    assert cfg.classify_batch == 16 and cfg.classifier_fp16 is True
