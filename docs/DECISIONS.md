@@ -931,11 +931,38 @@ US wildlife, not Indian; every number below needs a check on labelled Indian bur
   which is the best case). `scripts/confirm_species_settings.py` re-checks these settings
   through Vanam's classifier adapter and the app's fuse_v1 rule.
 
-## D-061: Ideas to lift species accuracy past the best crop (script only, not yet measured)
+## D-061: Ideas to lift species accuracy past the best crop (measured on saved logits)
 
-- Status: open. `scripts/accuracy_ideas.py` tests the strongest ideas from the 11 Dec research
-  (four parallel research lines) on the saved v4.0.3a crop and v4.0.3b whole-frame logits. No
-  numbers yet; they come from the laptop run.
+- Status: measured 11 Dec on the laptop (saved logits from the RTX 3050 run, same 300 Caltech
+  bursts, 139 locations). `scripts/accuracy_ideas.py` tests the strongest ideas from the 11 Dec
+  research (four parallel research lines) on the saved v4.0.3a crop and v4.0.3b whole-frame
+  logits. Paired 95% intervals against the v4.0.3a best crop (82.3%):
+
+  | Rule | Accuracy | vs best crop, fixed / broken |
+  |---|---|---|
+  | H1 best crop, drop blank / human / vehicle / "animal" | 85.7% | +3.3 (+1.7 to +5.3), 10 / 0 |
+  | H2 best box per frame, log-pool + H1 | 86.7% | +4.3 (+2.0 to +6.7), 14 / 1 |
+  | H3 top 3 boxes, weighted mean + H1 | 87.7% | +5.3 (+2.7 to +8.0), 17 / 1 |
+  | H4 H1 + roll-up 0.65 | 80.7% | -1.7 (-4.0 to +0.7), 4 / 9 |
+  | F1 crop 0.7 + whole frame 0.3 + H1 | 85.7% | +3.3 (+0.7 to +6.0), 14 / 4 |
+  | F3 fusion by location CV | 85.7% | +3.3 (+1.3 to +5.7), 11 / 1 |
+  | L1 auto list from F1 predictions (no labels) | 85.3% | +3.0 (+0.3 to +6.0), 15 / 6 |
+  | L5 auto list on v4.0.3a crops (no labels) | 86.3% | +4.0 (+1.7 to +6.7), 14 / 2 |
+  | U4 hand-made list + F1 (UPPER BOUND) | 90.3% | +8.0 (+4.7 to +11.7), 29 / 5 |
+  | K5 5 verified bursts / class, list + head | 91.3% | +9.0 (+5.7 to +12.7), 30 / 3 |
+  | K25 25 verified bursts / class, head | 91.7% | +9.3 (+5.3 to +13.7), 33 / 5 |
+
+  Findings: dropping non-animal labels and pooling the top 3 boxes is the best no-label rule;
+  crop + whole-frame fusion adds little on top of it; every taxonomy roll-up rule loses; 5
+  verified bursts per class at other locations give the largest gain. F1 auto-labels its most
+  confident 80% at 94.2% (91.2 to 97.1). Fox stays weak (21 bursts answered "canine family").
+  Each rule was measured alone; combinations (for example H3 + K5) are not measured yet.
+  SpeciesNet v4.0.3a allows 304 species in India; 20 of 22 checked Indian mammals are allowed,
+  but not Indian fox or grey mongoose.
+- Open issue: `confirm_species_settings.py` (same day) measured the app's `species_list = "file"`
+  switch at 78.3% with the best box, below 82.3% without it, while the closed list on saved
+  logits (U1) scores 90.0%. The app's list decoder (deepest listed taxon) behaves like a roll-up,
+  which loses here; it needs a fix before the list switch is used.
 - Evidence behind each idea (measured by others, not on Vanam):
   - SpeciesNet's own classifier crops only the top box, unpadded, and its ensemble lets "blank"
     win only when the top box is under 0.2 (cameratrapai `classifier.py`,
