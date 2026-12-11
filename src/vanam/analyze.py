@@ -98,10 +98,10 @@ def ensure_still_frames(conn: sqlite3.Connection) -> int:
     return cur.rowcount
 
 
-def _hardware() -> dict[str, object]:
+def _hardware(device: str = "cpu") -> dict[str, object]:
     return {"platform": platform.platform(), "python": sys.version.split()[0],
             "machine": platform.machine(), "processor": platform.processor(),
-            "cpu_count": os.cpu_count(), "device": "cpu"}
+            "cpu_count": os.cpu_count(), "device": device}
 
 
 def _load(project: Project, detector: Detector | None,
@@ -158,6 +158,12 @@ def _analyze_locked(project: Project, det: Detector, cls: Classifier, det_info: 
     params = {"classify_min_conf": cfg.classify_min_conf, "country": cfg.country,
               "admin1": cfg.admin1, "detector_spec": cfg.detector,
               "classifier_spec": cfg.classifier}
+    if cfg.max_crops_per_frame is not None:
+        # Only when set, so existing projects keep their params and are not re-analysed.
+        params["max_crops_per_frame"] = cfg.max_crops_per_frame
+    if cfg.max_crops_per_burst is not None:
+        params["max_crops_per_burst"] = cfg.max_crops_per_burst
+        params["crop_burst_window_seconds"] = cfg.crop_burst_window_seconds
     rule: str | None = None
     if cfg.reuse_gate:
         # Only when enabled, so runs with the gate off keep byte-identical params_json and
@@ -200,7 +206,8 @@ def _analyze_locked(project: Project, det: Detector, cls: Classifier, det_info: 
                 "INSERT INTO model_run(started_at, adapter, detector_json, classifier_json, "
                 "params_json, hardware_json, is_mock) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (now_utc(), adapter, det_json, cls_json, params_json,
-                 _canonical({**_hardware(), "sessions": []}), int(mock))).lastrowid
+                 _canonical({**_hardware(_device_of(det, cls)), "sessions": []}),
+                 int(mock))).lastrowid
             assert new_id is not None
             run_id = new_id
             audit(conn, actor, "model_run_started", "model_run", run_id,
@@ -227,7 +234,8 @@ def _analyze_locked(project: Project, det: Detector, cls: Classifier, det_info: 
         hw = json.loads(conn.execute("SELECT hardware_json FROM model_run WHERE id=?",
                                      (run_id,)).fetchone()[0] or "{}")
         session: dict[str, object] = {
-            "at": now_utc(), "frames": len(todo), "detect_seconds": round(t1 - t0, 3),
+            "at": now_utc(), "frames": len(todo), "device": _device_of(det, cls),
+            "detect_seconds": round(t1 - t0, 3),
             "classify_seconds": round(t2 - t1, 3)}
         if rule is not None:
             session.update(frames_reused=result.frames_reused,
@@ -250,6 +258,11 @@ def _analyze_locked(project: Project, det: Detector, cls: Classifier, det_info: 
                      **({"frames_reused": result.frames_reused,
                          "detector_frames": result.detector_frames} if rule else {})})
     return result
+
+
+def _device_of(det: Detector, cls: Classifier) -> str:
+    devices = {str(getattr(m, "device", "cpu")) for m in (det, cls)}
+    return devices.pop() if len(devices) == 1 else "+".join(sorted(devices))
 
 
 def _frame_path(project: Project, frame_id: int) -> str:
@@ -464,19 +477,34 @@ def _classify_pass(project: Project, cls: Classifier, run_id: int, cls_info: Com
         "r.frame_id=a.frame_id AND r.model_run_id=a.model_run_id) "
         "ORDER BY a.frame_id", (run_id,))]
     label_set = cls_info.label_set_id or ""
-    for chunk in _chunks(frames, batch_size):
+    # Optional caps: model.max_crops_per_frame keeps the highest-scoring animal boxes of each
+    # frame; model.max_crops_per_burst then keeps the best boxes of each burst. Boxes left out
+    # keep their detections but get no classification. A burst is classified and recorded in
+    # one chunk, so a crash never leaves half a burst done.
+    cap = cfg.max_crops_per_frame
+    units = _classify_units(project, frames)
+    for chunk_units in _pack_units(units, batch_size):
+        chunk = [fid for unit in chunk_units for fid in unit]
         work: list[tuple[int, int, ClassInput]] = []      # (frame_id, detection_id, input)
-        for fid in chunk:
-            path = _frame_path(project, fid)
-            for d in conn.execute(
-                    "SELECT d.id, d.bbox_json FROM detection d WHERE d.frame_id=? AND "
-                    "d.model_run_id=? AND d.category='animal' AND d.conf>=? AND NOT EXISTS "
-                    "(SELECT 1 FROM classification c WHERE c.detection_id=d.id) AND NOT EXISTS "
-                    "(SELECT 1 FROM detection_copy dc WHERE dc.detection_id=d.id) ORDER BY d.id",
-                    (fid, run_id, cfg.classify_min_conf)):
-                box = tuple(json.loads(d["bbox_json"]))
-                assert len(box) == 4
-                work.append((fid, d["id"], ClassInput(path, (box[0], box[1], box[2], box[3]))))
+        for unit in chunk_units:
+            picked: list[tuple[float, int, int, ClassInput]] = []
+            for fid in unit:
+                path = _frame_path(project, fid)
+                for d in conn.execute(
+                        "SELECT d.id, d.conf, d.bbox_json FROM detection d WHERE d.frame_id=? "
+                        "AND d.model_run_id=? AND d.category='animal' AND d.conf>=? AND NOT "
+                        "EXISTS (SELECT 1 FROM classification c WHERE c.detection_id=d.id) AND "
+                        "NOT EXISTS (SELECT 1 FROM detection_copy dc WHERE dc.detection_id=d.id) "
+                        + ("ORDER BY d.conf DESC, d.id LIMIT ?" if cap else "ORDER BY d.id"),
+                        (fid, run_id, cfg.classify_min_conf, *((cap,) if cap else ()))):
+                    box = tuple(json.loads(d["bbox_json"]))
+                    assert len(box) == 4
+                    picked.append((d["conf"], d["id"], fid,
+                                   ClassInput(path, (box[0], box[1], box[2], box[3]))))
+            if cfg.max_crops_per_burst is not None:
+                picked = sorted(picked, key=lambda p: (-p[0], p[1]))[:cfg.max_crops_per_burst]
+                picked.sort(key=lambda p: (p[2], p[1]))
+            work.extend((fid, det_id, item) for _, det_id, fid, item in picked)
         items = [w[2] for w in work]
         results = cls.classify(items, country=cfg.country, admin1=cfg.admin1) if items else []
         _check_classify(items, results)
@@ -499,6 +527,31 @@ def _classify_pass(project: Project, cls: Classifier, run_id: int, cls_info: Com
                 else:
                     result.classify_done += 1
 
+
+def _classify_units(project: Project, frames: Sequence[int]) -> list[list[int]]:
+    """Frames grouped for the classify pass: one frame each, or whole bursts when
+    model.max_crops_per_burst is set (same burst rule as the reuse gate, own window)."""
+    cfg = project.config
+    if cfg.max_crops_per_burst is None:
+        return [[fid] for fid in frames]
+    assert cfg.crop_burst_window_seconds is not None
+    bursts = group_bursts(_gate_frames(project.conn, frames), cfg.crop_burst_window_seconds)
+    return sorted(bursts, key=min)
+
+
+def _pack_units(units: Sequence[list[int]], size: int) -> Iterator[list[list[int]]]:
+    """Whole units, packed until a chunk holds at least `size` frames (a big burst may make a
+    chunk larger than `size`; it is never split)."""
+    chunk: list[list[int]] = []
+    count = 0
+    for unit in units:
+        chunk.append(unit)
+        count += len(unit)
+        if count >= size:
+            yield chunk
+            chunk, count = [], 0
+    if chunk:
+        yield chunk
 
 
 def _copy_classifications(project: Project, run_id: int, batch_size: int,

@@ -68,6 +68,11 @@ def _active_spec(project: Any, role: str, fallback: str) -> str:
     return "package:" + path["value"]
 
 
+def _device(project: Any) -> str:
+    cfg = getattr(project, "config", None)
+    return getattr(cfg, "device", "cpu") if cfg is not None else "cpu"
+
+
 def load_detector(spec: str, project: Any = None) -> Detector:
     spec = _check(_active_spec(project, "detector", spec))
     if spec == "mock":
@@ -81,7 +86,7 @@ def load_detector(spec: str, project: Any = None) -> Detector:
                 "the stock MDV6-apa-rtdetr-e adapter needs its weights: set "
                 "model.stock_detector_weights in vanam.toml (or "
                 "VANAM_STOCK_DETECTOR_WEIGHTS)")
-        return StockDetector(det)
+        return StockDetector(det, device=_device(project))
     from vanam.models.package import load_package
 
     path = Path(spec.removeprefix("package:"))
@@ -102,7 +107,7 @@ def load_classifier(spec: str, project: Any = None) -> Classifier:
             raise ModelUnavailable(
                 "the stock SpeciesNet adapter needs its model folder: set "
                 "model.stock_classifier_dir in vanam.toml (or VANAM_STOCK_CLASSIFIER_DIR)")
-        return StockClassifier(cls)
+        return StockClassifier(cls, device=_device(project))
     from vanam.models.package import load_package
 
     path = Path(spec.removeprefix("package:"))

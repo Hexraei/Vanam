@@ -93,6 +93,20 @@ classify_min_conf = 0.1
 # stock adapter is unavailable, never a silent swap to another model.
 # stock_detector_weights = "weights/MDV6-apa-rtdetr-e.pth"
 # stock_classifier_dir = "weights/speciesnet"
+# Where the stock models run: "cpu" (default), "cuda" (an NVIDIA GPU; refused if absent) or
+# "auto" (cuda when available, else cpu). Results match across devices; only speed changes.
+# device = "cpu"
+# Optional speedup: send at most this many animal boxes per frame (highest detector score
+# first) to the classifier. Absent means every box at or above classify_min_conf. Not
+# validated for accuracy; see docs/MEASURE.md before turning it on.
+# max_crops_per_frame = 2
+# Optional speedup: classify only the best N animal boxes of each burst (stills from one
+# camera within crop_burst_window_seconds of each other, or the frames of one video), highest
+# detector score first. Other boxes keep their detections but get no species. Measured on
+# 150 Caltech bursts (US data): best 2 per burst was about 9x faster with no species accuracy
+# lost. Not validated on your own cameras; see docs/MEASURE.md before turning it on.
+# max_crops_per_burst = 2
+# crop_burst_window_seconds = 10
 
 [analysis]
 # Detect once per static burst: a follow-up frame in the same burst that is nearly
@@ -134,6 +148,10 @@ class Config:
     classify_min_conf: float | None
     stock_detector_weights: str | None
     stock_classifier_dir: str | None
+    device: str
+    max_crops_per_frame: int | None
+    max_crops_per_burst: int | None
+    crop_burst_window_seconds: float | None
     split_buffer_hours: float | None
     split_seed: str | None
     split_train: float | None
@@ -247,6 +265,24 @@ def load_config(root: str | Path) -> Config:
         val = model.get(key)
         if val is not None and not isinstance(val, str):
             raise ConfigError(f"model.{key} must be a path string")
+    device = model.get("device", "cpu")
+    if device not in ("cpu", "cuda", "auto"):
+        raise ConfigError('model.device must be "cpu", "cuda" or "auto"')
+    max_crops = model.get("max_crops_per_frame")
+    if max_crops is not None and (isinstance(max_crops, bool) or not isinstance(max_crops, int)
+                                  or max_crops < 1):
+        raise ConfigError("model.max_crops_per_frame must be a whole number of 1 or more")
+    burst_cap = model.get("max_crops_per_burst")
+    if burst_cap is not None and (isinstance(burst_cap, bool) or not isinstance(burst_cap, int)
+                                  or burst_cap < 1):
+        raise ConfigError("model.max_crops_per_burst must be a whole number of 1 or more")
+    burst_win = model.get("crop_burst_window_seconds")
+    if burst_win is not None and (isinstance(burst_win, bool)
+                                  or not isinstance(burst_win, int | float)
+                                  or not float(burst_win) > 0):
+        raise ConfigError("model.crop_burst_window_seconds must be a number greater than 0")
+    if burst_cap is not None and burst_win is None:
+        burst_win = 10.0
 
     analysis = data.get("analysis", {})
     reuse_gate = analysis.get("reuse_gate", False)
@@ -306,6 +342,10 @@ def load_config(root: str | Path) -> Config:
         classify_min_conf=None if min_conf is None else float(min_conf),
         stock_detector_weights=model.get("stock_detector_weights"),
         stock_classifier_dir=model.get("stock_classifier_dir"),
+        device=device,
+        max_crops_per_frame=max_crops,
+        max_crops_per_burst=burst_cap,
+        crop_burst_window_seconds=None if burst_win is None else float(burst_win),
         reuse_gate=reuse_gate,
         reuse_tile_z=None if tile_z is None else float(tile_z),
         reuse_max_change=None if max_change is None else float(max_change),
