@@ -181,6 +181,18 @@ uv run vanam runs
 ```
 While `[model]` uses `mock`, every output is FAKE and is labelled that way.
 
+Burst reuse gate (D-056, off by default; placeholder settings, not validated). With
+`[analysis] reuse_gate = true`, `analyze` sends one frame per static burst to the detector and
+records copies for the rest; the summary prints `detector frames` and `frames reused`. Turning
+it on starts a new model run. Check it before use:
+```
+# frames the gate would skip on a labelled LILA-style manifest (no detector involved)
+uv run python -I scripts/burst_gate_eval.py --manifest DATA/manifest.csv --root DATA
+# same frames analysed twice (gate off = run A, gate on = run B): frame and event agreement
+uv run python -I scripts/burst_gate_eval.py --compare-runs --project PROJ --run-a A --run-b B
+```
+Both modes only read. Run data you did not create with `python -I`.
+
 ## Stock models (M7)
 
 Install the pinned extras and download the weights ONCE (online step); everything after is
@@ -221,7 +233,7 @@ adapters when the weights exist (set VANAM_STOCK_DETECTOR_WEIGHTS and
 VANAM_STOCK_CLASSIFIER_DIR), and skip cleanly when they do not. Licences and the AGPL
 dependency caveat are recorded in docs/DECISIONS.md (D-040).
 
-Faster runs (D-056). On a laptop with an NVIDIA GPU, install a CUDA build of torch into the
+Faster runs (D-057). On a laptop with an NVIDIA GPU, install a CUDA build of torch into the
 project environment, then add to `[model]`:
 
 ```

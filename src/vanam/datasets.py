@@ -130,14 +130,23 @@ def export_dataset(p: Project, out: Path, *, user_id: int | None = None) -> Path
             tier = "weak" if did is None else (
                 "gold" if agreement or reviewer["role"] in ("range_officer", "admin")
                 else "confirmed")
-            items.append(dict(base, detection_id=did, labels=[obs["label"]], quality_tier=tier))
+            extra: dict[str, Any] = {}
+            if did is not None and p.conn.execute(
+                    "SELECT 1 FROM detection_copy WHERE detection_id=?", (did,)).fetchone():
+                # A box copied by the burst reuse gate (D-056) can lag a moving animal: the
+                # label stays in the manifest as weak, never as a training crop.
+                tier = "weak"
+                extra["box_copied"] = True
+            items.append(dict(base, detection_id=did, labels=[obs["label"]], quality_tier=tier,
+                              **extra))
     if not items:
         if blocked:
             raise DatasetError(f"consent blocks {blocked} event(s); training_use must be allowed")
         raise DatasetError("no eligible labelled events")
     rules = {"schema": 1, "consent": "allowed", "restricted": "excluded",
              "crop_tiers": ["gold", "confirmed"], "test_frozen": "local DB only",
-             "event_labels": "weak, never copied to crops", "excluded_consent_events": blocked}
+             "event_labels": "weak, never copied to crops", "excluded_consent_events": blocked,
+             "copied_boxes": "burst-reuse copied detections are weak, never crops"}
     # Frozen content never leaves the database in any export file.
     portable = [r for r in items if r["split"] != "test_frozen"]
     payload = json.dumps({"rules": rules, "items": portable}, sort_keys=True, indent=2) + "\n"

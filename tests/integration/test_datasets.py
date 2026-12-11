@@ -114,3 +114,33 @@ def test_explicit_box_label_goes_to_crop_training_only_in_train_val(labelled, tm
     assert len(crops) == 1 and crops[0]["detection_id"] == did
     assert crops[0]["quality_tier"] == "confirmed"
     assert crops[0]["labels"] == ["deer"]
+
+
+def test_burst_reuse_copied_box_is_never_a_training_crop(labelled, tmp_path):
+    # D-056: a box copied from an earlier burst frame can lag a moving animal.
+    p, eid, aid, u = labelled
+    allow(p)
+    p.conn.execute("UPDATE split_assignment SET split='train'")
+    mid = p.conn.execute("SELECT media_id FROM capture LIMIT 1").fetchone()[0]
+    f0 = p.conn.execute("INSERT INTO frame(media_id, frame_index) VALUES (?, 0)", (mid,)).lastrowid
+    f1 = p.conn.execute("INSERT INTO frame(media_id, frame_index) VALUES (?, 1)", (mid,)).lastrowid
+    mr = p.conn.execute(
+        "INSERT INTO model_run(started_at,finished_at,adapter,detector_json,params_json,is_mock) "
+        "VALUES ('2026-01-01','2026-01-01','stock','{}','{}',0)").lastrowid
+    src = p.conn.execute(
+        "INSERT INTO detection(frame_id, model_run_id, category, conf, bbox_json) "
+        "VALUES (?, ?, 'animal', 0.8, '[0,0,1,1]')", (f0, mr)).lastrowid
+    copy = p.conn.execute(
+        "INSERT INTO detection(frame_id, model_run_id, category, conf, bbox_json) "
+        "VALUES (?, ?, 'animal', 0.8, '[0,0,1,1]')", (f1, mr)).lastrowid
+    p.conn.execute("INSERT INTO detection_copy(detection_id, source_detection_id) "
+                   "VALUES (?, ?)", (copy, src))
+    p.conn.execute(
+        "INSERT INTO event_observation(review_action_id, free_text_label, detection_id) "
+        "VALUES (?, 'deer', ?)", (aid, copy))
+    p.conn.commit()
+    out = export_dataset(p, tmp_path / "out")
+    assert (out / "crop_labels.jsonl").read_text() == ""
+    manifest = json.loads((out / "manifest.json").read_text())
+    copied = [r for r in manifest["items"] if r["detection_id"] == copy]
+    assert copied and copied[0]["quality_tier"] == "weak" and copied[0]["box_copied"] is True
