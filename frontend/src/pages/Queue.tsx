@@ -1,21 +1,27 @@
-import { LayoutGrid, ShieldAlert } from 'lucide-react'
-import { useState } from 'react'
+import { Camera, CheckCircle2, ChevronRight, CircleSlash, Clock, ImageOff, LayoutGrid, PawPrint, Play, ShieldAlert } from 'lucide-react'
+import { type ReactNode, useState } from 'react'
 import { Link } from 'react-router'
 import { useQueue, useQueueCameras, useTriageSummary } from '../api/queries'
 import type { Priority, QueueRow, QueueState } from '../api/types'
 import { LabelName } from '../review/LabelName'
 import { useT } from '../i18n/useT'
+import { buttonClass } from '../ui/buttonClass'
+import { Card, EmptyState, PageHeader, SkeletonRows } from '../ui/Card'
 import { Chip } from '../ui/Chip'
 
 const GROUPS: Priority[] = ['protection', 'uncertain', 'normal', 'low']
 const GROUP_KEY: Record<Priority, string> = {
   protection: 'prio_protection', uncertain: 'prio_uncertain', normal: 'prio_normal', low: 'prio_low',
 }
-const tabClass = (active: boolean) => 'min-h-11 rounded-lg px-4 font-medium '
-  + (active ? 'bg-accent-soft text-accent' : 'text-muted hover:text-ink')
+/** Left edge colour per priority, so the order is visible at a glance (never colour alone:
+ * every group also has its own heading). */
+const EDGE: Record<Priority, string> = {
+  protection: 'before:bg-protect', uncertain: 'before:bg-attn', normal: 'before:bg-transparent', low: 'before:bg-transparent',
+}
+const ATTN_CHIPS = new Set(['no_images_yet', 'partly_analysed', 'clock_fallback', 'time_unknown_chip'])
+const tabClass = (active: boolean) => 'min-h-10 rounded-md px-3.5 text-sm font-medium transition-colors duration-100 '
+  + (active ? 'bg-surface text-ink shadow-card' : 'text-muted hover:text-ink')
 const PAGE = 200
-const gridLinkClass = 'flex min-h-11 items-center gap-2 rounded-lg border border-line bg-surface px-3 hover:bg-accent-soft'
-const startClass = 'inline-flex min-h-11 items-center justify-center rounded-lg bg-accent px-4 font-medium text-white hover:brightness-110'
 
 function formatTime(iso: string | null, unknownLabel: string): string {
   if (!iso) return unknownLabel
@@ -29,27 +35,55 @@ function QueueItem({ row, href }: { row: QueueRow, href: string }) {
   const t = useT()
   return (
     <li>
-      <Link to={href} className="flex min-h-11 items-center gap-3 rounded-lg border border-line bg-surface p-2 hover:bg-accent-soft">
+      <Link to={href}
+        className={`group relative flex min-h-11 items-center gap-3 overflow-hidden rounded-xl border border-line bg-surface p-2 pr-3 shadow-card transition-colors duration-100 before:absolute before:inset-y-0 before:left-0 before:w-1 hover:border-accent/35 hover:bg-accent-tint sm:gap-4 ${EDGE[row.priority]}`}>
         {row.thumb_frame_id !== null
           ? <img src={`/api/frames/${row.thumb_frame_id}/thumb`} alt="" loading="lazy"
-                 className="size-16 shrink-0 rounded-md bg-image-bg object-cover" />
-          : <div aria-hidden className="size-16 shrink-0 rounded-md bg-image-bg" />}
+                 className="aspect-[4/3] w-24 shrink-0 rounded-lg bg-image-bg object-cover sm:w-28" />
+          : <div aria-hidden className="grid aspect-[4/3] w-24 shrink-0 place-items-center rounded-lg bg-image-bg text-muted/60 sm:w-28">
+              <ImageOff className="size-5" />
+            </div>}
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-x-3 text-sm text-muted">
-            <span>{row.camera ?? t('no_camera')}</span>
-            <span>{formatTime(row.start_utc, t('time_unknown_chip'))}</span>
+          <div className="font-medium text-ink">
+            {row.top ? <LabelName label={row.top} /> : <span className="font-normal text-muted">{t('no_suggestion')}</span>}
           </div>
-          {row.top ? <LabelName label={row.top} /> : <span className="text-muted">{t('no_suggestion')}</span>}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted">
+            <span className="inline-flex items-center gap-1">
+              <Camera aria-hidden className="size-3.5" />
+              <span>{row.camera ?? t('no_camera')}</span>
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <Clock aria-hidden className="size-3.5" />
+              <span>{formatTime(row.start_utc, t('time_unknown_chip'))}</span>
+            </span>
+          </div>
           {row.chips.length > 0 && (
-            <div className="flex flex-wrap gap-1">
-              {row.chips.map((chip) => <Chip key={chip}>{t(chip)}</Chip>)}
+            <div className="mt-0.5 flex flex-wrap gap-1">
+              {row.chips.map((chip) => (
+                <Chip key={chip} tone={chip === 'second_review_chip' ? 'accent' : ATTN_CHIPS.has(chip) ? 'attn' : 'neutral'}>
+                  {t(chip)}
+                </Chip>))}
             </div>)}
         </div>
+        <ChevronRight aria-hidden className="size-5 shrink-0 text-line-strong transition-colors duration-100 group-hover:text-accent" />
       </Link>
     </li>)
 }
 
-/** Review queue: state tabs, camera filter, and rows grouped by priority. */
+function TriageTile({ to, icon, children, count }:
+  { to: string, icon: ReactNode, children: ReactNode, count: number }) {
+  return (
+    <li>
+      <Link to={to}
+        className="group flex min-h-14 items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2 shadow-card transition-colors duration-100 hover:border-accent/35 hover:bg-accent-tint">
+        <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent">{icon}</span>
+        <span className="min-w-0 flex-1 text-sm font-medium text-ink">{children}</span>
+        <span className="rounded-full bg-surface-2 px-2 py-0.5 text-sm font-semibold tabular-nums text-ink-soft ring-1 ring-line">{count}</span>
+      </Link>
+    </li>)
+}
+
+/** Review queue: state tabs, camera filter, bulk grids, and rows grouped by priority. */
 export function Queue() {
   const t = useT()
   const [tab, setTab] = useState<QueueState>('pending')
@@ -79,62 +113,74 @@ export function Queue() {
   ]
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div role="tablist" className="flex flex-wrap gap-1">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
+      <PageHeader title={t('review_queue')}
+        actions={!current.isPending && rows.length > 0 && (
+          <Link to={href(groups[0].items[0].event_id)} className={buttonClass('primary', 'lg')}>
+            <Play aria-hidden className="size-4 fill-current" />{t('start')}
+          </Link>)} />
+
+      <div className="flex flex-wrap items-center gap-3">
+        <div role="tablist" className="inline-flex flex-wrap gap-1 rounded-lg bg-line/60 p-1">
           {tabs.map(({ state, label }) => (
             <button key={state} type="button" role="tab" aria-selected={tab === state}
                     className={tabClass(tab === state)} onClick={() => { setTab(state); setLimit(PAGE) }}>
               {label}
             </button>))}
         </div>
-        <select aria-label={t('camera')} value={camera} onChange={(e) => { setCamera(e.target.value); setLimit(PAGE) }}
-                className="ml-auto min-h-11 rounded-lg border border-line bg-surface px-3">
-          <option value="">{t('all_cameras')}</option>
-          {cameras.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
+        <label className="relative ml-auto flex items-center">
+          <Camera aria-hidden className="pointer-events-none absolute left-3 size-4 text-muted" />
+          <select aria-label={t('camera')} value={camera} onChange={(e) => { setCamera(e.target.value); setLimit(PAGE) }}
+                  className="min-h-11 rounded-lg border border-line-strong bg-surface pl-9 pr-3 text-sm font-medium text-ink shadow-card hover:border-muted/50">
+            <option value="">{t('all_cameras')}</option>
+            {cameras.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </label>
       </div>
 
       {hasGrid && (
-        <section aria-labelledby="grid-heading" className="flex flex-col gap-2">
-          <h2 id="grid-heading" className="flex items-center gap-2 text-sm font-semibold text-muted">
-            <LayoutGrid aria-hidden className="size-4" />{t('triage_grid')}
+        <section aria-labelledby="grid-heading" className="flex flex-col gap-3">
+          <h2 id="grid-heading" className="flex items-center gap-2 font-semibold text-ink">
+            <LayoutGrid aria-hidden className="size-4 text-accent" />{t('triage_grid')}
           </h2>
-          <ul className="flex flex-wrap gap-2">
+          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {triage.empty > 0 && (
-              <li><Link to="/triage?kind=empty" className={gridLinkClass}>
-                {t('triage_empty')} <span className="tabular-nums text-muted">{triage.empty}</span>
-              </Link></li>)}
+              <TriageTile to="/triage?kind=empty" count={triage.empty} icon={<CircleSlash className="size-4" />}>
+                {t('triage_empty')}
+              </TriageTile>)}
             {triage.species.map((g) => (
-              <li key={g.raw}><Link to={`/triage?${new URLSearchParams({ kind: 'species', label: g.raw })}`} className={gridLinkClass}>
-                <LabelName label={g.label} /> <span className="tabular-nums text-muted">{g.count}</span>
-              </Link></li>))}
+              <TriageTile key={g.raw} to={`/triage?${new URLSearchParams({ kind: 'species', label: g.raw })}`}
+                          count={g.count} icon={<PawPrint className="size-4" />}>
+                <LabelName label={g.label} />
+              </TriageTile>))}
           </ul>
         </section>)}
 
-      {current.isPending ? null : rows.length === 0 ? (
-        <p className="py-8 text-center text-lg">{t('all_done')}</p>
+      {current.isPending ? <SkeletonRows n={5} className="h-[5.5rem] rounded-xl" /> : rows.length === 0 ? (
+        <Card>
+          <EmptyState icon={<CheckCircle2 className="size-7" />} title={t('all_done')} body={t('all_done_hint')} />
+        </Card>
       ) : (
-        <>
-          <div className="flex justify-end">
-            <Link to={href(groups[0].items[0].event_id)} className={startClass}>{t('start')}</Link>
-          </div>
+        <div className="flex flex-col gap-6">
           {groups.map(({ priority, items }) => (
             <section key={priority} className="flex flex-col gap-2">
-              <h2>
-                {priority === 'protection'
-                  ? <Chip tone="protect" icon={<ShieldAlert aria-hidden className="size-4" />}>{t(GROUP_KEY[priority])}</Chip>
-                  : <span className="text-sm font-semibold text-muted">{t(GROUP_KEY[priority])}</span>}
-              </h2>
+              <div className="flex items-center gap-2">
+                <h2 className="leading-none">
+                  {priority === 'protection'
+                    ? <Chip tone="protect" icon={<ShieldAlert aria-hidden className="size-3.5" />}>{t(GROUP_KEY[priority])}</Chip>
+                    : <span className="text-sm font-semibold text-ink-soft">{t(GROUP_KEY[priority])}</span>}
+                </h2>
+                <span className="text-sm tabular-nums text-muted">{items.length}</span>
+              </div>
               <ul className="flex flex-col gap-2">
                 {items.map((r) => <QueueItem key={r.event_id} row={r} href={href(r.event_id)} />)}
               </ul>
             </section>))}
           {paged && rows.length >= limit && (
             <button type="button" onClick={() => setLimit((l) => l + PAGE)} disabled={current.isFetching}
-                    className="min-h-11 self-center rounded-lg border border-line bg-surface px-4 font-medium hover:bg-accent-soft">
+                    className={`${buttonClass('secondary')} self-center`}>
               {t('show_more')}
             </button>)}
-        </>)}
+        </div>)}
     </div>)
 }

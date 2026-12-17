@@ -42,7 +42,7 @@ describe('Queue', () => {
     await screen.findAllByRole('link', { name: /CAM1/ })
     const hrefs = screen.getAllByRole('link', { name: /CAM1/ }).map((a) => a.getAttribute('href'))
     expect(hrefs).toEqual(['/review/2', '/review/3', '/review/1', '/review/4'])
-    const headings = screen.getAllByRole('heading').map((h) => h.textContent)
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
     expect(headings).toEqual(['Protection', 'Unsure', 'Normal', 'Low'])
   })
 

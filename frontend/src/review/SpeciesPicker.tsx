@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { Search } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { api } from '../api/client'
@@ -34,12 +35,13 @@ export function SpeciesPicker({ mode, onPick, onCantTell, onClose }: {
     return () => clearTimeout(timer)
   }, [text])
 
-  const results = useQuery({
+  const search = useQuery({
     queryKey: ['species', q],
     queryFn: () => api.get<LabelView[]>(`/api/species?q=${encodeURIComponent(q)}&limit=8`),
     enabled: q.length > 0,
     staleTime: 60_000,
-  }).data ?? []
+  })
+  const results = search.data ?? []
 
   const pick = (option: LabelView | undefined) => {
     if (!option) return
@@ -56,32 +58,43 @@ export function SpeciesPicker({ mode, onPick, onCantTell, onClose }: {
   const optionId = (i: number) => `${listId}-${i}`
 
   return (
-    <div ref={box} className="flex flex-col gap-2 rounded-lg border border-accent/40 bg-surface p-2 shadow-sm">
+    <div ref={box} className="flex flex-col gap-2 rounded-xl border border-accent/40 bg-surface p-2 shadow-raised ring-4 ring-accent/10">
+      {mode === 'what_is_it' && (
+        <p className="px-1 pt-0.5 text-sm font-semibold text-ink">{title}</p>)}
       <div className="flex gap-2">
-        <input role="combobox" aria-label={title} placeholder={title} autoFocus value={text}
-               aria-expanded={results.length > 0} aria-controls={listId} aria-autocomplete="list"
-               aria-activedescendant={results.length > 0 ? optionId(active) : undefined}
-               onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown}
-               className="min-h-11 min-w-0 flex-1 rounded-md border border-line px-3" />
+        <div className="relative min-w-0 flex-1">
+          <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
+          <input role="combobox" aria-label={title} placeholder={t('species_search_placeholder')} autoFocus value={text}
+                 aria-expanded={results.length > 0} aria-controls={listId} aria-autocomplete="list"
+                 aria-activedescendant={results.length > 0 ? optionId(active) : undefined}
+                 onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown}
+                 className="min-h-11 w-full rounded-lg border border-line-strong bg-surface pl-9 pr-3 outline-none focus:border-accent focus:ring-3 focus:ring-accent/15" />
+        </div>
         <input type="number" min={1} inputMode="numeric" aria-label={t('count')} placeholder="#"
+               title={t('count')}
                value={count} onChange={(e) => setCount(e.target.value)}
                onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}
-               className="min-h-11 w-16 rounded-md border border-line px-2 text-center tabular-nums" />
+               className="min-h-11 w-16 rounded-lg border border-line-strong bg-surface px-2 text-center tabular-nums outline-none focus:border-accent focus:ring-3 focus:ring-accent/15" />
       </div>
       {results.length > 0 && (
-        <ul role="listbox" id={listId} aria-label={title} className="flex flex-col">
+        <ul role="listbox" id={listId} aria-label={title} className="flex flex-col gap-0.5">
           {results.map((r, i) => (
             <li key={r.key} id={optionId(i)} role="option" aria-selected={i === active}
                 onMouseEnter={() => setActive(i)} onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pick(r)}
-                className={`min-h-11 cursor-pointer rounded-md px-3 py-1.5 ${i === active ? 'bg-accent-soft' : ''}`}>
+                className={`flex min-h-11 cursor-pointer items-center rounded-lg px-3 py-1.5 ${i === active ? 'bg-accent-soft' : ''}`}>
               <LabelName label={r} />
             </li>))}
         </ul>)}
-      {mode === 'what_is_it' && (
-        <button type="button" onClick={onCantTell}
-                className="min-h-11 rounded-md px-3 text-left text-muted hover:bg-accent-soft hover:text-ink">
-          {t('cant_tell')}
-        </button>)}
+      {q.length > 0 && search.isSuccess && !search.isFetching && results.length === 0 && (
+        <p className="px-3 py-1 text-sm text-muted">{t('species_none')}</p>)}
+      <div className="flex flex-wrap items-center gap-2 border-t border-line px-1 pt-2">
+        {mode === 'what_is_it' && (
+          <button type="button" onClick={onCantTell}
+                  className="min-h-11 rounded-lg px-3 font-medium text-ink-soft hover:bg-accent-soft hover:text-ink">
+            {t('cant_tell')}
+          </button>)}
+        <span className="ml-auto hidden text-xs text-muted sm:inline">{t('picker_keys')}</span>
+      </div>
     </div>)
 }

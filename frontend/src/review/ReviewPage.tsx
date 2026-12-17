@@ -1,11 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
+import { AlertCircle, ArrowLeft, Camera, ChevronDown, ChevronLeft, ChevronRight, Clock, ImageOff, Keyboard, ShieldAlert, SquareDashed } from 'lucide-react'
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ApiError, api } from '../api/client'
 import { eventQuery, useEvent } from '../api/queries'
 import type { DecisionBody, DecisionKind, DecisionResult } from '../api/types'
 import { useT } from '../i18n/useT'
 import { Chip } from '../ui/Chip'
+import { Kbd } from '../ui/Kbd'
 import { ActionBar } from './ActionBar'
 import type { Action } from './ActionBar'
 import { buildDecision, emptyState, enterAction } from './decision'
@@ -184,44 +186,123 @@ function ReviewEvent({ id, mode, camera }: { id: number, mode: Mode, camera: str
 
   const frame = e.frames[Math.min(frameIndex, e.frames.length - 1)]
   const error = save.error ?? undo.error
+  const shownIndex = Math.min(frameIndex, Math.max(0, e.frames.length - 1))
+  const hasBoxes = !!frame && frame.boxes.length > 0
+  const navBtn = 'absolute top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-ink/55 text-white shadow-raised backdrop-blur transition-colors duration-100 hover:bg-ink/75 disabled:opacity-0'
 
   return (
     <div className="flex h-full flex-col">
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_20rem] gap-4 p-4">
-        <section aria-label="Image" className="flex min-h-0 flex-col gap-2">
-          {frame
-            ? <div className="min-h-0 flex-1">
-                <ImageViewer key={frame.id} frame={frame} showBoxes={showBoxes}
+      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-surface px-3 py-2 sm:px-4">
+        <Link to="/review" aria-label={t('app_queue')}
+              className="grid size-11 shrink-0 place-items-center rounded-lg text-muted transition-colors duration-100 hover:bg-accent-soft hover:text-ink">
+          <ArrowLeft aria-hidden className="size-5" />
+        </Link>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+            {e.priority === 'protection'
+              ? <ShieldAlert aria-hidden className="size-4 text-protect" />
+              : <Camera aria-hidden className="size-4 text-muted" />}
+            {e.camera ?? t('no_camera')}
+          </span>
+          {when(e.start_utc) && (
+            <span className="inline-flex items-center gap-1.5 text-muted">
+              <Clock aria-hidden className="size-4" />{when(e.start_utc)}
+            </span>)}
+        </div>
+        {e.chips.length > 0 && (
+          <div className="flex flex-wrap gap-1 sm:ml-auto">
+            {e.chips.map((c) => (
+              <Chip key={c} tone={c === 'second_review_chip' ? 'accent' : ATTN_CHIPS.has(c) ? 'attn' : 'neutral'}>
+                {t(c)}
+              </Chip>))}
+          </div>)}
+      </div>
+
+      <div className="scroll-quiet grid min-h-0 flex-1 gap-4 overflow-y-auto p-3 sm:p-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:overflow-hidden">
+        <section aria-label="Image" className="flex h-[58vh] min-w-0 shrink-0 flex-col gap-2 lg:h-auto lg:min-h-0">
+          <div className="relative min-h-0 flex-1">
+            {frame
+              ? <ImageViewer key={frame.id} frame={frame} showBoxes={showBoxes}
                   selectedBox={state.detectionId} onBoxClick={second ? undefined : chooseBox} />
-              </div>
-            : <div aria-hidden className="min-h-0 flex-1 rounded-lg bg-image-bg" />}
-          <Filmstrip frames={e.frames} current={frameIndex} onSelect={setFrameIndex} />
-        </section>
-        <aside className="flex min-h-0 flex-col gap-3 overflow-y-auto">
-          <div className="text-sm text-muted">
-            {[e.camera ?? t('no_camera'), when(e.start_utc)].filter(Boolean).join(' · ')}
+              : <div aria-hidden className="grid h-full place-items-center rounded-xl bg-image-bg text-muted/60">
+                  <ImageOff className="size-10" />
+                </div>}
+            {e.frames.length > 1 && (
+              <>
+                <button type="button" aria-label={t('prev_photo')} className={`${navBtn} left-3`}
+                        disabled={shownIndex === 0} onClick={() => setFrameIndex(Math.max(0, shownIndex - 1))}>
+                  <ChevronLeft aria-hidden className="size-6" />
+                </button>
+                <button type="button" aria-label={t('next_photo')} className={`${navBtn} right-3`}
+                        disabled={shownIndex >= e.frames.length - 1}
+                        onClick={() => setFrameIndex(Math.min(e.frames.length - 1, shownIndex + 1))}>
+                  <ChevronRight aria-hidden className="size-6" />
+                </button>
+              </>)}
+            {frame && (
+              <div className="pointer-events-none absolute inset-x-3 bottom-3 flex items-end justify-between gap-2">
+                <span className={`rounded-full bg-ink/65 px-2.5 py-1 text-xs font-medium text-white backdrop-blur ${e.frames.length > 1 ? '' : 'invisible'}`}>
+                  {shownIndex + 1} / {e.frames.length}
+                </span>
+                {hasBoxes && (
+                  <button type="button" aria-pressed={showBoxes} onClick={() => setShowBoxes((b) => !b)}
+                          className="pointer-events-auto inline-flex min-h-9 items-center gap-1.5 rounded-full bg-ink/65 px-3 text-xs font-medium text-white backdrop-blur transition-colors duration-100 hover:bg-ink/80">
+                    <SquareDashed aria-hidden className="size-3.5" />{t('show_boxes')}
+                    <Kbd tone="dark" className="ml-0.5 !min-w-5 !leading-4">B</Kbd>
+                  </button>)}
+              </div>)}
           </div>
-          {e.chips.length > 0 && (
-            <div className="flex flex-wrap gap-1">
-              {e.chips.map((c) => (
-                <Chip key={c} tone={c === 'second_review_chip' ? 'accent' : ATTN_CHIPS.has(c) ? 'attn' : 'neutral'}>
-                  {t(c)}
-                </Chip>))}
-            </div>)}
+          <Filmstrip frames={e.frames} current={shownIndex} onSelect={setFrameIndex} />
+        </section>
+
+        <aside className="scroll-quiet flex min-h-0 flex-col gap-3 lg:overflow-y-auto">
           {!blind && (
-            <SuggestionList suggestions={suggestions} ticked={state.ticked} wrong={state.wrong}
-              focused={focused} added={state.added} disabled={pending}
-              onToggle={toggle} onFocus={setFocused} onAdd={() => setPicker('add')}
-              onRemoveAdded={(l) => setState((st) => ({ ...st, added: st.added.filter((x) => x !== l) }))} />)}
-          {picker && (
-            <SpeciesPicker mode={picker} onPick={pickSpecies} onClose={closePicker}
-              onCantTell={() => { setPicker(null); send('cant_tell') }} />)}
-          {error && (
-            <div role="alert" className="rounded-md bg-attn-bg px-3 py-2 text-attn">
-              {error instanceof ApiError ? error.message : String(error)}
+            <div className="rounded-xl border border-line bg-surface p-3 shadow-card">
+              <div className="mb-2 px-1">
+                <h2 className="font-semibold text-ink">{t(second ? 'add_species' : 'suggestions')}</h2>
+                {second && <p className="text-sm text-muted">{t('second_review_hint')}</p>}
+              </div>
+              <SuggestionList suggestions={suggestions} ticked={state.ticked} wrong={state.wrong}
+                focused={focused} added={state.added} disabled={pending}
+                onToggle={toggle} onFocus={setFocused} onAdd={() => setPicker('add')}
+                onRemoveAdded={(l) => setState((st) => ({ ...st, added: st.added.filter((x) => x !== l) }))} />
+              {picker && (
+                <div className="mt-2">
+                  <SpeciesPicker mode={picker} onPick={pickSpecies} onClose={closePicker}
+                    onCantTell={() => { setPicker(null); send('cant_tell') }} />
+                </div>)}
             </div>)}
+          {error && (
+            <div role="alert" className="flex items-start gap-2 rounded-xl border border-attn/20 bg-attn-bg px-3 py-2.5 text-sm text-attn">
+              <AlertCircle aria-hidden className="mt-0.5 size-4 shrink-0" />
+              <span>{error instanceof ApiError ? error.message : String(error)}</span>
+            </div>)}
+          <KeyHelp />
         </aside>
       </div>
       <ActionBar enabled={enabled} onAction={(a) => run(a)} />
     </div>)
+}
+
+/** Short list of the review keys, folded away so it never crowds the suggestions. */
+function KeyHelp() {
+  const t = useT()
+  const rows: [string, string][] = [
+    ['1-9', t('key_tick')], ['/', t('add_species')], ['← →', t('key_photos')],
+    ['B', t('show_boxes')], ['Esc', t('app_queue')],
+  ]
+  return (
+    <details className="group mt-auto hidden rounded-xl border border-line bg-surface-2 text-sm sm:block">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 font-medium text-ink-soft [&::-webkit-details-marker]:hidden">
+        <Keyboard aria-hidden className="size-4 text-muted" />{t('keys')}
+        <ChevronDown aria-hidden className="ml-auto size-4 text-muted transition-transform duration-100 group-open:rotate-180" />
+      </summary>
+      <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1.5 px-3 pb-3">
+        {rows.map(([k, label]) => (
+          <div key={k} className="contents">
+            <dt><Kbd>{k}</Kbd></dt>
+            <dd className="text-muted">{label}</dd>
+          </div>))}
+      </dl>
+    </details>)
 }
