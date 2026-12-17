@@ -1,39 +1,39 @@
 import type { HTMLAttributes, ReactNode } from 'react'
 
-/** White panel with a hairline border; the base block for forms, lists and summaries. */
+/** A paper sheet: hairline border, no shadow. The base block for forms, lists and summaries. */
 export function Card({ className = '', ...rest }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={`rounded-xl border border-line bg-surface shadow-card ${className}`} {...rest} />
+  return <div className={`rounded-2xl border border-line bg-surface ${className}`} {...rest} />
 }
 
-/** Page title row: a title, an optional line under it, and actions on the right. */
-export function PageHeader({ title, sub, actions }:
-  { title: ReactNode, sub?: ReactNode, actions?: ReactNode }) {
+/** Page title: a large display-face heading with optional actions to its right. */
+export function PageHeader({ title, eyebrow, actions }:
+  { title: ReactNode, eyebrow?: ReactNode, actions?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+    <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
       <div className="min-w-0 flex-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>
-        {sub && <p className="mt-1 text-muted">{sub}</p>}
+        {eyebrow && <div className="mb-2 font-mono text-xs font-medium uppercase tracking-[0.14em] text-muted">{eyebrow}</div>}
+        <h1 className="font-display text-4xl font-semibold leading-[1.05] tracking-tight text-ink sm:text-5xl">{title}</h1>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>)
 }
 
-/** A calm empty or finished state: one icon, one line, an optional action. */
-export function EmptyState({ icon, title, body, action }:
-  { icon: ReactNode, title: ReactNode, body?: ReactNode, action?: ReactNode }) {
+/** A calm empty or finished state: one mark, one line, an optional action. */
+export function EmptyState({ icon, title, body, action, dark = false }:
+  { icon: ReactNode, title: ReactNode, body?: ReactNode, action?: ReactNode, dark?: boolean }) {
   return (
-    <div className="flex flex-col items-center gap-3 px-6 py-14 text-center">
-      <div aria-hidden className="grid size-14 place-items-center rounded-full bg-accent-soft text-accent">{icon}</div>
-      <p className="text-lg font-semibold text-ink">{title}</p>
-      {body && <p className="max-w-sm text-muted">{body}</p>}
+    <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
+      <div aria-hidden className={`grid size-16 place-items-center rounded-full ${dark ? 'bg-white/10 text-sun' : 'bg-accent-soft text-accent'}`}>{icon}</div>
+      <p className={`font-display text-2xl font-semibold ${dark ? 'text-white' : 'text-ink'}`}>{title}</p>
+      {body && <p className={`max-w-sm ${dark ? 'text-stage-muted' : 'text-muted'}`}>{body}</p>}
       {action}
     </div>)
 }
 
-/** Grey placeholder rows shown while a list loads, so the page keeps its shape. */
-export function SkeletonRows({ n = 4, className = 'h-20' }: { n?: number, className?: string }) {
+/** Placeholder blocks shown while a list loads, so the page keeps its shape. */
+export function SkeletonGrid({ n = 6, className = 'aspect-[4/5]' }: { n?: number, className?: string }) {
   return (
-    <div aria-hidden className="flex flex-col gap-2">
+    <div aria-hidden className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
       {Array.from({ length: n }, (_, i) => <div key={i} className={`skeleton ${className}`} />)}
     </div>)
 }

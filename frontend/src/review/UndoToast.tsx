@@ -44,12 +44,12 @@ export function UndoToast() {
   return (
     <Toast>
       {undo.error
-        ? <AlertCircle aria-hidden className="size-4 shrink-0 text-[#ffcf7a]" />
-        : <CheckCircle2 aria-hidden className="size-4 shrink-0 text-[#8fd3a5]" />}
+        ? <AlertCircle aria-hidden className="size-4 shrink-0 text-sun" />
+        : <CheckCircle2 aria-hidden className="size-4 shrink-0 text-sun" />}
       <span>{undo.error ? (undo.error as Error).message : t('saved_undo')}</span>
       <button type="button" disabled={undo.isPending} onClick={() => undo.mutate(undoable)}
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 font-medium text-[#8fd3a5] transition-colors duration-100 hover:bg-white/10">
-        <Undo2 aria-hidden className="size-4" />{t('undo')} <Kbd tone="dark">U</Kbd>
+              className="inline-flex min-h-11 items-center gap-2 rounded-full bg-sun px-4 font-semibold text-ink transition-colors duration-100 hover:bg-sun-strong">
+        <Undo2 aria-hidden className="size-4" />{t('undo')} <Kbd tone="onAccent">U</Kbd>
       </button>
     </Toast>)
 }

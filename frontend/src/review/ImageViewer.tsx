@@ -43,7 +43,7 @@ export function ImageViewer({ frame, showBoxes, onBoxClick, selectedBox }: {
   }
 
   return (
-    <div className="relative h-full w-full touch-none select-none overflow-hidden rounded-xl bg-image-bg"
+    <div className="relative h-full w-full touch-none select-none overflow-hidden"
          onWheel={onWheel} onPointerDown={onPointerDown} onPointerMove={onPointerMove}
          onPointerUp={onPointerUp} onPointerLeave={() => { drag.current = null }}>
       <div className="flex h-full w-full items-center justify-center [container-type:size]"
@@ -66,13 +66,13 @@ export function ImageViewer({ frame, showBoxes, onBoxClick, selectedBox }: {
                       onPointerUp={(e) => e.stopPropagation()}
                       onClick={() => onBoxClick?.(b.detection_id)}
                       className={`group absolute rounded-[3px] border-2 transition-colors duration-100 ${selected
-                        ? 'border-accent bg-accent/15 shadow-[0_0_0_1px_rgba(255,255,255,0.9),0_0_0_3px_rgba(31,107,58,0.35)]'
+                        ? 'border-sun bg-sun/15 shadow-[0_0_0_1px_rgba(0,0,0,0.6)]'
                         : 'border-white shadow-[0_0_0_1px_rgba(0,0,0,0.55)] hover:bg-white/10'}`}
                       style={{ left: `${x * 100}%`, top: `${y * 100}%`,
                                width: `${w * 100}%`, height: `${h * 100}%` }}>
                 <span aria-hidden
-                      className={`absolute -top-px left-[-2px] -translate-y-full whitespace-nowrap rounded-t-[3px] px-1.5 text-[0.6875rem] font-semibold capitalize leading-[1.125rem] ${selected
-                        ? 'bg-accent text-white' : 'bg-white text-ink'}`}>
+                      className={`absolute -top-px left-[-2px] -translate-y-full whitespace-nowrap rounded-t-[3px] px-1.5 font-mono text-[0.6875rem] font-semibold uppercase leading-[1.125rem] ${selected
+                        ? 'bg-sun text-ink' : 'bg-white text-ink'}`}>
                   {b.category}
                 </span>
               </button>)

@@ -58,9 +58,9 @@ export function SpeciesPicker({ mode, onPick, onCantTell, onClose }: {
   const optionId = (i: number) => `${listId}-${i}`
 
   return (
-    <div ref={box} className="flex flex-col gap-2 rounded-xl border border-accent/40 bg-surface p-2 shadow-raised ring-4 ring-accent/10">
+    <div ref={box} className="flex flex-col gap-2 rounded-2xl border-2 border-ink bg-surface p-2.5">
       {mode === 'what_is_it' && (
-        <p className="px-1 pt-0.5 text-sm font-semibold text-ink">{title}</p>)}
+        <p className="px-1 pt-0.5 font-display text-lg font-semibold text-ink">{title}</p>)}
       <div className="flex gap-2">
         <div className="relative min-w-0 flex-1">
           <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
@@ -68,13 +68,13 @@ export function SpeciesPicker({ mode, onPick, onCantTell, onClose }: {
                  aria-expanded={results.length > 0} aria-controls={listId} aria-autocomplete="list"
                  aria-activedescendant={results.length > 0 ? optionId(active) : undefined}
                  onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown}
-                 className="min-h-11 w-full rounded-lg border border-line-strong bg-surface pl-9 pr-3 outline-none focus:border-accent focus:ring-3 focus:ring-accent/15" />
+                 className="min-h-12 w-full rounded-xl border border-line-strong bg-surface-2 pl-9 pr-3 outline-none focus:border-accent focus:bg-surface focus:ring-4 focus:ring-accent/15" />
         </div>
         <input type="number" min={1} inputMode="numeric" aria-label={t('count')} placeholder="#"
                title={t('count')}
                value={count} onChange={(e) => setCount(e.target.value)}
                onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}
-               className="min-h-11 w-16 rounded-lg border border-line-strong bg-surface px-2 text-center tabular-nums outline-none focus:border-accent focus:ring-3 focus:ring-accent/15" />
+               className="min-h-12 w-16 rounded-xl border border-line-strong bg-surface-2 px-2 text-center font-mono outline-none focus:border-accent focus:bg-surface focus:ring-4 focus:ring-accent/15" />
       </div>
       {results.length > 0 && (
         <ul role="listbox" id={listId} aria-label={title} className="flex flex-col gap-0.5">
@@ -82,7 +82,7 @@ export function SpeciesPicker({ mode, onPick, onCantTell, onClose }: {
             <li key={r.key} id={optionId(i)} role="option" aria-selected={i === active}
                 onMouseEnter={() => setActive(i)} onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pick(r)}
-                className={`flex min-h-11 cursor-pointer items-center rounded-lg px-3 py-1.5 ${i === active ? 'bg-accent-soft' : ''}`}>
+                className={`flex min-h-11 cursor-pointer items-center rounded-xl px-3 py-1.5 ${i === active ? 'bg-accent-soft' : ''}`}>
               <LabelName label={r} />
             </li>))}
         </ul>)}
@@ -91,10 +91,10 @@ export function SpeciesPicker({ mode, onPick, onCantTell, onClose }: {
       <div className="flex flex-wrap items-center gap-2 border-t border-line px-1 pt-2">
         {mode === 'what_is_it' && (
           <button type="button" onClick={onCantTell}
-                  className="min-h-11 rounded-lg px-3 font-medium text-ink-soft hover:bg-accent-soft hover:text-ink">
+                  className="min-h-11 rounded-full px-4 font-semibold text-ink-soft ring-1 ring-line-strong hover:bg-surface-2 hover:text-ink">
             {t('cant_tell')}
           </button>)}
-        <span className="ml-auto hidden text-xs text-muted sm:inline">{t('picker_keys')}</span>
+        <span className="ml-auto hidden font-mono text-[0.6875rem] text-muted sm:inline">{t('picker_keys')}</span>
       </div>
     </div>)
 }

@@ -120,41 +120,41 @@ function TriageGrid({ kind, label }: { kind: TriageKind, label: string | null })
   const focused = rows[focus]
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-surface px-3 py-2 sm:px-4">
+    <div className="on-stage flex h-full flex-col bg-stage text-white">
+      <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-3 px-3 py-3 sm:px-5">
         <Link to="/review" aria-label={t('app_queue')}
-              className="grid size-11 shrink-0 place-items-center rounded-lg text-muted transition-colors duration-100 hover:bg-accent-soft hover:text-ink">
+              className="grid size-11 shrink-0 place-items-center rounded-full text-white/75 ring-1 ring-stage-line transition-colors duration-100 hover:bg-white/10 hover:text-white">
           <ArrowLeft aria-hidden className="size-5" />
         </Link>
         <div className="flex min-w-0 items-center gap-3">
-          <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent">
-            {kind === 'empty' ? <CircleSlash className="size-4" /> : <PawPrint className="size-4" />}
+          <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-white/10 text-sun">
+            {kind === 'empty' ? <CircleSlash className="size-5" /> : <PawPrint className="size-5" />}
           </span>
           <div className="min-w-0">
-            <h2 className="font-semibold leading-tight text-ink">
+            <h2 className="font-display text-2xl font-semibold leading-tight tracking-tight">
               {kind === 'empty' ? t('triage_empty') : top ? <LabelName label={top} /> : label}
             </h2>
             {rows.length > 0 && (
-              <p className="text-sm text-muted">{t('n_of_total', { n: rows.length, total: page.data?.total ?? 0 })}</p>)}
+              <p className="font-mono text-xs text-stage-muted">{t('n_of_total', { n: rows.length, total: page.data?.total ?? 0 })}</p>)}
           </div>
         </div>
         {rows.length > 0 && (
-          <Button variant="primary" size="lg" className="ml-auto max-sm:w-full" disabled={pending || batch.length === 0} onClick={save}>
+          <Button variant="sun" size="lg" className="ml-auto max-sm:w-full" disabled={pending || batch.length === 0} onClick={save}>
             <Check aria-hidden className="size-5" />{primary} <Kbd tone="onAccent">⏎</Kbd>
           </Button>)}
       </div>
 
       {rows.length === 0 ? (
         <div className="grid flex-1 place-items-center p-4">
-          <EmptyState icon={<CheckCircle2 className="size-7" />} title={t('all_done')}
-            action={<Link to="/review" className={buttonClass('secondary')}>{t('app_queue')}</Link>} />
+          <EmptyState dark icon={<CheckCircle2 className="size-8" />} title={t('all_done')}
+            action={<Link to="/review" className={buttonClass('ghostDark')}>{t('app_queue')}</Link>} />
         </div>
       ) : (
-        <div className="scroll-quiet min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
-          <p className="mb-3 flex items-center gap-2 text-sm text-muted">
+        <div className="scroll-quiet min-h-0 flex-1 overflow-y-auto px-3 pb-4 sm:px-5">
+          <p className="mb-3 flex items-center gap-2 text-sm text-stage-muted">
             <Info aria-hidden className="size-4 shrink-0" />{t('triage_hint')}
           </p>
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))]">
+          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] sm:gap-3">
             {rows.map((r, i) => {
               const out = pulled.has(r.event_id)
               return (
@@ -163,21 +163,21 @@ function TriageGrid({ kind, label }: { kind: TriageKind, label: string | null })
                           ref={(el) => { tiles.current[i] = el }}
                           aria-label={`${r.camera ?? t('no_camera')} ${when(r.start_utc)}${out ? ` · ${t('review_separately')}` : ''}`}
                           onClick={() => { setFocus(i); toggle(r.event_id) }}
-                          className={'relative block aspect-[4/3] w-full overflow-hidden rounded-xl bg-image-bg shadow-card outline-none transition-shadow duration-100 '
-                            + (i === focus ? 'ring-4 ring-accent ring-offset-2 ring-offset-bg ' : 'ring-1 ring-line hover:ring-2 hover:ring-accent/40 ')}>
+                          className={'relative block aspect-[4/3] w-full overflow-hidden rounded-xl bg-image-bg outline-none transition-shadow duration-100 '
+                            + (i === focus ? 'ring-[3px] ring-sun ring-offset-2 ring-offset-stage ' : 'ring-1 ring-stage-line hover:ring-white/40 ')}>
                     {r.thumb_frame_id !== null && (
                       <img src={`/api/frames/${r.thumb_frame_id}/thumb`} alt="" loading="lazy"
-                           className={'size-full object-cover transition-opacity duration-100 ' + (out ? 'opacity-25 grayscale' : '')} />)}
-                    <span aria-hidden className={`absolute right-2 top-2 grid size-6 place-items-center rounded-full shadow-raised ${
-                      out ? 'bg-surface text-muted ring-1 ring-line-strong' : 'bg-accent text-white'}`}>
+                           className={'size-full object-cover transition-opacity duration-100 ' + (out ? 'opacity-20 grayscale' : '')} />)}
+                    <span aria-hidden className={`absolute right-2 top-2 grid size-7 place-items-center rounded-full ${
+                      out ? 'bg-stage text-white/80 ring-1 ring-white/30' : 'bg-sun text-ink'}`}>
                       {out ? <Undo2 className="size-3.5" /> : <Check className="size-4" />}
                     </span>
-                    <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/80 to-transparent px-2 pb-1.5 pt-5 text-left text-xs font-medium text-white">
-                      {[r.camera, when(r.start_utc)].filter(Boolean).join(' · ')}
+                    <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-stage/90 to-transparent px-2.5 pb-2 pt-6 text-left font-mono text-[0.6875rem] font-medium text-white">
+                      {[r.camera, when(r.start_utc)].filter(Boolean).join(' / ')}
                     </span>
                     {out && (
                       <span className="absolute inset-0 flex items-center justify-center p-2">
-                        <span className="rounded-full bg-surface px-3 py-1 text-sm font-semibold text-ink shadow-raised">
+                        <span className="rounded-full bg-white px-3 py-1 text-sm font-semibold text-ink">
                           {t('review_separately')}
                         </span>
                       </span>)}
@@ -188,38 +188,38 @@ function TriageGrid({ kind, label }: { kind: TriageKind, label: string | null })
         </div>)}
 
       {rows.length > 0 && (
-        <div className="hidden shrink-0 flex-wrap items-center gap-x-5 gap-y-1 border-t border-line bg-surface px-4 py-2 text-xs text-muted sm:flex">
-          <span className="inline-flex items-center gap-1.5"><Kbd>← → ↑ ↓</Kbd>{t('key_move')}</span>
-          <span className="inline-flex items-center gap-1.5"><Kbd>Space</Kbd>{t('review_separately')}</span>
-          <span className="inline-flex items-center gap-1.5"><Kbd>Z</Kbd>{t('enlarge')}</span>
-          <span className="inline-flex items-center gap-1.5"><Kbd>U</Kbd>{t('undo')}</span>
-          <span className="inline-flex items-center gap-1.5"><Kbd>Esc</Kbd>{t('app_queue')}</span>
+        <div className="hidden shrink-0 flex-wrap items-center gap-x-6 gap-y-1 border-t border-stage-line px-5 py-2.5 text-xs text-stage-muted sm:flex">
+          <span className="inline-flex items-center gap-1.5"><Kbd tone="dark">← → ↑ ↓</Kbd>{t('key_move')}</span>
+          <span className="inline-flex items-center gap-1.5"><Kbd tone="dark">Space</Kbd>{t('review_separately')}</span>
+          <span className="inline-flex items-center gap-1.5"><Kbd tone="dark">Z</Kbd>{t('enlarge')}</span>
+          <span className="inline-flex items-center gap-1.5"><Kbd tone="dark">U</Kbd>{t('undo')}</span>
+          <span className="inline-flex items-center gap-1.5"><Kbd tone="dark">Esc</Kbd>{t('app_queue')}</span>
         </div>)}
 
       {enlarged && focused?.thumb_frame_id != null && (
         <div role="dialog" aria-modal="true" aria-label={t('enlarge')}
-             className="fixed inset-0 z-40 flex flex-col items-center justify-center gap-3 bg-ink/85 p-6 backdrop-blur-sm"
+             className="fixed inset-0 z-40 flex flex-col items-center justify-center gap-3 bg-stage/95 p-6"
              onClick={() => setEnlarged(false)}>
           <img src={`/api/frames/${focused.thumb_frame_id}`} alt=""
-               className="max-h-[calc(100%-3rem)] max-w-full rounded-xl object-contain shadow-pop" />
-          <span className="text-sm text-white/80">{[focused.camera, when(focused.start_utc)].filter(Boolean).join(' · ')}</span>
+               className="max-h-[calc(100%-3rem)] max-w-full rounded-xl object-contain" />
+          <span className="font-mono text-sm text-white/80">{[focused.camera, when(focused.start_utc)].filter(Boolean).join(' / ')}</span>
         </div>)}
 
       {last && (
         <Toast>
-          <CheckCircle2 aria-hidden className="size-4 shrink-0 text-[#8fd3a5]" />
+          <CheckCircle2 aria-hidden className="size-4 shrink-0 text-sun" />
           <span>
             {t('saved_n', { n: last.saved.length })}
             {last.refused.length > 0 && ` · ${t('refused_n', { n: last.refused.length })}`}
           </span>
           {last.saved.length > 0 && (
             <button type="button" disabled={pending} onClick={undoLast}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 font-medium text-[#8fd3a5] transition-colors duration-100 hover:bg-white/10">
-              <Undo2 aria-hidden className="size-4" />{t('undo')} <Kbd tone="dark">U</Kbd>
+                    className="inline-flex min-h-11 items-center gap-2 rounded-full bg-sun px-4 font-semibold text-ink transition-colors duration-100 hover:bg-sun-strong">
+              <Undo2 aria-hidden className="size-4" />{t('undo')} <Kbd tone="onAccent">U</Kbd>
             </button>)}
         </Toast>)}
       {(decide.error ?? undo.error) && (
-        <div role="alert" className="fixed bottom-6 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-start gap-2 rounded-xl border border-attn/20 bg-attn-bg px-4 py-2.5 text-sm text-attn shadow-pop">
+        <div role="alert" className="fixed bottom-6 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-start gap-2 rounded-xl bg-attn-bg px-4 py-2.5 text-sm text-attn ring-1 ring-inset ring-attn/25">
           <AlertCircle aria-hidden className="mt-0.5 size-4 shrink-0" />
           <span>{String((decide.error ?? undo.error) as Error)}</span>
         </div>)}

@@ -1,4 +1,4 @@
-import { Camera, CheckCircle2, ChevronRight, CircleSlash, Clock, ImageOff, LayoutGrid, PawPrint, Play, ShieldAlert } from 'lucide-react'
+import { ArrowRight, CheckCircle2, CircleSlash, ImageOff, PawPrint, ShieldAlert } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { Link } from 'react-router'
 import { useQueue, useQueueCameras, useTriageSummary } from '../api/queries'
@@ -6,21 +6,18 @@ import type { Priority, QueueRow, QueueState } from '../api/types'
 import { LabelName } from '../review/LabelName'
 import { useT } from '../i18n/useT'
 import { buttonClass } from '../ui/buttonClass'
-import { Card, EmptyState, PageHeader, SkeletonRows } from '../ui/Card'
+import { Card, EmptyState, PageHeader, SkeletonGrid } from '../ui/Card'
 import { Chip } from '../ui/Chip'
 
 const GROUPS: Priority[] = ['protection', 'uncertain', 'normal', 'low']
 const GROUP_KEY: Record<Priority, string> = {
   protection: 'prio_protection', uncertain: 'prio_uncertain', normal: 'prio_normal', low: 'prio_low',
 }
-/** Left edge colour per priority, so the order is visible at a glance (never colour alone:
- * every group also has its own heading). */
-const EDGE: Record<Priority, string> = {
-  protection: 'before:bg-protect', uncertain: 'before:bg-attn', normal: 'before:bg-transparent', low: 'before:bg-transparent',
+/** Each priority has its own heading; the card frame repeats it so order shows at a glance. */
+const FRAME: Record<Priority, string> = {
+  protection: 'ring-2 ring-protect', uncertain: 'ring-1 ring-attn/45', normal: 'ring-1 ring-line', low: 'ring-1 ring-line',
 }
 const ATTN_CHIPS = new Set(['no_images_yet', 'partly_analysed', 'clock_fallback', 'time_unknown_chip'])
-const tabClass = (active: boolean) => 'min-h-10 rounded-md px-3.5 text-sm font-medium transition-colors duration-100 '
-  + (active ? 'bg-surface text-ink shadow-card' : 'text-muted hover:text-ink')
 const PAGE = 200
 
 function formatTime(iso: string | null, unknownLabel: string): string {
@@ -28,62 +25,68 @@ function formatTime(iso: string | null, unknownLabel: string): string {
   const d = new Date(iso)
   const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(d)
   const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d)
-  return `${day}, ${time}`
+  return `${day} ${time}`
 }
 
-function QueueItem({ row, href }: { row: QueueRow, href: string }) {
+/** One event as a contact-sheet print: the photo, then what it might be, where and when. */
+function EventCard({ row, href }: { row: QueueRow, href: string }) {
   const t = useT()
   return (
     <li>
       <Link to={href}
-        className={`group relative flex min-h-11 items-center gap-3 overflow-hidden rounded-xl border border-line bg-surface p-2 pr-3 shadow-card transition-colors duration-100 before:absolute before:inset-y-0 before:left-0 before:w-1 hover:border-accent/35 hover:bg-accent-tint sm:gap-4 ${EDGE[row.priority]}`}>
-        {row.thumb_frame_id !== null
-          ? <img src={`/api/frames/${row.thumb_frame_id}/thumb`} alt="" loading="lazy"
-                 className="aspect-[4/3] w-24 shrink-0 rounded-lg bg-image-bg object-cover sm:w-28" />
-          : <div aria-hidden className="grid aspect-[4/3] w-24 shrink-0 place-items-center rounded-lg bg-image-bg text-muted/60 sm:w-28">
-              <ImageOff className="size-5" />
-            </div>}
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <div className="font-medium text-ink">
+        className={`group flex h-full flex-col overflow-hidden rounded-2xl bg-surface transition-[box-shadow,transform] duration-100 hover:-translate-y-0.5 hover:shadow-[0_14px_30px_-14px_rgb(28_27_23/0.35)] ${FRAME[row.priority]}`}>
+        <div className="relative aspect-[4/3] bg-image-bg">
+          {row.thumb_frame_id !== null
+            ? <img src={`/api/frames/${row.thumb_frame_id}/thumb`} alt="" loading="lazy" className="size-full object-cover" />
+            : <div aria-hidden className="grid size-full place-items-center text-stage-muted/60"><ImageOff className="size-6" /></div>}
+          {row.priority === 'protection' && (
+            <span aria-hidden className="absolute left-2 top-2 grid size-7 place-items-center rounded-full bg-protect text-white">
+              <ShieldAlert className="size-4" />
+            </span>)}
+        </div>
+        <div className="flex flex-1 flex-col gap-2 p-3">
+          <div className="font-semibold leading-snug text-ink">
             {row.top ? <LabelName label={row.top} /> : <span className="font-normal text-muted">{t('no_suggestion')}</span>}
           </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted">
-            <span className="inline-flex items-center gap-1">
-              <Camera aria-hidden className="size-3.5" />
-              <span>{row.camera ?? t('no_camera')}</span>
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Clock aria-hidden className="size-3.5" />
-              <span>{formatTime(row.start_utc, t('time_unknown_chip'))}</span>
-            </span>
+          <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-xs text-muted">
+            <span className="font-medium text-ink-soft">{row.camera ?? t('no_camera')}</span>
+            <span aria-hidden>/</span>
+            <span>{formatTime(row.start_utc, t('time_unknown_chip'))}</span>
           </div>
           {row.chips.length > 0 && (
-            <div className="mt-0.5 flex flex-wrap gap-1">
+            <div className="flex flex-wrap gap-1">
               {row.chips.map((chip) => (
                 <Chip key={chip} tone={chip === 'second_review_chip' ? 'accent' : ATTN_CHIPS.has(chip) ? 'attn' : 'neutral'}>
                   {t(chip)}
                 </Chip>))}
             </div>)}
         </div>
-        <ChevronRight aria-hidden className="size-5 shrink-0 text-line-strong transition-colors duration-100 group-hover:text-accent" />
       </Link>
     </li>)
 }
 
-function TriageTile({ to, icon, children, count }:
+/** A shortcut to a grid of look-alike events, with the count set large. */
+function BatchTile({ to, icon, children, count }:
   { to: string, icon: ReactNode, children: ReactNode, count: number }) {
   return (
-    <li>
+    <li className="shrink-0 basis-[13rem] snap-start sm:basis-auto">
       <Link to={to}
-        className="group flex min-h-14 items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2 shadow-card transition-colors duration-100 hover:border-accent/35 hover:bg-accent-tint">
-        <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent">{icon}</span>
-        <span className="min-w-0 flex-1 text-sm font-medium text-ink">{children}</span>
-        <span className="rounded-full bg-surface-2 px-2 py-0.5 text-sm font-semibold tabular-nums text-ink-soft ring-1 ring-line">{count}</span>
+        className="group flex h-full flex-col gap-4 rounded-2xl bg-stage p-4 text-white transition-colors duration-100 hover:bg-stage-2">
+        {/* Name first for screen readers ("No animal found, 12"); the count shows on top. */}
+        <span className="order-2 flex items-end justify-between gap-2 text-sm font-semibold">
+          <span className="min-w-0">{children}</span>
+          <ArrowRight aria-hidden className="size-4 shrink-0 text-white/60 transition-transform duration-100 group-hover:translate-x-0.5" />
+        </span>
+        <span className="order-1 flex items-start justify-between gap-3">
+          <span className="font-display text-4xl font-semibold leading-none text-sun">{count}</span>
+          <span aria-hidden className="grid size-9 place-items-center rounded-full bg-white/10 text-white/80">{icon}</span>
+        </span>
       </Link>
     </li>)
 }
 
-/** Review queue: state tabs, camera filter, bulk grids, and rows grouped by priority. */
+/** Review queue: title and Start, batch shortcuts, then the events as a contact sheet grouped
+ * by priority, with state tabs and a camera filter. */
 export function Queue() {
   const t = useT()
   const [tab, setTab] = useState<QueueState>('pending')
@@ -113,67 +116,63 @@ export function Queue() {
   ]
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-8 sm:px-8 sm:py-10">
       <PageHeader title={t('review_queue')}
         actions={!current.isPending && rows.length > 0 && (
           <Link to={href(groups[0].items[0].event_id)} className={buttonClass('primary', 'lg')}>
-            <Play aria-hidden className="size-4 fill-current" />{t('start')}
+            {t('start')}<ArrowRight aria-hidden className="size-5" />
           </Link>)} />
-
-      <div className="flex flex-wrap items-center gap-3">
-        <div role="tablist" className="inline-flex flex-wrap gap-1 rounded-lg bg-line/60 p-1">
-          {tabs.map(({ state, label }) => (
-            <button key={state} type="button" role="tab" aria-selected={tab === state}
-                    className={tabClass(tab === state)} onClick={() => { setTab(state); setLimit(PAGE) }}>
-              {label}
-            </button>))}
-        </div>
-        <label className="relative ml-auto flex items-center">
-          <Camera aria-hidden className="pointer-events-none absolute left-3 size-4 text-muted" />
-          <select aria-label={t('camera')} value={camera} onChange={(e) => { setCamera(e.target.value); setLimit(PAGE) }}
-                  className="min-h-11 rounded-lg border border-line-strong bg-surface pl-9 pr-3 text-sm font-medium text-ink shadow-card hover:border-muted/50">
-            <option value="">{t('all_cameras')}</option>
-            {cameras.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-        </label>
-      </div>
 
       {hasGrid && (
         <section aria-labelledby="grid-heading" className="flex flex-col gap-3">
-          <h2 id="grid-heading" className="flex items-center gap-2 font-semibold text-ink">
-            <LayoutGrid aria-hidden className="size-4 text-accent" />{t('triage_grid')}
-          </h2>
-          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <h2 id="grid-heading" className="font-mono text-xs font-medium uppercase tracking-[0.14em] text-muted">{t('triage_grid')}</h2>
+          <ul className="scroll-quiet -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 lg:grid-cols-4">
             {triage.empty > 0 && (
-              <TriageTile to="/triage?kind=empty" count={triage.empty} icon={<CircleSlash className="size-4" />}>
+              <BatchTile to="/triage?kind=empty" count={triage.empty} icon={<CircleSlash className="size-4" />}>
                 {t('triage_empty')}
-              </TriageTile>)}
+              </BatchTile>)}
             {triage.species.map((g) => (
-              <TriageTile key={g.raw} to={`/triage?${new URLSearchParams({ kind: 'species', label: g.raw })}`}
-                          count={g.count} icon={<PawPrint className="size-4" />}>
+              <BatchTile key={g.raw} to={`/triage?${new URLSearchParams({ kind: 'species', label: g.raw })}`}
+                         count={g.count} icon={<PawPrint className="size-4" />}>
                 <LabelName label={g.label} />
-              </TriageTile>))}
+              </BatchTile>))}
           </ul>
         </section>)}
 
-      {current.isPending ? <SkeletonRows n={5} className="h-[5.5rem] rounded-xl" /> : rows.length === 0 ? (
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-3 border-b border-line-strong">
+        <div role="tablist" className="-mb-px flex gap-6">
+          {tabs.map(({ state, label }) => (
+            <button key={state} type="button" role="tab" aria-selected={tab === state}
+                    className={`min-h-11 border-b-2 pb-1 text-[0.9375rem] font-semibold transition-colors duration-100 ${
+                      tab === state ? 'border-ink text-ink' : 'border-transparent text-muted hover:text-ink'}`}
+                    onClick={() => { setTab(state); setLimit(PAGE) }}>
+              {label}
+            </button>))}
+        </div>
+        <select aria-label={t('camera')} value={camera} onChange={(e) => { setCamera(e.target.value); setLimit(PAGE) }}
+                className="mb-2 ml-auto min-h-11 rounded-full border border-line-strong bg-surface px-4 font-mono text-sm text-ink hover:border-ink/40">
+          <option value="">{t('all_cameras')}</option>
+          {cameras.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+      </div>
+
+      {current.isPending ? <SkeletonGrid n={8} /> : rows.length === 0 ? (
         <Card>
-          <EmptyState icon={<CheckCircle2 className="size-7" />} title={t('all_done')} body={t('all_done_hint')} />
+          <EmptyState icon={<CheckCircle2 className="size-8" />} title={t('all_done')} body={t('all_done_hint')} />
         </Card>
       ) : (
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-10">
           {groups.map(({ priority, items }) => (
-            <section key={priority} className="flex flex-col gap-2">
-              <div className="flex items-center gap-2">
-                <h2 className="leading-none">
-                  {priority === 'protection'
-                    ? <Chip tone="protect" icon={<ShieldAlert aria-hidden className="size-3.5" />}>{t(GROUP_KEY[priority])}</Chip>
-                    : <span className="text-sm font-semibold text-ink-soft">{t(GROUP_KEY[priority])}</span>}
+            <section key={priority} className="flex flex-col gap-4">
+              <div className="flex items-baseline gap-3">
+                <h2 className={`font-display text-2xl font-semibold tracking-tight ${priority === 'protection' ? 'text-protect' : 'text-ink'}`}>
+                  {t(GROUP_KEY[priority])}
                 </h2>
-                <span className="text-sm tabular-nums text-muted">{items.length}</span>
+                <span className="font-mono text-sm text-muted">{items.length}</span>
+                <span aria-hidden className="h-px flex-1 self-center bg-line" />
               </div>
-              <ul className="flex flex-col gap-2">
-                {items.map((r) => <QueueItem key={r.event_id} row={r} href={href(r.event_id)} />)}
+              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">
+                {items.map((r) => <EventCard key={r.event_id} row={r} href={href(r.event_id)} />)}
               </ul>
             </section>))}
           {paged && rows.length >= limit && (

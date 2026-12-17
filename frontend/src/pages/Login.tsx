@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, Loader2, Trees } from 'lucide-react'
+import { AlertCircle, ArrowRight, Loader2 } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { ApiError, api, setCsrf } from '../api/client'
@@ -8,9 +8,10 @@ import { MockStrip } from '../app/MockStrip'
 import { handleSignedOut } from '../app/signedOut'
 import { useT } from '../i18n/useT'
 import { Button } from '../ui/Button'
+import { Mark } from '../ui/Mark'
 import { safeNext } from './safeNext'
 
-const field = 'mt-1.5 block min-h-12 w-full rounded-lg border border-line-strong bg-surface px-3.5 text-ink shadow-card outline-none transition-colors duration-100 placeholder:text-muted/70 hover:border-muted/50 focus:border-accent focus:ring-3 focus:ring-accent/15'
+const field = 'block min-h-13 w-full rounded-xl border border-line-strong bg-surface-2 px-4 text-base font-normal text-ink outline-none transition-colors duration-100 hover:border-ink/40 focus:border-accent focus:bg-surface focus:ring-4 focus:ring-accent/15'
 
 export function Login() {
   const t = useT()
@@ -38,54 +39,41 @@ export function Login() {
   }).data?.mock
   const submit = (e: FormEvent) => { e.preventDefault(); login.mutate() }
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="flex min-h-dvh flex-col bg-stage text-white">
       {mock && <header><MockStrip /></header>}
-      <main className="grid flex-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-        <section aria-hidden
-          className="relative hidden overflow-hidden bg-forest p-10 text-white lg:flex lg:flex-col lg:justify-between">
-          {/* Layered hills drawn in CSS: no image to download, nothing to license. */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3">
-            <div className="absolute -bottom-24 -left-20 h-80 w-[70%] rounded-[50%] bg-accent-strong/60" />
-            <div className="absolute -bottom-32 left-1/4 h-96 w-[85%] rounded-[50%] bg-accent/50" />
-            <div className="absolute -bottom-40 -right-24 h-96 w-[60%] rounded-[50%] bg-[#2a7d48]/40" />
+      <main className="relative flex flex-1 flex-col items-center justify-center overflow-hidden px-4 py-10">
+        {/* Contour lines drawn in CSS, like a survey map: no image to download. */}
+        <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.14]">
+          {[44, 60, 76, 92, 108, 124].map((r) => (
+            <div key={r} className="absolute left-1/2 top-[38%] -translate-x-1/2 -translate-y-1/2 rounded-[46%] border border-sun"
+                 style={{ width: `${r}rem`, height: `${r * 0.62}rem` }} />))}
+        </div>
+        <div className="relative flex w-full max-w-md flex-col items-center gap-8">
+          <div aria-hidden className="flex flex-col items-center gap-3 text-center">
+            <Mark className="size-12 text-sun" />
+            <span className="font-display text-6xl font-semibold italic tracking-tight">Vanam</span>
+            <span className="max-w-xs text-stage-muted">{t('login_tagline')}</span>
           </div>
-          <div className="relative flex items-center gap-3">
-            <span className="grid size-10 place-items-center rounded-xl bg-white/10 ring-1 ring-white/20">
-              <Trees className="size-5" />
-            </span>
-            <span className="text-xl font-semibold tracking-tight">Vanam</span>
-          </div>
-          <div className="relative max-w-md">
-            <p className="text-3xl font-semibold leading-tight tracking-tight">{t('login_tagline')}</p>
-          </div>
-        </section>
-
-        <div className="grid place-items-center bg-bg p-4 sm:p-8">
-          <div className="w-full max-w-sm">
-            <div className="mb-8 flex items-center gap-3 lg:hidden">
-              <span aria-hidden className="grid size-10 place-items-center rounded-xl bg-accent text-white shadow-card">
-                <Trees className="size-5" />
-              </span>
-              <span className="text-xl font-semibold tracking-tight text-ink">Vanam</span>
-            </div>
-            <h1 className="text-2xl font-semibold tracking-tight text-ink">{t('login_title')}</h1>
-            <form onSubmit={submit} className="mt-6 space-y-4">
-              <label className="block text-sm font-medium text-ink-soft">{t('name')}
+          <div className="w-full rounded-3xl bg-surface p-6 text-ink shadow-[0_30px_60px_-20px_rgb(0_0_0/0.6)] sm:p-8">
+            <h1 className="font-display text-3xl font-semibold tracking-tight">{t('login_title')}</h1>
+            <form onSubmit={submit} className="mt-6 flex flex-col gap-4">
+              <label className="flex flex-col gap-1.5 text-sm font-semibold text-ink-soft">{t('name')}
                 <input className={field} autoFocus autoComplete="username" value={name}
                   onChange={(e) => setName(e.target.value)} />
               </label>
-              <label className="block text-sm font-medium text-ink-soft">{t('password')}
+              <label className="flex flex-col gap-1.5 text-sm font-semibold text-ink-soft">{t('password')}
                 <input className={field} type="password" autoComplete="current-password" value={password}
                   onChange={(e) => setPassword(e.target.value)} />
               </label>
               {login.error && (
-                <div role="alert" className="flex items-start gap-2 rounded-lg border border-attn/20 bg-attn-bg px-3 py-2.5 text-sm text-attn">
+                <div role="alert" className="flex items-start gap-2 rounded-xl bg-attn-bg px-3.5 py-3 text-sm text-attn ring-1 ring-inset ring-attn/25">
                   <AlertCircle aria-hidden className="mt-0.5 size-4 shrink-0" />
                   <span>{login.error instanceof ApiError ? login.error.message : String(login.error)}</span>
                 </div>)}
-              <Button variant="primary" size="lg" type="submit" className="w-full" disabled={login.isPending}>
-                {login.isPending && <Loader2 aria-hidden className="size-4 animate-spin" />}
+              <Button variant="primary" size="lg" type="submit" className="mt-2 w-full" disabled={login.isPending}>
+                {login.isPending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
                 {t('log_in')}
+                {!login.isPending && <ArrowRight aria-hidden className="size-4" />}
               </Button>
             </form>
           </div>
