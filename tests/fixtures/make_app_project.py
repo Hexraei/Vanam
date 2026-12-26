@@ -67,11 +67,12 @@ def backup_root(cards: Path) -> Path:
 
 
 def _visits_card(root: Path) -> None:
+    # Dated before the first card, so that "the most recent day with photos" (Home) stays that card.
     from fixtures.make_fixtures import jpeg_bytes
 
     folder = root / "DCIM" / "100MEDIA"
     folder.mkdir(parents=True)
-    start = datetime(2026, 3, 2, 6, 0, 0)
+    start = datetime(2026, 2, 28, 6, 0, 0)
     for i, seconds in enumerate(VISITS_TIMES):
         (folder / f"IMG_{i + 1:04d}.JPG").write_bytes(
             jpeg_bytes(70_000 + i, when=start + timedelta(seconds=seconds), size=(640, 480)))
@@ -119,11 +120,12 @@ def build(root: Path, cards: Path | None = None) -> None:
         with tempfile.TemporaryDirectory(prefix="vanam-first-card-") as tmp:
             _clean_card(Path(tmp) / "card", 60, 2)
             ingest(project, Path(tmp) / "card", camera="CAM-01", actor="e2e")
+            analyze(project, actor="e2e")
+            # Events, so that Home has something to count.
+            fuse_events(project, group_events(project, actor="e2e").run_id)
+            # The Visits card is copied last and stays unprepared: no analysis, no events.
             _visits_card(Path(tmp) / "visits")
             ingest(project, Path(tmp) / "visits", camera="CAM-01", label=VISITS_LABEL, actor="e2e")
-        analyze(project, actor="e2e")
-        # Events, so that Home has something to count.
-        fuse_events(project, group_events(project, actor="e2e").run_id)
     finally:
         project.close()
 

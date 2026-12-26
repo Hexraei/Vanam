@@ -77,7 +77,7 @@ test.describe('reports on results that can be reported', () => {
     const bad = watch(page)
     await officer(page)
     await expect(page.getByRole('row', { name: /Sambar.*Decided by a person.*1/ })).toBeVisible()
-    await expect(page.getByText(/import 2 .*is partial and not acknowledged/)).toBeVisible()
+    await expect(page.getByText(/import 3 .*is partial and not acknowledged/)).toBeVisible()
     await expect(page.getByText(/It is not a headcount/)).toBeVisible()
     expect(readdirSync(saved())).toEqual([]) // a preview leaves nothing behind
     await shot(page, '1-preview')
