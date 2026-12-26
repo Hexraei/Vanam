@@ -836,6 +836,7 @@ Date: 2026-12-11 (Claude, for Navin's review)
   compares it against fuse_v1 on the same bursts before anyone turns it on.
 
 ## D-070: An import resumes only the same card
+(What proves the same card is stricter since D-076.)
 (D-059 to D-061 are used by open pull requests and D-062 onward by the web security branch.)
 - Before, resume matched on the source path. Windows reuses drive letters and cameras reuse file
   names, so a second card could join the first card's unfinished batch: files with a "done" name
@@ -865,6 +866,7 @@ Date: 2026-12-11 (Claude, for Navin's review)
   an impossible file time becomes the usual fallback with its lower time quality.
 
 ## D-072: "Already in the project" needs the stored original
+(Since D-077 the content is checked too, not only the size.)
 - A re-imported file whose content is known is a `duplicate` only if its stored original exists with
   the recorded size. Otherwise it is `copy_failed` with `original_missing` or `original_changed`,
   and the batch is `partial`. Resume makes the same check on files finished earlier.
@@ -892,3 +894,53 @@ Date: 2026-12-11 (Claude, for Navin's review)
   whole, because its label may rest on that photo.
 - The checklist (now also in the CSV) names each import left out, with its number of events, and each
   acknowledged one that is counted although files are missing.
+
+## D-076: Only finished photos on the same volume prove the same card
+Tightens D-070.
+- `import_batch.source_volume` (migration 012, nullable) stores the Windows volume serial number, or
+  the device number elsewhere. Two known, different values are never the same card. Older batches
+  keep NULL and are matched by their files only.
+- A batch is resumed only when the volume is not known to differ, every file it recorded with a size
+  is still there with that size and time (finished or still waiting), and at least one of them is a
+  photo or video it finished (`copied_verified` or `duplicate`).
+- So a batch that recorded no file, finished only skipped types, finished nothing, or met an
+  unreadable root is never resumed. It stays `interrupted` or `partial`, and a new batch starts with
+  the camera given for it. D-070 still reused such a batch when the camera was the same.
+- A repeated web job brings the first request's camera. If its batch finished no photo, it goes on
+  only when the source holds exactly the files that batch recorded; otherwise it is refused.
+- Cost: an import stopped before its first photo, or whose waiting files changed or went missing,
+  leaves an old batch that someone has to acknowledge. Nothing is copied twice. On Linux a device
+  number can change when a card is mounted again, which also starts a new batch.
+- Still not covered: a second card with the same serial (or a folder on the same disk) that holds
+  every recorded file with the same name, size and time.
+
+## D-077: A duplicate is a claim about the stored content
+Tightens D-072.
+- Before a file is recorded as `duplicate`, its stored original is compared with what was just read
+  from the source. Up to 16 MiB (every photo) it is hashed in full. Longer files (videos) are
+  compared at 16 places of 64 KiB, from the first byte to the last. A difference is
+  `original_changed`; a stored file that cannot be read is `original_missing`.
+- The modification time is not used: `media` does not record one, and a restore from a second copy
+  changes it.
+- Cost: a re-import also reads the stored photos once. Not covered: damage in a long video between
+  the sampled places; `vanam verify` finds that. When a batch is resumed, files it finished earlier
+  are still checked by existence and size only.
+
+## D-078: Links on a card are listed, never followed
+- `os.walk` enters Windows junctions even with `followlinks=False`, so a prepared card or a folder
+  inside an allowed import root could bring in files from anywhere on the computer.
+- Symlinks, junctions and every other reparse point (OneDrive placeholders too) are recorded as
+  `skipped_type` with the note `link not followed`. The batch can still be `complete`; the link is in
+  `IngestResult.problems` and a warning is logged. The chosen folder may itself be a link.
+- A folder can be swapped for a link after the scan. Each file's real path must be inside the source
+  before it is read, after it is hashed and after it is copied; otherwise nothing is stored.
+- Remaining gap: someone who can swap a folder and swap it back between two of these checks. That
+  needs write access to the source while the import runs.
+
+## D-079: ffprobe and ffmpeg come from PATH only and open local files only
+- `shutil.which` and Windows itself look in the current folder first, so a card holding `ffprobe.exe`
+  could have run it. `find_tool` returns an absolute path from PATH and never the current folder, even
+  when PATH names it. Capture times, the probe and frame extraction all use it.
+- `-protocol_whitelist file` is set on every input, so a crafted video cannot make them open a network
+  address. It can still name another local file.
+- On Windows only `ffprobe.exe` and `ffmpeg.exe` are found, not `.cmd` or `.bat` wrappers.

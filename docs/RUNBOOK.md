@@ -29,14 +29,17 @@ uv run vanam backup --to F:\vanam-copy
 - **An ingest was interrupted** (power cut, closed window, card pulled): rerun exactly the same
   `vanam ingest` command. It resumes the batch and cleans up its own temp files. If files already
   copied are no longer on the source (another card is in the slot), it starts a new batch instead.
+  It also starts a new batch if no photo had been copied yet; acknowledge the old, empty one.
 - **Ingest ends PARTIAL** (exit code 2): the listed files were not safely imported. Fix the card
   or reader and rerun the same command. If the files cannot be recovered, a range officer or admin
   acknowledges the batch with `vanam batch ack <id> --user <name>`. Until then the batch is
   excluded from reports. An unreadable folder is listed with a `/` at the end; the files inside it
   are unknown, so do not wipe the card.
 - **`original_missing` or `original_changed` in that list:** the photo was imported before, but its
-  stored copy is gone or cut short. Do not wipe the card. `vanam verify` names the stored file;
+  stored copy is gone, cut short or changed. Do not wipe the card. `vanam verify` names the stored file;
   restore it from a verified second copy, then rerun the import.
+- **"link(s) on the source were not followed":** the card or folder holds a link to another place.
+  Nothing behind it was imported. Import that place itself if its photos are needed.
 - **`vanam verify` reports CHANGED or MISSING:** Vanam does not repair anything. Restore the named
   file from a verified second copy (`<backup>/originals/...` has the same relative path).
 - **`ORPHAN` or files in `quarantine/`:** leftovers from a crash, or files whose content did not
@@ -84,6 +87,8 @@ The automated tests use folders, not hardware. With a real card reader and real 
       stored. Put the first card back and import again: its own batch resumes and completes.
 - [ ] The same swap in the web app: close the server during an import, swap the card, start the
       server. The import stops and says the card is not the one it started with.
+- [ ] The same swap with two cards that hold the same file names, sizes and times (a cloned card
+      with another volume serial number): a new batch starts.
 - [ ] An unreadable folder on a card (a damaged one, or a test folder with read access denied): the
       import ends PARTIAL and the folder is listed.
 
