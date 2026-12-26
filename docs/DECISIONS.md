@@ -1400,3 +1400,23 @@ Date: 2026-12-26
   old "ranger logs in and lands on /review" check, and the old "rangers cannot open the cards
   page API" check (the web import spec covers the protection role).
 - The sdist excludes and `check_dist.py` still refuse `frontend/` paths, as a guard.
+
+## D-160: Spreadsheet formulas in exported CSV cells are neutralised
+
+- Free text a person types (decision labels, camera names, import labels, notes) can start with
+  `=`, `+`, `-`, `@`, tab or CR, which a spreadsheet would run as a formula. Every cell of the
+  range report CSV and the Camtrap DP tables goes through `export/csvsafe.safe_cell`: such a cell
+  gets one leading `'`.
+- Numbers, strings that are plain numbers (a negative longitude) and a lone `-` placeholder stay
+  as they are. JSON and HTML output are unchanged (HTML is already escaped).
+
+## D-161: Detector weights are hash-checked before they are loaded
+
+- `torch.load(weights_only=False)` unpickles the file, so a replaced `.pth` could run code.
+  `StockDetector` now checks the file's sha256 against a pinned value before `torch.load` and
+  refuses, with a clear message, on a mismatch or when no hash is available. The pin is
+  `MDV6_SHA256` (the value in docs/RUNBOOK.md); a model package passes the hash from its
+  manifest, which `inspect_package` has already verified.
+- `weights_only=True` could not be tried here (the weights and torch are not installed in this
+  environment). The checkpoint is a full training archive, so `weights_only=False` stays, and is
+  only reached for bytes whose hash matches. Revisit when the weights can be tested.

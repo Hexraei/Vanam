@@ -46,6 +46,7 @@ from vanam.models.api import (
 )
 
 MDV6_VERSION = "MDV6-apa-rtdetr-e"
+MDV6_SHA256 = "8017129225455be75998195453282f1984aa1c46ebb77b05dd7db97f1bf79117"
 MDV6_SOURCE = "https://zenodo.org/records/15398270 (MDV6-apa-rtdetr-e.pth)"
 SPECIESNET_VERSION = "5.0.6"
 SPECIESNET_SOURCE = "https://github.com/google/cameratrapai (kaggle.com/models/google/speciesnet)"
@@ -144,8 +145,8 @@ def _load_megadetector(weights: Path):
 
     cfg = YAMLConfig(str(config), resume=None, PResNet={"pretrained": False})
     # weights_only=False: the checkpoint is a full training archive (ema/module), not a
-    # plain state dict. The file is sha256-verified by info() and hash-pinned in
-    # docs/RUNBOOK.md before anyone points Vanam at it.
+    # plain state dict. StockDetector.__init__ checks the file's sha256 against the pinned
+    # hash BEFORE calling this function (D-161), so unpickling only ever sees known bytes.
     checkpoint = torch.load(str(weights), map_location="cpu", mmap=True, weights_only=False)
     state = checkpoint["ema"]["module"] if "ema" in checkpoint else checkpoint["model"]
     cfg.model.load_state_dict(state)
@@ -164,16 +165,34 @@ def _load_megadetector(weights: Path):
     return model
 
 
+def verify_weights(path: Path, expected_sha256: str | None) -> str:
+    """Refuse a weights file whose sha256 is not the expected one, before torch.load."""
+    from vanam.models.registry import ModelUnavailable
+    expected = (expected_sha256 or "").strip().lower()
+    if not expected:
+        raise ModelUnavailable(
+            f"no expected hash is set for the weights at {path.name}; refusing to load it")
+    actual = _sha256(path)
+    if actual != expected:
+        raise ModelUnavailable(
+            f"the weights at {path.name} do not match the expected sha256 "
+            f"(expected {expected[:12]}..., found {actual[:12]}...); refusing to load them. "
+            "Download the file again (docs/RUNBOOK.md, stock models).")
+    return actual
+
+
 class StockDetector(Detector):
     """MegaDetector MDV6-apa-rtdetr-e via the Apache RT-DETRv2 implementation (D-042)."""
 
-    def __init__(self, weights: Path, device: str = "cpu"):
+    def __init__(self, weights: Path, device: str = "cpu",
+                 expected_sha256: str | None = MDV6_SHA256):
         weights = Path(weights)
         if not weights.is_file():
             from vanam.models.registry import ModelUnavailable
             raise ModelUnavailable(
                 f"MDV6 weights not found at {weights}. Download MDV6-apa-rtdetr-e.pth once "
                 "(see docs/RUNBOOK.md, stock models) and set model.stock_detector_weights.")
+        verify_weights(weights, expected_sha256)
         self._weights = weights
         self.device = resolve_device(device)
         try:

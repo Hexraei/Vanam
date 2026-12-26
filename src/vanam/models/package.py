@@ -195,7 +195,8 @@ def load_package(root: Path, role: str) -> Any:
     runtime = data["runtime"].get("adapter")
     if role == "detector" and runtime == "vanam-mdv6-rtdetr":
         _check_preprocessing(data, MDV6_PREPROCESSING, "torchvision")
-        component = StockDetector(root / data["weights"][0]["file"])
+        component = StockDetector(root / data["weights"][0]["file"],
+                                  expected_sha256=data["weights"][0]["sha256"])
     elif role == "classifier" and runtime == "vanam-speciesnet":
         _check_preprocessing(data, SPECIESNET_PREPROCESSING, "speciesnet")
         if data["input"]["crop_padding_fraction"] != 0:
