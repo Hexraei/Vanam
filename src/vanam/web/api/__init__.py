@@ -16,6 +16,7 @@ from vanam.web.api import (
     review,
     species,
     triage,
+    visits,
 )
 
 
@@ -32,4 +33,5 @@ def build_api() -> APIRouter:
     router.include_router(home.router)
     router.include_router(import_actions.router)
     router.include_router(model_checks.router)
+    router.include_router(visits.router)
     return router

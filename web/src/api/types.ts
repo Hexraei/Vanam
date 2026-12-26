@@ -111,7 +111,6 @@ export interface TriageSummary { empty: number; species: Array<{ raw: string; co
 export interface TriageSaved { event_id: number; action_id: number }
 export interface TriageRefused { event_id: number; error: string }
 
-// --- TODO-B: routes that main does not have yet. The shapes are the ones the app already used. ---
 // --- From the generated schema ---------------------------------------------------------------
 
 type Schemas = components['schemas']
@@ -188,6 +187,73 @@ export interface ModelChecksOut {
 }
 export interface ActiveModelOut { role: ModelRole; active_candidate_id: number }
 
+// --- Visits (src/vanam/web/api/visits.py) ---
+export interface VisitsJob {
+  id: number; state: ImportJob['state']
+  /** The step that is running or failed. */
+  step: StepName | null
+  waiting: boolean
+}
+export interface VisitsBatch {
+  id: number; label: string | null; camera: string | null; started_at: string; status: string
+  files: number
+  /** Only the visits this role may see. */
+  visits: number
+  videos_waiting: number
+  needs_prepare: boolean
+  /** Why "Prepare visits" cannot start now; null when it can. */
+  blocked: 'running' | 'copy_unfinished' | 'nothing_to_prepare' | 'settings_missing' | null
+  job: VisitsJob | null
+}
+export interface VisitsBatchesOut {
+  /** `missing` names settings of vanam.toml that have no value; there is no default for them. */
+  settings: { missing: string[]; country: string; admin1: string | null }
+  video: { ready: boolean; reason: 'ffmpeg_missing' | 'interval_missing' | null }
+  batches: VisitsBatch[]
+}
+export type DetectionCategory = 'animal' | 'person' | 'vehicle'
+/** x, y, width and height as parts (0 to 1) of the picture. */
+export type Bbox = [number, number, number, number]
+export interface VisitSuggestion {
+  id: number; score: number; rule: string
+  label: { key: string; common: string | null; scientific: string | null; raw: string }
+}
+/** `viewable: false`: this role may not open the photo (yet). Asking for it would be a 404. */
+export interface VisitFrame { frame_id: number; viewable: boolean; label_score: number | null }
+export interface VisitRow {
+  event_id: number; number: number; camera: string | null
+  start_local: string | null; time_unknown: boolean; time_estimated: boolean
+  review_state: string; photos: number; videos: number
+  /** Photos and pictures from videos no model has looked at; an unread video counts as one. */
+  unchecked: number
+  animal: boolean; no_animal: boolean; uncertain: boolean
+  suggestions: VisitSuggestion[]
+  /** The first few only. */
+  frames: VisitFrame[]
+  best: { frame_id: number; viewable: boolean; category: DetectionCategory; score: number; bbox: Bbox | null } | null
+  /** Left out for rangers. */
+  has_person?: boolean; has_vehicle?: boolean
+}
+export type VisitsShow = 'all' | 'detected' | 'suggested'
+export interface VisitsOut {
+  batch_id: number
+  /** Visits that match `show`; the summary is always over all of them. */
+  total: number
+  summary: {
+    visits: number; files: number; animal: number; no_animal: number; unchecked: number; suggested: number
+    person?: number; vehicle?: number
+  }
+  gap_seconds: number | null
+  models: { detector: string | null; classifier: string | null; mock: boolean }
+  rows: VisitRow[]
+}
+export interface VisitDetail {
+  event_id: number
+  frames: Array<{
+    frame_id: number; viewable: boolean; t_offset_s: number | null
+    boxes: Array<{ category: DetectionCategory; score: number; bbox: Bbox }>
+  }>
+}
 // --- The routes the app calls ---------------------------------------------------------------
 
 export interface GetRoutes {
@@ -212,8 +278,12 @@ export interface GetRoutes {
   '/api/model-checks': { res: ModelChecksOut }
   '/api/import/backup-targets': { res: BackupTarget[] }
   '/api/import/batches/{batch_id}': { params: { batch_id: number }; res: ImportStatus }
+  '/api/visits/batches': { res: VisitsBatchesOut }
+  '/api/visits': { query: { batch_id: number; limit?: number; offset?: number; show?: VisitsShow }; res: VisitsOut }
+  '/api/visits/{event_id}': { params: { event_id: number }; res: VisitDetail }
 }
 export interface PostRoutes {
+  '/api/visits/batches/{batch_id}/prepare': { params: { batch_id: number }; res: { job_id: number } }
   '/api/login': { body: LoginBody; res: LoginOut }
   '/api/logout': { res: undefined }
   '/api/imports': { body: ImportBody; res: { job: ImportJob; created: boolean } }

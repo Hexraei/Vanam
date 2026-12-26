@@ -1,0 +1,101 @@
+/* Visits screens (Figma page "Visits"). Motion: tokens only; transform and opacity. */
+.visits { display: grid; gap: var(--space-5); max-width: 976px; }
+.visits p { margin: 0; overflow-wrap: anywhere; }
+.visits__top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.visits-back {
+  display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; padding-right: var(--space-3);
+  color: var(--color-active); font: 400 16px/24px var(--font-text); text-decoration: none;
+}
+.visits-back img { margin: 0 6px; transform: rotate(180deg); }
+.visits-back:hover { text-decoration: underline; }
+.visits-picker { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--color-secondary);
+  font: 400 14px/20px var(--font-text); min-width: 0; }
+.visits-picker select {
+  min-height: 44px; max-width: 360px; min-width: 0; padding: 0 var(--space-3); border: 1px solid var(--color-border);
+  border-radius: var(--radius-12); background: var(--color-surface); color: var(--color-ink); font: 400 14px/20px var(--font-text);
+}
+.visits__title { margin: 0; font-size: 36px; line-height: 44px; letter-spacing: -0.02em; outline: none; }
+.visits__sub { padding-top: var(--space-2); color: var(--color-secondary); font: 400 16px/24px var(--font-text); }
+.visits-quiet { color: var(--color-secondary); }
+.visits-note { padding: var(--space-3) var(--space-4); border: 1px solid var(--color-ink); border-radius: var(--radius-12);
+  background: var(--color-sidebar); }
+.visits-link {
+  min-height: 44px; display: inline-flex; align-items: center; padding: 0 var(--space-2); border: 0; background: none;
+  color: var(--color-active); font: 500 16px/24px var(--font-text); cursor: pointer; text-decoration: none;
+}
+.visits-link:hover { text-decoration: underline; }
+.visits-card { display: grid; gap: var(--space-3); padding: var(--space-4) var(--space-5); border: 1px solid var(--color-border);
+  border-radius: var(--radius-24); }
+.visits-card__title { margin: 0; font: 500 18px/28px var(--font-display); }
+.visits-keys { margin: 0; padding-left: var(--space-5); }
+.visits-cta { min-width: 228px; min-height: 50px; background: var(--color-active); color: #fff; font-weight: 400;
+  text-decoration: none; box-shadow: 0 2px 4px rgb(0 26 11 / 9%); }
+.visits-cta:hover:not(:disabled) { background: var(--color-forest); }
+.visits__actions { display: flex; justify-content: flex-end; padding-top: var(--space-5); }
+.visits__more { display: flex; align-items: center; justify-content: center; gap: var(--space-3); }
+
+/* The list. A row is one button; opening it lets the photos take the room of its description. */
+.visits-list { margin: 0; padding: 0; list-style: none; }
+.visit { position: relative; border-bottom: 1px solid var(--color-border); }
+.visit__row {
+  display: grid; grid-template-columns: 122px 216px minmax(0, 1fr) auto 114px; align-items: center; width: 100%;
+  min-height: 103px; padding: var(--space-3) 0; border: 0; background: none; color: var(--color-ink);
+  font: 400 16px/24px var(--font-text); text-align: left; cursor: pointer;
+}
+.visit__row:hover { background: var(--color-sidebar); }
+.visit__stack { display: flex; }
+.visit__stack .visit-photo { width: 105px; height: 68px; flex: none; }
+.visit__stack .visit-photo + .visit-photo { margin-left: -79px; }
+.visit__about { display: grid; color: var(--color-secondary); font-size: 15px; }
+.visit__kind { white-space: pre-wrap; }
+.visit__found { font: 400 14px/20px var(--font-text); }
+.visit__quiet { color: var(--color-secondary); font: 400 14px/20px var(--font-text); }
+.visit__time { display: grid; justify-items: end; padding: 0 var(--space-3); color: var(--color-secondary); }
+.visit__day { font: 400 14px/20px var(--font-text); }
+.visit__files { padding-left: var(--space-3); }
+.visit--open .visit__row { grid-template-columns: 122px minmax(0, 1fr) auto 114px; padding: 15px 0; }
+.visit--open .visit__number { padding-left: 10px; }
+.visit--open .visit__about { grid-column: 2; grid-row: 2; padding-top: var(--space-2); }
+.visit__open { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--space-2); min-width: 0;
+  animation: visit-open var(--motion-base) var(--ease-out) both; }
+.visit__open .visit-photo { height: 154px; }
+.visit--open::before { content: ''; position: absolute; left: 0; top: 15px; bottom: 15px; width: 3px; border-radius: 1.5px;
+  background: var(--color-active); }
+@keyframes visit-open { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+/* A photo with its boxes, or a neutral tile. */
+.visit-photo { position: relative; display: block; overflow: hidden; border: 2px solid var(--color-surface); border-radius: 10px;
+  background: var(--color-sidebar); box-shadow: 0 1px 4px rgb(0 26 11 / 13%); }
+.visit-photo > img, .visit-photo > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.visit-photo--cover > img { object-fit: cover; }
+.visit-photo--contain > img { object-fit: contain; }
+.visit-photo--none { display: grid; place-items: center; }
+.visit-photo--none > img { position: static; width: 20px; height: 16px; opacity: 0.6; }
+.visit-box { fill: none; stroke: #fff; stroke-width: 3px; }
+.visit-box--edge { stroke: rgb(0 26 11 / 45%); stroke-width: 5px; }
+
+/* Detection results and species suggestions. */
+.visits-results { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 0 var(--space-5);
+  margin: 0; padding: 0; list-style: none; }
+.visits-results .visit-photo { height: 268px; border: 0; border-radius: 12px; box-shadow: none; }
+.visits-results__line { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  min-height: 56px; white-space: pre-wrap; }
+.visits-figure { font: 400 16px/24px var(--font-display); letter-spacing: -0.01em; }
+.visits-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4);
+  min-height: 78px; padding-bottom: var(--space-3); border-bottom: 1px solid var(--color-border); }
+.visits-area { font: 500 18px/24px var(--font-display); }
+.visits-species { margin: 0; padding: 0; list-style: none; }
+.visits-species__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4);
+  min-height: 202px; padding: var(--space-4) 0; border-bottom: 1px solid var(--color-border); }
+.visits-species__photos { display: flex; gap: var(--space-3); }
+.visits-species__photos .visit-photo { width: 150px; height: 100px; margin-bottom: var(--space-2); border: 0; border-radius: 12px;
+  box-shadow: none; }
+.visits-species__result { display: grid; gap: var(--space-2); width: 376px; max-width: 100%; white-space: pre-wrap; }
+.visits-species__name { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: 0; font: 400 26px/1.18 var(--font-display);
+  letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.visits-species__state { color: var(--color-active); }
+
+@media (max-width: 1180px) {
+  .visit__row { grid-template-columns: 84px 170px minmax(0, 1fr) auto 90px; }
+  .visit--open .visit__row { grid-template-columns: 84px minmax(0, 1fr) auto 90px; }
+}
