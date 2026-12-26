@@ -7,7 +7,7 @@ import { SESSION, json, mockBackend, renderApp, settled } from '../test/harness'
 afterEach(() => vi.unstubAllGlobals())
 
 const NOT_BUILT = [
-  ['/archive', 'nav.archive'], ['/reports', 'nav.reports'],
+  ['/reports', 'nav.reports'],
   ['/history', 'nav.detection_history'], ['/cameras', 'nav.camera_traps'],
   ['/field-guide', 'nav.field_guide'],
 ] as const

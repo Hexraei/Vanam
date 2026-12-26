@@ -33,7 +33,8 @@ USERS = {
 # TEST-ONLY cards of good pictures (name -> how many). One card per browser test, so that every
 # test imports a card nobody has imported before.
 CARDS = {"card-verify": 6, "card-locked": 8, "card-tabs": 400, "card-expiry": 400,
-         "card-stop": 400, "card-recheck": 6, "card-backup": 6, "card-ack": 8}
+         "card-stop": 400, "card-recheck": 6, "card-backup": 6, "card-ack": 8,
+         "card-archive": 12}
 # Copied but not prepared: the photo times (seconds) of the card for the Visits page.
 VISITS_LABEL = "visits-card"
 VISITS_TIMES = (0, 4, 8, 300, 305, 900, 1500, 1503, 1506, 2400)
@@ -45,6 +46,7 @@ SETTINGS = {
     "placeholder_thresholds_accepted = false": "placeholder_thresholds_accepted = true",
     "# session_idle_minutes = 30": "session_idle_minutes = 30",
     "# session_max_hours = 12": "session_max_hours = 12",
+    "[archive]\n": "[archive]\naudit_sample_photos = 2\n",  # TEST-ONLY value
 }
 
 

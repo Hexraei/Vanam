@@ -2,6 +2,7 @@ export const KNOWN_PATHS = [
   '/', '/login', '/import', '/import/settings', '/visits', '/review', '/review/grid', '/archive', '/reports',
   '/model-checks', '/history', '/cameras', '/field-guide', '/invite',
   '/model-checks/active',
+  '/archive/list', '/archive/audit', '/archive/policy',
 ] as const
 
 /** One earlier import: digits only, so no other text can ride along in a redirect target. */

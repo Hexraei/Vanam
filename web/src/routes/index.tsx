@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useSession } from '../auth/SessionProvider'
 import type { CopyKey } from '../i18n'
+import { ArchivePage } from '../archive/ArchivePage'
 import { Home } from '../home/Home'
 import { ImportPage } from '../import/ImportPage'
 import { EventPage } from '../review/EventPage'
@@ -17,7 +18,6 @@ import { Shell } from '../shell/Shell'
 import { VisitsPage } from '../visits/VisitsPage'
 
 const NOT_BUILT: ReadonlyArray<readonly [string, CopyKey]> = [
-  ['/archive', 'nav.archive'],
   ['/reports', 'nav.reports'],
   ['/history', 'nav.detection_history'],
   ['/cameras', 'nav.camera_traps'],
@@ -46,6 +46,7 @@ export function AppRoutes() {
             <Route path=":id" element={<EventPage mode="review" />} />
             <Route path="second/:id" element={<EventPage mode="second_review" />} />
           </Route>
+          <Route path="/archive/*" element={<ArchivePage />} />
           {NOT_BUILT.map(([path, key]) => (
             <Route key={path} path={path} element={<NotBuilt titleKey={key} />} />
           ))}
