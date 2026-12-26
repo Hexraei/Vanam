@@ -4,7 +4,216 @@
  */
 
 export interface paths {
-    "/api/auth/login": {
+    "/api/events/{event_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Event Detail */
+        get: operations["event_detail_api_events__event_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/events/{event_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decision */
+        post: operations["decision_api_events__event_id__decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/events/{event_id}/second-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Second Review */
+        post: operations["second_review_api_events__event_id__second_review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/events/{event_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo */
+        post: operations["undo_api_events__event_id__undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/frames/{frame_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Frame */
+        get: operations["frame_api_frames__frame_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/frames/{frame_id}/thumb": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Thumb */
+        get: operations["thumb_api_frames__frame_id__thumb_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/i18n/{lang}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** I18N */
+        get: operations["i18n_api_i18n__lang__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Imports */
+        get: operations["imports_api_imports_get"];
+        put?: never;
+        /** Start Import */
+        post: operations["start_import_api_imports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/imports/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detected Cards */
+        get: operations["detected_cards_api_imports_cards_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/imports/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Import
+         * @description Upload photos/videos from this device, stage them, and queue the same prepare job a
+         *     card import runs. Files land in a fresh upload-<id> folder beside the project.
+         */
+        post: operations["upload_import_api_imports_upload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/imports/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Import Detail */
+        get: operations["import_detail_api_imports__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/imports/{job_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Retry */
+        post: operations["import_retry_api_imports__job_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/login": {
         parameters: {
             query?: never;
             header?: never;
@@ -14,14 +223,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Login */
-        post: operations["login_api_auth_login_post"];
+        post: operations["login_api_login_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/auth/logout": {
+    "/api/logout": {
         parameters: {
             query?: never;
             header?: never;
@@ -31,65 +240,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Logout */
-        post: operations["logout_api_auth_logout_post"];
+        post: operations["logout_api_logout_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/auth/me": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Me */
-        get: operations["me_api_auth_me_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/health": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Health */
-        get: operations["health_api_health_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/home": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Home */
-        get: operations["home_api_home_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/import": {
+    "/api/me/lang": {
         parameters: {
             query?: never;
             header?: never;
@@ -97,25 +255,8 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
-        /** Start */
-        post: operations["start_api_import_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/import/batches": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Batches */
-        get: operations["batches_api_import_batches_get"];
-        put?: never;
+        /** Put Lang */
+        put: operations["put_lang_api_me_lang_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -123,75 +264,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/import/batches/{batch_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Batch */
-        get: operations["batch_api_import_batches__batch_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/import/batches/{batch_id}/acknowledge": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Acknowledge */
-        post: operations["acknowledge_api_import_batches__batch_id__acknowledge_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/import/batches/{batch_id}/backup": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Backup */
-        post: operations["backup_api_import_batches__batch_id__backup_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/import/batches/{batch_id}/recheck": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Recheck */
-        post: operations["recheck_api_import_batches__batch_id__recheck_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/import/current": {
+    "/api/mock": {
         parameters: {
             query?: never;
             header?: never;
@@ -199,11 +272,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Current
-         * @description The running task's batch, or else the most recent import. A re-check or second copy of an
-         *     older batch is shown here only while it runs; its result is on /batches/{id}.
+         * Mock
+         * @description Public: lets the login page show the mock-output strip too.
          */
-        get: operations["current_api_import_current_get"];
+        get: operations["mock_api_mock_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -212,15 +284,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/import/options": {
+    "/api/queue": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Options */
-        get: operations["options_api_import_options_get"];
+        /** Queue */
+        get: operations["queue_api_queue_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -229,49 +301,18 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/import/sources": {
+    "/api/queue/cameras": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Sources */
-        get: operations["sources_api_import_sources_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/import/stop": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Stop */
-        post: operations["stop_api_import_stop_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/notices": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Notices */
-        get: operations["notices_api_notices_get"];
+        /**
+         * Queue Cameras
+         * @description Cameras with pending events this role may see (the queue's filter menu).
+         */
+        get: operations["queue_cameras_api_queue_cameras_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -297,406 +338,211 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/species": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Species */
+        get: operations["species_api_species_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Status */
+        get: operations["status_api_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/triage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Summary */
+        get: operations["summary_api_triage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/triage/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide
+         * @description Each event is re-checked and saved on its own; ineligible ones are reported, not
+         *     saved, so a stale grid can never decide an event that changed meanwhile.
+         */
+        post: operations["decide_api_triage_decide_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/triage/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Events */
+        get: operations["events_api_triage_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/triage/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo
+         * @description Undo a batch: only events whose standing decision is still the one this batch saved.
+         */
+        post: operations["undo_api_triage_undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/{full_path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Spa */
+        get: operations["spa__full_path__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** AckIn */
-        AckIn: {
-            /** Reason */
-            reason: string;
-        };
-        /** BackupIn */
-        BackupIn: {
-            /** Backup Id */
-            backup_id: string;
-        };
-        /** BatchRow */
-        BatchRow: {
+        /** Body_upload_import_api_imports_upload_post */
+        Body_upload_import_api_imports_upload_post: {
             /** Camera */
-            camera: string | null;
-            /** Counts By State */
-            counts_by_state: {
-                [key: string]: number;
-            };
-            /** Done */
-            done: number;
-            /** Finished At */
-            finished_at: string | null;
-            /** Id */
-            id: number;
+            camera?: string | null;
+            /** Files */
+            files: string[];
             /** Label */
-            label: string | null;
-            /** Needs Acknowledgement */
-            needs_acknowledgement: boolean;
-            second_copy: components["schemas"]["SecondCopy"];
-            /** Source Label */
-            source_label: string | null;
-            /** Started At */
-            started_at: string | null;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "none" | "running" | "complete" | "partial" | "interrupted" | "failed";
-            /** Total */
-            total: number;
+            label?: string | null;
         };
-        /** BatchesOut */
-        BatchesOut: {
-            /** Has More */
-            has_more: boolean;
-            /** Items */
-            items: components["schemas"]["BatchRow"][];
+        /** DecideBody */
+        DecideBody: {
+            /** Event Ids */
+            event_ids: number[];
+            /** Kind */
+            kind: string;
+            /** Label */
+            label?: string | null;
         };
-        /** CameraOption */
-        CameraOption: {
-            /** Code */
-            code: string;
-            /** Name */
-            name: string | null;
-        };
-        /** CameraPoint */
-        CameraPoint: {
-            /**
-             * Band
-             * @enum {string}
-             */
-            band: "day" | "week" | "older" | "unknown" | "none";
-            /** Code */
-            code: string;
-            /** Id */
-            id: number;
-            /** Last Photo Local */
-            last_photo_local: string | null;
-            /** Lat */
-            lat: number | null;
-            /** Lon */
-            lon: number | null;
-            /** Name */
-            name: string | null;
-            /** Time Quality */
-            time_quality: string | null;
-        };
-        /** CrossCamera */
-        CrossCamera: {
-            /** Camera */
-            camera: string;
-            /** Relpath */
-            relpath: string;
-        };
-        /** DayOut */
-        DayOut: {
-            /**
-             * Date
-             * Format: date
-             */
-            date: string;
-            /** Events */
-            events: number | null;
-            /** Weekday */
-            weekday: string;
-        };
-        /** ErrorDetail */
-        ErrorDetail: {
-            /** Code */
-            code: string;
-            /** Message */
-            message: string;
-        };
-        /**
-         * ErrorOut
-         * @description The uniform error body: {"error": {"code", "message"}}.
-         */
-        ErrorOut: {
-            error: components["schemas"]["ErrorDetail"];
+        /** DecisionBody */
+        DecisionBody: {
+            /** Counts */
+            counts?: {
+                [key: string]: number;
+            } | null;
+            /** Detection Id */
+            detection_id?: number | null;
+            /** Expected Action Id */
+            expected_action_id?: number | null;
+            /** Kind */
+            kind: string;
+            /** Labels */
+            labels?: string[];
+            /** Wrong Ids */
+            wrong_ids?: number[];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
-        /** HomeOut */
-        HomeOut: {
-            /** Cameras */
-            cameras: components["schemas"]["CameraPoint"][];
-            /** Day */
-            day: string | null;
-            /** Events Available */
-            events_available: boolean;
-            /** Latest Photos */
-            latest_photos: components["schemas"]["LatestPhoto"][];
-            /** Species */
-            species: components["schemas"]["SpeciesRow"][];
-            totals: components["schemas"]["Totals"];
-            week: components["schemas"]["WeekOut"];
-        };
-        /** ImportOptions */
-        ImportOptions: {
-            /** Backup Targets */
-            backup_targets: components["schemas"]["SourceOut"][];
-            /** Cameras */
-            cameras: components["schemas"]["CameraOption"][];
-            /** Can Acknowledge */
-            can_acknowledge: boolean;
-            /** Can Start */
-            can_start: boolean;
-            /** Running */
-            running: boolean;
-            settings: components["schemas"]["SettingsSummary"];
-            /** Sources */
-            sources: components["schemas"]["SourceOut"][];
-        };
-        /** ImportStatus */
-        ImportStatus: {
-            /** Batch Id */
-            batch_id: number | null;
+        /** ImportBody */
+        ImportBody: {
             /** Camera */
-            camera: string | null;
-            /** Can Stop */
-            can_stop?: boolean | null;
-            /** Counts By State */
-            counts_by_state: {
-                [key: string]: number;
-            };
-            /** Cross Camera */
-            cross_camera: components["schemas"]["CrossCamera"][];
-            /** Current File */
-            current_file: string | null;
-            /** Done */
-            done: number;
-            /** Empty */
-            empty: boolean;
-            /** Finished At */
-            finished_at: string | null;
-            /** Found So Far */
-            found_so_far: number;
-            /** Kind */
-            kind: ("import" | "backup" | "recheck") | null;
-            /** Last Error Code */
-            last_error_code: string | null;
-            /** Needs Acknowledgement */
-            needs_acknowledgement: boolean;
-            /** Phase */
-            phase: ("scanning" | "copying" | "second_copy" | "checking" | "done") | null;
-            /** Problems */
-            problems: components["schemas"]["Problem"][];
-            /** Problems Total */
-            problems_total: number;
-            recheck: components["schemas"]["RecheckSummary"] | null;
-            /** Scanning */
-            scanning: boolean;
-            second_copy: components["schemas"]["SecondCopy"];
-            /** Source Id */
-            source_id?: string | null;
-            /** Source Label */
-            source_label: string | null;
-            /** Started At */
-            started_at: string | null;
+            camera?: string | null;
+            /** Label */
+            label?: string | null;
+            /** Source */
+            source: string;
+        };
+        /** LangBody */
+        LangBody: {
             /**
-             * Status
+             * Lang
              * @enum {string}
              */
-            status: "none" | "running" | "complete" | "partial" | "interrupted" | "failed";
-            /** Stopping */
-            stopping: boolean;
-            time_quality: components["schemas"]["TimeQualitySummary"];
-            /** Total */
-            total: number;
+            lang: "en" | "ta";
         };
-        /** LatestPhoto */
-        LatestPhoto: {
-            /** Camera Code */
-            camera_code: string;
-            /** Camera Name */
-            camera_name: string | null;
-            /** Last Photo Local */
-            last_photo_local: string;
-            /** Time Quality */
-            time_quality: string;
-        };
-        /** LoginIn */
-        LoginIn: {
+        /** LoginBody */
+        LoginBody: {
             /** Name */
             name: string;
             /** Password */
             password: string;
         };
-        /** LoginOut */
-        LoginOut: {
-            /** Name */
-            name: string;
-            /** Role */
-            role: string;
-            /** Token */
-            token: string;
+        /** SecondReviewBody */
+        SecondReviewBody: {
+            /** Labels */
+            labels?: string[];
         };
-        /** Notice */
-        Notice: {
-            /** Count */
-            count: number;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "partial_batch" | "mock_run" | "no_verified_copy" | "verify_problems";
-            /**
-             * Severity
-             * @enum {string}
-             */
-            severity: "warning" | "info";
-        };
-        /** Problem */
-        Problem: {
-            /** Code */
-            code: string;
-            /** Relpath */
-            relpath: string;
-            /**
-             * State
-             * @enum {string}
-             */
-            state: "copy_failed" | "hash_mismatch" | "source_changed" | "source_unreadable" | "skipped_type";
-        };
-        /** RecheckSummary */
-        RecheckSummary: {
-            /** At */
-            at: string;
-            /** Checked */
-            checked: number;
-            /** Problems */
-            problems: number;
-        };
-        /** SecondCopy */
-        SecondCopy: {
-            /** Skipped Reason */
-            skipped_reason: string | null;
-            /** Target Label */
-            target_label: string | null;
-            /** Total */
-            total: number;
-            /** Verified */
-            verified: number;
-        };
-        /** SessionInfo */
-        SessionInfo: {
-            /** Mock Run Id */
-            mock_run_id: number | null;
-            /** Notices Count */
-            notices_count: number;
-            /** Project Name */
-            project_name: string;
-            /** Session Idle Minutes */
-            session_idle_minutes: number;
-            user: components["schemas"]["UserOut"];
-        };
-        /**
-         * SettingsSummary
-         * @description Read-only; null means "not set".
-         */
-        SettingsSummary: {
-            /** Project Folder */
-            project_folder?: string | null;
-            /** Project Name */
-            project_name: string | null;
-            /**
-             * Roots Configured
-             * @default false
-             */
-            roots_configured: boolean;
-            /** Session Idle Minutes */
-            session_idle_minutes: number | null;
-            /** Session Max Hours */
-            session_max_hours: number | null;
-            /** Species List */
-            species_list?: string | null;
-            /** Timezone */
-            timezone: string | null;
-            /** Video Handling */
-            video_handling?: string | null;
-            /** Visit Gap Minutes */
-            visit_gap_minutes?: number | null;
-        };
-        /** SourceOut */
-        SourceOut: {
-            /** Display Path */
-            display_path: string;
-            /** Id */
-            id: string;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "removable" | "folder";
-            /** Label */
-            label: string;
-        };
-        /** SpeciesRow */
-        SpeciesRow: {
-            /** Events */
-            events: number;
-            /** Label */
-            label: string;
-            /** Last Location */
-            last_location: string | null;
-            /** Last Seen Local */
-            last_seen_local: string | null;
-            /** Scientific Name */
-            scientific_name: string | null;
-            /** Time Quality */
-            time_quality: string;
-        };
-        /** StartIn */
-        StartIn: {
-            /** Backup Id */
-            backup_id?: string | null;
-            /** Camera */
-            camera?: string | null;
-            /** Label */
-            label?: string | null;
-            /** Source Id */
-            source_id: string;
-        };
-        /** StartedOut */
-        StartedOut: {
-            /** Batch Id */
-            batch_id: number | null;
-            /** Job Id */
-            job_id: number | null;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "import" | "backup" | "recheck";
-        };
-        /** TimeQualitySummary */
-        TimeQualitySummary: {
-            /** Counts */
-            counts: {
-                [key: string]: number;
-            };
-        };
-        /** Totals */
-        Totals: {
-            /** Cameras Registered */
-            cameras_registered: number;
-            /** Cameras With Photos */
-            cameras_with_photos: number;
-            /** Events */
-            events: number | null;
-            /** Events Time Unknown */
-            events_time_unknown: number | null;
-            /** Species Labels */
-            species_labels: number | null;
-        };
-        /** UserOut */
-        UserOut: {
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
-            /** Role */
-            role: string;
+        /** UndoItem */
+        UndoItem: {
+            /** Action Id */
+            action_id: number;
+            /** Event Id */
+            event_id: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -711,16 +557,15 @@ export interface components {
             /** Error Type */
             type: string;
         };
-        /** WeekOut */
-        WeekOut: {
-            /** Days */
-            days: components["schemas"]["DayOut"][];
-            /** Iso Week */
-            iso_week: string;
-            /** Label */
-            label: string;
-            /** Total Events */
-            total_events: number | null;
+        /** UndoBody */
+        vanam__web__api__review__UndoBody: {
+            /** Action Id */
+            action_id?: number | null;
+        };
+        /** UndoBody */
+        vanam__web__api__triage__UndoBody: {
+            /** Actions */
+            actions: components["schemas"]["UndoItem"][];
         };
     };
     responses: never;
@@ -731,18 +576,19 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    login_api_auth_login_post: {
+    event_detail_api_events__event_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                mode?: string;
+                camera?: string | null;
+            };
             header?: never;
-            path?: never;
+            path: {
+                event_id: number;
+            };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LoginIn"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -750,7 +596,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LoginOut"];
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */
@@ -764,7 +612,422 @@ export interface operations {
             };
         };
     };
-    logout_api_auth_logout_post: {
+    decision_api_events__event_id__decision_post: {
+        parameters: {
+            query?: {
+                camera?: string | null;
+            };
+            header?: never;
+            path: {
+                event_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    second_review_api_events__event_id__second_review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecondReviewBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_api_events__event_id__undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["vanam__web__api__review__UndoBody"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    frame_api_frames__frame_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                frame_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    thumb_api_frames__frame_id__thumb_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                frame_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    i18n_api_i18n__lang__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lang: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    imports_api_imports_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    start_import_api_imports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    detected_cards_api_imports_cards_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    upload_import_api_imports_upload_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_import_api_imports_upload_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_detail_api_imports__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_retry_api_imports__job_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    login_api_login_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    logout_api_logout_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -782,27 +1045,38 @@ export interface operations {
             };
         };
     };
-    me_api_auth_me_get: {
+    put_lang_api_me_lang_put: {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LangBody"];
+            };
+        };
         responses: {
             /** @description Successful Response */
-            200: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserOut"];
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
     };
-    health_api_health_get: {
+    mock_api_mock_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -818,16 +1092,19 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        [key: string]: string;
+                        [key: string]: unknown;
                     };
                 };
             };
         };
     };
-    home_api_home_get: {
+    queue_api_queue_get: {
         parameters: {
             query?: {
-                week?: string | null;
+                state?: string;
+                camera?: string | null;
+                limit?: number | null;
+                offset?: number;
             };
             header?: never;
             path?: never;
@@ -841,7 +1118,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HomeOut"];
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
                 };
             };
             /** @description Validation Error */
@@ -855,67 +1134,7 @@ export interface operations {
             };
         };
     };
-    start_api_import_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StartIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StartedOut"];
-                };
-            };
-            /** @description Not signed in, or token missing. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Role not allowed. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description import_running, project_busy, camera_conflict, import_failed, nothing_running, not_stoppable or not_acknowledgeable. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description unknown_source, outside_allowed_roots, overlaps_project, unknown_camera or invalid body. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-        };
-    };
-    batches_api_import_batches_get: {
+    queue_cameras_api_queue_cameras_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -930,428 +1149,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BatchesOut"];
-                };
-            };
-            /** @description Not signed in, or token missing. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-        };
-    };
-    batch_api_import_batches__batch_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                batch_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ImportStatus"];
-                };
-            };
-            /** @description Not signed in, or token missing. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Batch not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    acknowledge_api_import_batches__batch_id__acknowledge_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                batch_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AckIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ImportStatus"];
-                };
-            };
-            /** @description Not signed in, or token missing. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Role not allowed. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Batch not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description import_running, project_busy, camera_conflict, import_failed, nothing_running, not_stoppable or not_acknowledgeable. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description unknown_source, outside_allowed_roots, overlaps_project, unknown_camera or invalid body. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-        };
-    };
-    backup_api_import_batches__batch_id__backup_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                batch_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BackupIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StartedOut"];
-                };
-            };
-            /** @description Not signed in, or token missing. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Role not allowed. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Batch not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description import_running, project_busy, camera_conflict, import_failed, nothing_running, not_stoppable or not_acknowledgeable. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description unknown_source, outside_allowed_roots, overlaps_project, unknown_camera or invalid body. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-        };
-    };
-    recheck_api_import_batches__batch_id__recheck_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                batch_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StartedOut"];
-                };
-            };
-            /** @description Not signed in, or token missing. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Role not allowed. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Batch not found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description import_running, project_busy, camera_conflict, import_failed, nothing_running, not_stoppable or not_acknowledgeable. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    current_api_import_current_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ImportStatus"];
-                };
-            };
-            /** @description Not signed in, or token missing. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-        };
-    };
-    options_api_import_options_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ImportOptions"];
-                };
-            };
-            /** @description Not signed in, or token missing. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-        };
-    };
-    sources_api_import_sources_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SourceOut"][];
-                };
-            };
-            /** @description Not signed in, or token missing. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-        };
-    };
-    stop_api_import_stop_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StartedOut"];
-                };
-            };
-            /** @description Not signed in, or token missing. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Role not allowed. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description import_running, project_busy, camera_conflict, import_failed, nothing_running, not_stoppable or not_acknowledgeable. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-        };
-    };
-    notices_api_notices_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Notice"][];
+                    "application/json": string[];
                 };
             };
         };
@@ -1371,7 +1169,224 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SessionInfo"];
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    species_api_species_get: {
+        parameters: {
+            query?: {
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    status_api_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    summary_api_triage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    decide_api_triage_decide_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    events_api_triage_events_get: {
+        parameters: {
+            query: {
+                kind: string;
+                label?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_api_triage_undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["vanam__web__api__triage__UndoBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    spa__full_path__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                full_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

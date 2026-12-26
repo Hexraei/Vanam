@@ -22,19 +22,18 @@ const sentToken = (fn: ReturnType<typeof mockFetch>, call = 0) => {
 }
 
 describe('session token', () => {
-  it('is sent on every call except health and login', async () => {
+  it('is sent on writes and never on reads', async () => {
     setToken('tok')
     const fn = mockFetch(200, {})
     await api.get('/api/home')
-    await api.post('/api/auth/logout')
-    await api.get('/api/health')
-    await api.post('/api/auth/login', { name: 'a', password: 'b' })
-    expect([0, 1, 2, 3].map((i) => sentToken(fn, i))).toEqual(['tok', 'tok', null, null])
+    await api.post('/api/logout')
+    await api.get('/api/status')
+    expect([0, 1, 2].map((i) => sentToken(fn, i))).toEqual([null, 'tok', null])
   })
 
   it('is omitted when there is none', async () => {
     const fn = mockFetch(200, {})
-    await api.get('/api/home')
+    await api.post('/api/login', { name: 'a', password: 'b' })
     expect(sentToken(fn)).toBeNull()
   })
 
@@ -77,17 +76,17 @@ describe('session token', () => {
 describe('api client', () => {
   it('adds the guard header and sends same-origin credentials on GET', async () => {
     const fn = mockFetch(200, { status: 'ok' })
-    const out = await api.get('/api/health')
+    const out = await api.get('/api/status')
     expect(out).toEqual({ status: 'ok' })
     const [path, init] = fn.mock.calls[0] as unknown as [string, RequestInit]
-    expect(path).toBe('/api/health')
+    expect(path).toBe('/api/status')
     expect(new Headers(init.headers).get('X-Vanam-Request')).toBe('1')
     expect(init.credentials).toBe('same-origin')
   })
 
   it('posts JSON with the guard header', async () => {
     const fn = mockFetch(200, { ok: true })
-    await api.post('/api/auth/login', { name: 'a', password: 'b' })
+    await api.post('/api/login', { name: 'a', password: 'b' })
     const [, init] = fn.mock.calls[0] as unknown as [string, RequestInit]
     expect(init.method).toBe('POST')
     const headers = new Headers(init.headers)
@@ -111,6 +110,32 @@ describe('api client', () => {
     expect(err).toMatchObject({ status: 403, code: 'forbidden', message: 'No.' })
   })
 
+  it('reads both plain-text shapes and turns known sentences into codes', async () => {
+    const failing = async (status: number, body: unknown) => {
+      mockFetch(status, body)
+      return api.get('/api/imports').catch((e: unknown) => e)
+    }
+    expect(await failing(403, { error: 'account is locked until 2027-01-01T00:00:00+00:00' }))
+      .toMatchObject({ status: 403, code: 'account_locked' })
+    expect(await failing(403, { detail: 'your role cannot import' })).toMatchObject({ code: 'forbidden' })
+    expect(await failing(400, { detail: 'something new' })).toMatchObject({ status: 400, code: 'http_error' })
+    expect(await failing(422, { detail: [{ loc: ['body'], msg: 'x' }] })).toMatchObject({ status: 422, code: 'http_error' })
+  })
+
+  it('treats a refused token as the end of the session, but not a refused role', async () => {
+    setToken('tok')
+    const cb = vi.fn()
+    setOnUnauthorized(cb)
+    mockFetch(403, { detail: 'your role cannot import' })
+    await api.post('/api/import/stop').catch(() => 0)
+    expect(cb).not.toHaveBeenCalled()
+    expect(getToken()).toBe('tok')
+    mockFetch(403, { detail: 'forbidden' })
+    await expect(api.post('/api/import/stop')).rejects.toMatchObject({ code: 'token_rejected' })
+    expect(cb).toHaveBeenCalledTimes(1)
+    expect(getToken()).toBeNull()
+  })
+
   it('falls back to a generic ApiError when the body is not the error shape', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('oops', { status: 502 })))
     const err = await api.get('/api/home').catch((e: unknown) => e)
@@ -121,13 +146,13 @@ describe('api client', () => {
     mockFetch(401, { error: { code: 'unauthorized', message: 'Sign in.' } })
     const cb = vi.fn()
     setOnUnauthorized(cb)
-    await expect(api.get('/api/auth/me')).rejects.toMatchObject({ status: 401 })
+    await expect(api.get('/api/status')).rejects.toMatchObject({ status: 401 })
     expect(cb).toHaveBeenCalledTimes(1)
   })
 
   it('returns undefined for an empty 200/202 body', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 202 })))
-    await expect(api.post('/api/auth/logout')).resolves.toBeUndefined()
+    await expect(api.post('/api/logout')).resolves.toBeUndefined()
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 200 })))
     await expect(api.get('/api/home')).resolves.toBeUndefined()
   })
@@ -142,17 +167,17 @@ describe('api client', () => {
   it('does not let a throwing onUnauthorized mask the 401 ApiError', async () => {
     mockFetch(401, { error: { code: 'unauthorized', message: 'Sign in.' } })
     setOnUnauthorized(() => { throw new Error('boom') })
-    await expect(api.get('/api/auth/me')).rejects.toMatchObject({ status: 401, code: 'unauthorized' })
+    await expect(api.get('/api/status')).rejects.toMatchObject({ status: 401, code: 'unauthorized' })
   })
 
   it('suppressUnauthorized skips the callback but still throws', async () => {
     mockFetch(401, { error: { code: 'bad_credentials', message: 'No.' } })
     const cb = vi.fn()
     setOnUnauthorized(cb)
-    await expect(api.post('/api/auth/login', { name: '', password: '' }, { suppressUnauthorized: true }))
+    await expect(api.post('/api/login', { name: '', password: '' }, { suppressUnauthorized: true }))
       .rejects.toMatchObject({ status: 401, code: 'bad_credentials' })
     expect(cb).not.toHaveBeenCalled()
-    await expect(api.get('/api/auth/me', { suppressUnauthorized: true }))
+    await expect(api.get('/api/status', { suppressUnauthorized: true }))
       .rejects.toMatchObject({ status: 401 })
     expect(cb).not.toHaveBeenCalled()
   })

@@ -1,4 +1,5 @@
-import type { paths } from './schema'
+import serverText from './server-text.json'
+import type { GetRoutes, PostRoutes } from './types'
 import { clearToken, getToken } from './token'
 
 export class ApiError extends Error {
@@ -15,67 +16,58 @@ export class ApiError extends Error {
 
 let onUnauthorized: (() => void) | null = null
 
-/** Register (or clear with null) the callback fired when any request returns 401. */
+/** Register (or clear with null) the callback fired when any request finds the session over. */
 export function setOnUnauthorized(cb: (() => void) | null): void {
   onUnauthorized = cb
 }
 
+const TEXT_CODES = Object.entries(serverText)
+
+/** Main answers with sentences, not codes; the ones the app acts on are listed in server-text.json. */
+function codeForText(text: string): string {
+  return TEXT_CODES.find(([start]) => text.startsWith(start))?.[1] ?? 'http_error'
+}
+
+/** Three error bodies exist: {error: {code, message}}, {error: "text"} and {detail: "text" | [...]}. */
 async function toApiError(res: Response): Promise<ApiError> {
-  try {
-    const body: unknown = await res.json()
-    const err = (body as { error?: { code?: unknown; message?: unknown } } | null)?.error
-    if (err && typeof err.code === 'string' && typeof err.message === 'string') {
-      return new ApiError(res.status, err.code, err.message)
-    }
-  } catch {
-    // body was not JSON; fall through to the generic error
+  const body = await res.json().catch(() => null) as { error?: unknown; detail?: unknown } | null
+  const err = body?.error as { code?: unknown; message?: unknown } | string | null | undefined
+  if (err && typeof err === 'object' && typeof err.code === 'string' && typeof err.message === 'string') {
+    return new ApiError(res.status, err.code, err.message)
   }
+  const text = typeof err === 'string' ? err : body?.detail
+  if (typeof text === 'string') return new ApiError(res.status, codeForText(text), text)
   return new ApiError(res.status, 'http_error', `Request failed (${res.status})`)
 }
 
-/** The only routes that work without a session token. */
-const NO_TOKEN = new Set(['/api/health', '/api/auth/login'])
+/**
+ * True when this tab's session is over: the cookie is no longer known, or a sign-in in another
+ * tab replaced the session, so this tab's token no longer matches.
+ */
+export const isSessionLost = (e: unknown): boolean =>
+  e instanceof ApiError && (e.status === 401 || e.code === 'token_rejected')
 
 export interface RequestOptions {
   /** Values for `{name}` placeholders in the path (typed per route in `api`). */
   params?: Record<string, string | number>
-  /** Do not invoke the onUnauthorized callback on 401 (e.g. for the login request). */
+  /** Do not invoke the onUnauthorized callback when the session is over (e.g. for the login request). */
   suppressUnauthorized?: boolean
 }
 
-type Json<R> = R extends { content: { 'application/json': infer C } } ? C : undefined
-type Method = 'get' | 'post'
-/** Paths of the generated schema that have this method. */
-type PathWith<M extends Method> = {
-  [P in keyof paths]: paths[P] extends Record<M, { responses: unknown }> ? P : never
-}[keyof paths]
-type Operation<P extends PathWith<M>, M extends Method> = paths[P][M]
-/** The 2xx response body; undefined for a response without one. */
-type Result<O> = O extends { responses: infer R }
-  ? { [S in keyof R]: S extends 200 | 201 | 202 | 204 ? Json<R[S]> : never }[keyof R] : never
-type Body<O> = O extends { requestBody: infer B } ? Json<B> : undefined
-type Query<O> = O extends { parameters: { query?: infer Q } } ? NonNullable<Q> : never
-type QueryOption<Q> = [Q] extends [never] ? { query?: never }
-  : Record<never, never> extends Q ? { query?: Q } : { query: Q }
+type Part<R, K extends string> = R extends Record<K, infer V> ? V : never
+type ParamOption<R> = [Part<R, 'params'>] extends [never] ? { params?: never } : { params: Part<R, 'params'> }
+type QueryOption<R> = [Part<R, 'query'>] extends [never] ? { query?: never } : { query?: Part<R, 'query'> }
 
-/** Path parameters ({batch_id}); required exactly when the route has them. */
-type PathParams<O> = O extends { parameters: { path: infer P } }
-  ? (P extends Record<string, string | number> ? P : never) : never
-type ParamOption<O> = [PathParams<O>] extends [never] ? { params?: never } : { params: PathParams<O> }
-
-type GetOptions<P extends PathWith<'get'>> = RequestOptions & ParamOption<Operation<P, 'get'>>
-  & QueryOption<Query<Operation<P, 'get'>>>
-/** The options may be left out unless a query parameter is required. */
-type GetArgs<P extends PathWith<'get'>> = Record<never, never> extends GetOptions<P>
-  ? [opts?: GetOptions<P>] : [opts: GetOptions<P>]
+type GetOptions<P extends keyof GetRoutes> = Omit<RequestOptions, 'params'> & ParamOption<GetRoutes[P]>
+  & QueryOption<GetRoutes[P]>
+type PostOptions<P extends keyof PostRoutes> = Omit<RequestOptions, 'params'> & ParamOption<PostRoutes[P]>
+/** The options may be left out unless the path has parameters. */
+type OptArg<O> = Record<never, never> extends O ? [opts?: O] : [opts: O]
 /** The body may be left out only when the route takes none. */
-type PostOptions<P extends PathWith<'post'>> = RequestOptions & ParamOption<Operation<P, 'post'>>
-type PostOptArg<P extends PathWith<'post'>> = Record<never, never> extends PostOptions<P>
-  ? [opts?: PostOptions<P>] : [opts: PostOptions<P>]
-type PostArgs<P extends PathWith<'post'>> = undefined extends Body<Operation<P, 'post'>>
-  ? (Record<never, never> extends PostOptions<P> ? [body?: undefined, ...opts: PostOptArg<P>]
-    : [body: undefined, ...opts: PostOptArg<P>])
-  : [body: Body<Operation<P, 'post'>>, ...opts: PostOptArg<P>]
+type PostArgs<P extends keyof PostRoutes> = [Part<PostRoutes[P], 'body'>] extends [never]
+  ? (Record<never, never> extends PostOptions<P> ? [body?: undefined, ...opts: OptArg<PostOptions<P>>]
+    : [body: undefined, ...opts: OptArg<PostOptions<P>>])
+  : [body: Part<PostRoutes[P], 'body'>, ...opts: OptArg<PostOptions<P>>]
 
 function fillPath(path: string, params: Record<string, string | number> | undefined): string {
   if (!params) return path
@@ -93,11 +85,12 @@ function withQuery(path: string, query: Record<string, unknown> | undefined): st
 }
 
 async function request(
-  method: 'GET' | 'POST', path: string, url: string, body: unknown, opts: RequestOptions = {},
+  method: 'GET' | 'POST', url: string, body: unknown, opts: RequestOptions = {},
 ): Promise<unknown> {
   const headers = new Headers({ 'X-Vanam-Request': '1', Accept: 'application/json' })
-  const token = NO_TOKEN.has(path) ? null : getToken()
-  if (token !== null) headers.set('X-Vanam-Token', token)
+  const token = getToken()
+  // Reads need only the cookie, so the second secret travels on writes alone.
+  if (method !== 'GET' && token !== null) headers.set('X-Vanam-Token', token)
   const init: RequestInit = { method, headers, credentials: 'same-origin' }
   if (body !== undefined) {
     headers.set('Content-Type', 'application/json')
@@ -110,7 +103,8 @@ async function request(
     throw new ApiError(0, 'network_error', 'Could not reach the Vanam server.')
   }
   if (!res.ok) {
-    if (res.status === 401) {
+    const error = await toApiError(res)
+    if (isSessionLost(error)) {
       // A late answer for an old token says nothing about a session started since.
       const current = getToken()
       const stale = current !== null && current !== token
@@ -120,34 +114,26 @@ async function request(
           try {
             onUnauthorized?.()
           } catch {
-            // a faulty callback must not mask the 401
+            // a faulty callback must not mask the error
           }
         }
       }
     }
-    throw await toApiError(res)
+    throw error
   }
   const text = await res.text()
   return text === '' ? undefined : JSON.parse(text)
 }
 
-/**
- * Typed from schema.d.ts, which is generated from the FastAPI app: the path decides the request
- * body, the query parameters and the response type. Callers cannot override them.
- */
+/** Typed from the route table in types.ts: the path decides the body, the query and the response. */
 export const api = {
-  get<P extends PathWith<'get'>>(
-    path: P, ...[opts]: GetArgs<P>
-  ): Promise<Result<Operation<P, 'get'>>> {
-    const query = (opts as { query?: Record<string, unknown> } | undefined)?.query
-    const url = withQuery(fillPath(path, opts?.params), query)
-    return request('GET', path, url, undefined, opts) as
-      Promise<Result<Operation<P, 'get'>>>
+  get<P extends keyof GetRoutes>(path: P, ...[opts]: OptArg<GetOptions<P>>): Promise<GetRoutes[P]['res']> {
+    const o = opts as (RequestOptions & { query?: Record<string, unknown> }) | undefined
+    return request('GET', withQuery(fillPath(path, o?.params), o?.query), undefined, o) as
+      Promise<GetRoutes[P]['res']>
   },
-  post<P extends PathWith<'post'>>(
-    path: P, ...[body, opts]: PostArgs<P>
-  ): Promise<Result<Operation<P, 'post'>>> {
-    return request('POST', path, fillPath(path, opts?.params), body, opts) as
-      Promise<Result<Operation<P, 'post'>>>
+  post<P extends keyof PostRoutes>(path: P, ...[body, opts]: PostArgs<P>): Promise<PostRoutes[P]['res']> {
+    const o = opts as RequestOptions | undefined
+    return request('POST', fillPath(path, o?.params), body, o) as Promise<PostRoutes[P]['res']>
   },
 }

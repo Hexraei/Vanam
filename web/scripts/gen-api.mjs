@@ -12,7 +12,7 @@ const repo = resolve(web, '..')
 function run() {
   const dir = mkdtempSync(join(tmpdir(), 'vanam gen '))
   try {
-    const exp = spawnSync('uv', ['run', 'python', 'scripts/export_openapi.py'],
+    const exp = spawnSync('uv', ['run', '--python', '3.11', 'python', 'scripts/export_openapi.py'],
       { cwd: repo, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
     if (exp.error) {
       console.error(`gen:api could not start 'uv' (${exp.error.message}). Install uv and retry.`)

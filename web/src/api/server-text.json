@@ -1,0 +1,12 @@
+{
+  "invalid user name or password": "invalid_credentials",
+  "account is locked until": "account_locked",
+  "forbidden": "token_rejected",
+  "your role cannot import": "forbidden",
+  "importing a folder is turned off": "import_off",
+  "that folder is not in an allowed import folder": "outside_allowed_roots",
+  "that folder does not exist": "unknown_source",
+  "this card is already being imported": "import_running",
+  "this import has nothing to retry": "nothing_to_retry",
+  "no such import": "not_found"
+}
