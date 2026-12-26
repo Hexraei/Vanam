@@ -76,3 +76,31 @@ export const cameraTree = cameraTreeUrl
 export const bamboo = bambooUrl
 export const elephant = elephantUrl
 export const ferns = fernsUrl
+
+// Model checks artwork (Figma nodes 98:25694 and 96:45157).
+import projectionLinesUrl from './model-checks/projection-lines.svg'
+import photographicPlateUrl from './model-checks/photographic-plate.svg'
+import deerUrl from './model-checks/deer.svg'
+import upperDieUrl from './model-checks/upper-die.svg'
+import lowerDieUrl from './model-checks/lower-die.svg'
+import registrationMarksUrl from './model-checks/registration-marks.svg'
+import distantNilgiriHillsUrl from './model-checks/distant-nilgiri-hills.svg'
+import forestFloorUrl from './model-checks/forest-floor.svg'
+import adultElephantUrl from './model-checks/adult-elephant.svg'
+import elephantCalfUrl from './model-checks/elephant-calf.svg'
+import rightBambooUrl from './model-checks/right-bamboo.svg'
+import tinyBirdsUrl from './model-checks/tiny-birds.svg'
+import foregroundGrassUrl from './model-checks/foreground-grass.svg'
+export const projectionLines = projectionLinesUrl
+export const photographicPlate = photographicPlateUrl
+export const deer = deerUrl
+export const upperDie = upperDieUrl
+export const lowerDie = lowerDieUrl
+export const registrationMarks = registrationMarksUrl
+export const distantNilgiriHills = distantNilgiriHillsUrl
+export const forestFloor = forestFloorUrl
+export const adultElephant = adultElephantUrl
+export const elephantCalf = elephantCalfUrl
+export const rightBamboo = rightBambooUrl
+export const tinyBirds = tinyBirdsUrl
+export const foregroundGrass = foregroundGrassUrl

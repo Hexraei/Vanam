@@ -26,6 +26,9 @@ export function table() {
   // Same fields, same types, for the routes that take a body.
   isTrue<Equal<Required<OurBody<'/api/login'>>, Required<ServerBody<'/api/login'>>>>()
   isTrue<Equal<Required<OurBody<'/api/imports'>>, Required<ServerBody<'/api/imports'>>>>()
+  isTrue<Equal<OurBody<'/api/model-checks/candidates/{candidate_id}/activate'>,
+    ServerBody<'/api/model-checks/candidates/{candidate_id}/activate'>>>()
+  isTrue<Equal<OurBody<'/api/model-checks/rollback'>, ServerBody<'/api/model-checks/rollback'>>>()
 }
 
 export async function responses() {

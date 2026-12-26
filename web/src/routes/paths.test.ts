@@ -21,4 +21,10 @@ describe('isKnownPath', () => {
       '/import/jobs/-1', '/import/jobs/1234567890', '/import/jobs/1%2F..', '/import/jobs/1\n'])
       expect(isKnownPath(bad)).toBe(false)
   })
+
+  it('accepts a single candidate model path of digits', () => {
+    expect(isKnownPath('/model-checks/candidates/3')).toBe(true)
+    for (const bad of ['/model-checks/candidates/', '/model-checks/candidates/x', '/model-checks/candidates/1/2'])
+      expect(isKnownPath(bad)).toBe(false)
+  })
 })

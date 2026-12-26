@@ -1,4 +1,4 @@
-const BANNED = /\b(accuracy|accurate|saves|savings|population|census|faster|safe|protected|backed up|animals?)\b/i
+const BANNED = /\b(accuracy|accurate|saves|savings|population|census|faster|safe|protected|backed up|animals?|beats|outperforms|best model)\b/i
 const MIN_REASON = 10
 
 /** Returns a list of problems; empty means the copy is clean. */
