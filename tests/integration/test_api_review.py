@@ -316,3 +316,19 @@ def test_event_detail_gives_a_ranger_no_person_or_vehicle_boxes(webenv):
         return {b["category"] for f in body["frames"] for b in f["boxes"]}
     assert cats("rani") == {"animal"}
     assert cats("perumal") == {"animal", "person", "vehicle"}
+
+
+def test_overlong_decision_labels_answer_422(webenv):
+    project, client = webenv
+    eid = event_id(project, "normal")
+    h = login(client)
+    for labels in (["x" * 201], ["a"] * 51):
+        resp = client.post(f"/api/events/{eid}/decision", headers=h,
+                           json={"kind": "confirm", "labels": labels})
+        assert resp.status_code == 422, labels
+    resp = client.post("/api/triage/decide", headers=h,
+                       json={"kind": "species", "label": "x" * 201, "event_ids": [eid]})
+    assert resp.status_code == 422
+    resp = client.post(f"/api/events/{eid}/second-review", headers=h,
+                       json={"labels": ["x" * 201]})
+    assert resp.status_code == 422

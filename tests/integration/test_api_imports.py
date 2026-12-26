@@ -456,3 +456,86 @@ def test_list_gives_a_second_copy_summary_per_batch(impenv, tmp_path):
     assert job["second_copy"]["verified"] == total - 1
     # the field is only on the list; the one-import view is unchanged
     assert "second_copy" not in client.get(f"/api/imports/{job_id}").json()
+
+
+# ---- final round: fixed errors, no paths for rangers, safe upload names, length limits ----
+
+@pytest.mark.parametrize("name", [
+    "NUL.jpg", "con.JPG", "COM1.jpg", "lpt3.jpg", "aux.txt.jpg", "x.jpg:ads.jpg",
+    "a<b.jpg", "a|b.jpg", "a?b.jpg", "a*b.jpg"])
+def test_upload_refuses_windows_unsafe_names_with_a_400(impenv, name):
+    project, _, client = impenv
+    csrf = login(client)
+    resp = client.post("/api/imports/upload", files=[_jpg(name)], headers=csrf)
+    assert resp.status_code == 400, resp.text
+    uploads = project.root.parent / f"{project.root.name}-uploads"
+    assert not uploads.exists() or list(uploads.iterdir()) == []
+
+
+def test_upload_failure_leaves_no_staging_folder(impenv, monkeypatch):
+    project, _, client = impenv
+    csrf = login(client)
+    from vanam.web.api import imports as imports_api
+
+    def boom(*a, **k):
+        raise RuntimeError("queue down")
+    monkeypatch.setattr(imports_api, "submit_import", boom)
+    resp = client.post("/api/imports/upload", files=[_jpg("OK.JPG")], headers=csrf)
+    assert resp.status_code == 500
+    uploads = project.root.parent / f"{project.root.name}-uploads"
+    assert not uploads.exists() or list(uploads.iterdir()) == []
+
+
+def _failed_job(project, card):
+    from vanam.jobs import submit_import
+    jid, _ = submit_import(project, source=str(card.root), camera=None, label=None, user_id=1)
+    with project.conn:
+        project.conn.execute(
+            "UPDATE job SET state='failed', error=? WHERE id=?",
+            (r"Import stopped unexpectedly (PermissionError: [WinError 5] D:\secret\x)", jid))
+    return jid
+
+
+def test_failed_import_shows_a_fixed_message_and_a_ranger_gets_no_path(impenv):
+    project, card, client = impenv
+    jid = _failed_job(project, card)
+    for who, sees_path in (("rani", False), ("oviya", True)):
+        login(client, who)
+        for body in (client.get(f"/api/imports/{jid}").json(),
+                     client.get("/api/imports").json()["jobs"][0]):
+            assert "PermissionError" not in str(body) and "secret" not in str(body)
+            assert body["error"] and "press Retry" in body["error"]
+            assert (body["source"] == str(card.root.resolve())) is sees_path
+            if not sees_path:
+                assert body["source"] == card.root.name
+        client.post("/api/logout", headers=login(client, who))
+
+
+def test_problem_files_keep_a_short_code_never_free_text(impenv):
+    project, card, client = impenv
+    jid = _failed_job(project, card)
+    batch = project.conn.execute(
+        "INSERT INTO import_batch(started_at, source_label, status) VALUES "
+        "('2026-01-01T00:00:00Z', 'x', 'partial')").lastrowid
+    with project.conn:
+        project.conn.execute("UPDATE job SET batch_id=? WHERE id=?", (batch, jid))
+        for state, err in (("copy_failed", "disk_full"),
+                           ("source_unreadable", r"OSError: D:\cards\a.jpg")):
+            project.conn.execute(
+                "INSERT INTO ingest_file(batch_id, source_relpath, state, error) "
+                "VALUES (?, ?, ?, ?)", (batch, f"{state}.jpg", state, err))
+    login(client, "rani")
+    errs = {p["state"]: p["error"] for p in client.get(f"/api/imports/{jid}").json()["problems"]}
+    assert errs == {"copy_failed": "disk_full", "source_unreadable": ""}
+
+
+def test_overlong_labels_answer_422(impenv):
+    _, card, client = impenv
+    h = login(client)
+    long = "x" * 201
+    assert client.post("/api/imports", json={"source": str(card.root), "camera": long},
+                       headers=h).status_code == 422
+    assert client.post("/api/imports", json={"source": str(card.root), "label": long},
+                       headers=h).status_code == 422
+    assert client.post("/api/imports/upload", files=[_jpg("A.JPG")], data={"label": long},
+                       headers=h).status_code == 422

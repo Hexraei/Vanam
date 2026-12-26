@@ -15,13 +15,13 @@ from pathlib import Path
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from vanam.backup import second_copy_status
 from vanam.jobs import JobError, job_view, list_jobs, retry_job, submit_import
 from vanam.review import may_view_restricted
 from vanam.web.api.deps import require_csrf, require_user, require_user_passive, web_of
-from vanam.web.api.schemas import ImportList
+from vanam.web.api.schemas import MAX_LABEL, ImportList
 
 router = APIRouter()
 
@@ -38,8 +38,8 @@ _UPLOAD_CHUNK = 1024 * 1024
 
 class ImportBody(BaseModel):
     source: str
-    camera: str | None = None
-    label: str | None = None
+    camera: str | None = Field(default=None, max_length=MAX_LABEL)
+    label: str | None = Field(default=None, max_length=MAX_LABEL)
 
 
 def _check_role(user: sqlite3.Row) -> None:
@@ -104,8 +104,9 @@ def _require_allowed(source: str, roots: tuple[Path, ...]) -> Path:
 
 
 def _job_for(request: Request, user: sqlite3.Row, job_id: int) -> dict:
-    return job_view(web_of(request).project, job_id,
-                    show_protection=may_view_restricted(user["role"]))
+    full = may_view_restricted(user["role"])
+    return job_view(web_of(request).project, job_id, show_protection=full,
+                    plain=True, show_paths=full)
 
 
 def detect_cards(roots: Iterable[Path]) -> list[dict[str, str]]:
@@ -146,7 +147,8 @@ def _second_copy_summary(conn: sqlite3.Connection, batch_id: int | None) -> dict
 def imports(request: Request,
             user: sqlite3.Row = Depends(require_importer_passive)) -> dict:  # noqa: B008
     project = web_of(request).project
-    jobs = list_jobs(project, show_protection=may_view_restricted(user["role"]))
+    full = may_view_restricted(user["role"])
+    jobs = list_jobs(project, show_protection=full, plain=True, show_paths=full)
     for job in jobs:
         job["second_copy"] = _second_copy_summary(project.conn, job["batch_id"])
     return {"jobs": jobs}
@@ -185,12 +187,26 @@ def _safe_upload_name(raw: str) -> str:
     return "".join(c for c in name if c.isprintable() and c not in "/\\")
 
 
+_WINDOWS_RESERVED = frozenset(
+    {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"}
+    | {f"COM{i}" for i in range(0, 10)} | {f"LPT{i}" for i in range(0, 10)})
+_WINDOWS_ILLEGAL = frozenset('<>:"|?*')
+
+
+def _name_is_unsafe_on_windows(name: str) -> bool:
+    """Device names (NUL.jpg writes to the device), ':' (an NTFS stream) and the characters
+    Windows forbids in a file name (D-162). Such a name is refused, not renamed."""
+    return (any(c in _WINDOWS_ILLEGAL for c in name)
+            or name.split(".", 1)[0].rstrip(" ").upper() in _WINDOWS_RESERVED
+            or name != name.rstrip(" ."))
+
+
 @router.post("/imports/upload", status_code=201)
 async def upload_import(request: Request,
                         user: sqlite3.Row = Depends(require_importer_csrf),  # noqa: B008
                         files: list[UploadFile] = File(...),  # noqa: B008
-                        camera: str | None = Form(default=None),  # noqa: B008
-                        label: str | None = Form(default=None)) -> dict:
+                        camera: str | None = Form(default=None, max_length=MAX_LABEL),  # noqa: B008
+                        label: str | None = Form(default=None, max_length=MAX_LABEL)) -> dict:
     """Upload photos/videos from this device, stage them, and queue the same prepare job a
     card import runs. Files land in a fresh upload-<id> folder beside the project."""
     web = web_of(request)
@@ -206,7 +222,8 @@ async def upload_import(request: Request,
     try:
         for item in files:
             name = _safe_upload_name(item.filename or "")
-            if not name or web.project.config.kind_for(name) is None:
+            if (not name or _name_is_unsafe_on_windows(name)
+                    or web.project.config.kind_for(name) is None):
                 rejected.append(name or item.filename or "?")
                 continue
             candidate, n = name, 2
@@ -217,7 +234,12 @@ async def upload_import(request: Request,
             seen.add(candidate)
             dest = staging / candidate
             written = 0
-            with dest.open("wb") as out:
+            try:
+                out = dest.open("wb")
+            except OSError as e:  # a name this file system will not take
+                raise HTTPException(status_code=400,
+                                    detail=f"{name} cannot be stored: change the file name") from e
+            with out:
                 while chunk := await item.read(_UPLOAD_CHUNK):
                     written += len(chunk)
                     total += len(chunk)
@@ -237,7 +259,7 @@ async def upload_import(request: Request,
                 rejected.append(name)
                 continue
             staged += 1
-    except Exception:
+    except BaseException:  # includes a cancelled request: no half-staged folder is left
         shutil.rmtree(staging, ignore_errors=True)
         raise
     if rejected:
@@ -249,8 +271,12 @@ async def upload_import(request: Request,
     if staged == 0:
         shutil.rmtree(staging, ignore_errors=True)
         raise HTTPException(status_code=400, detail="no files were uploaded")
-    job_id, created = submit_import(web.project, source=str(staging), camera=camera,
-                                    label=label, user_id=user["id"])
+    try:
+        job_id, created = submit_import(web.project, source=str(staging), camera=camera,
+                                        label=label, user_id=user["id"])
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
     return {"job": _job_for(request, user, job_id), "created": created,
             "staged_files": staged}
 

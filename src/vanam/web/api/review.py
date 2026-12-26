@@ -33,7 +33,13 @@ from vanam.species import canonical_key, label_view
 from vanam.web.api.decisions import resolve_decision
 from vanam.web.api.deps import require_csrf, require_user, web_of
 from vanam.web.api.media import event_photos_hidden
-from vanam.web.api.schemas import HistoryItem, HistoryOut, QueueCounts
+from vanam.web.api.schemas import (
+    MAX_LABEL,
+    MAX_LABELS,
+    HistoryItem,
+    HistoryOut,
+    QueueCounts,
+)
 from vanam.web.session import WebApp
 
 router = APIRouter()
@@ -341,7 +347,8 @@ NOTE_MAX = 500
 
 class DecisionBody(BaseModel):
     kind: str
-    labels: list[str] = Field(default_factory=list)
+    labels: list[Annotated[str, StringConstraints(max_length=MAX_LABEL)]] = Field(
+        default_factory=list, max_length=MAX_LABELS)
     # Free text kept with the decision, forever (history is append-only): trimmed, at most 500.
     note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=NOTE_MAX)] | None = (
         None)
@@ -410,7 +417,8 @@ def undo(event_id: int, request: Request, body: UndoBody | None = None,
 
 
 class SecondReviewBody(BaseModel):
-    labels: list[str] = Field(default_factory=list)
+    labels: list[Annotated[str, StringConstraints(max_length=MAX_LABEL)]] = Field(
+        default_factory=list, max_length=MAX_LABELS)
 
 
 @router.post("/events/{event_id}/second-review", response_model=None)

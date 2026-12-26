@@ -19,6 +19,7 @@ from vanam.species import label_view
 from vanam.web.api.deps import require_csrf, require_user, web_of
 from vanam.web.api.media import event_photos_hidden
 from vanam.web.api.review import _lang, queue_rows
+from vanam.web.api.schemas import MAX_LABEL
 
 router = APIRouter()
 
@@ -51,7 +52,7 @@ def events(request: Request, kind: str, label: str | None = None, limit: int = 6
 
 class DecideBody(BaseModel):
     kind: str
-    label: str | None = None
+    label: str | None = Field(default=None, max_length=MAX_LABEL)
     event_ids: list[int] = Field(min_length=1, max_length=MAX_BATCH)
 
 

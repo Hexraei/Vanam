@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import sqlite3
 import time
 from pathlib import Path
@@ -253,6 +254,7 @@ def _run(project: Project, job_id: int, actor: str) -> None:
         _finish(project, job_id, progress, state="failed", error=str(f), actor=actor)
         return
     except Exception as e:  # unexpected: say so plainly, nothing copied is lost
+        log.exception("import job %s stopped unexpectedly", job_id)
         progress["error_code"] = "unexpected"
         _finish(project, job_id, progress, state="failed", actor=actor,
                 error=f"Import stopped unexpectedly ({type(e).__name__}: {e}). Files already "
@@ -546,7 +548,25 @@ def _without_protection(project: Project, view: dict) -> None:
             step["events"] = events
 
 
-def job_view(project: Project, job_id: int, *, show_protection: bool = True) -> dict:
+FIXED_FAILURE = ("The import stopped. Files already copied are safe; press Retry. "
+                 "Ask an officer to look at the log if it happens again.")
+_FIXED_PROBLEM_TEXT = ("the video frames could not be read", "the file could not be decoded")
+_CODE_ONLY = re.compile(r"[a-z_]+(?: \(\w+\))?")
+
+
+def _plain_view(view: dict, *, show_paths: bool) -> None:
+    """What a browser may see (D-162): no raw exception text, no paths a ranger need not have.
+    Problem files keep only their short code ('hash_mismatch'), never free text."""
+    view["error"] = FIXED_FAILURE if view["error"] else None
+    for p in view["problems"]:
+        ok = _CODE_ONLY.fullmatch(p["error"] or "") or p["error"] in _FIXED_PROBLEM_TEXT
+        p["error"] = p["error"] if ok else ""
+    if not show_paths:
+        view["source"] = Path(str(view["source"]).replace("\\", "/")).name
+
+
+def job_view(project: Project, job_id: int, *, show_protection: bool = True,
+             plain: bool = False, show_paths: bool = True) -> dict:
     conn = project.conn
     job = conn.execute("SELECT * FROM job WHERE id=? AND kind='prepare'", (job_id,)).fetchone()
     if job is None:
@@ -594,11 +614,15 @@ def job_view(project: Project, job_id: int, *, show_protection: bool = True) -> 
     }
     if not show_protection:
         _without_protection(project, view)
+    if plain:
+        _plain_view(view, show_paths=show_paths)
     return view
 
 
 def list_jobs(project: Project, limit: int = 50, *,
-              show_protection: bool = True) -> list[dict]:
+              show_protection: bool = True, plain: bool = False,
+              show_paths: bool = True) -> list[dict]:
     ids = [r[0] for r in project.conn.execute(
         "SELECT id FROM job WHERE kind='prepare' ORDER BY id DESC LIMIT ?", (limit,))]
-    return [job_view(project, i, show_protection=show_protection) for i in ids]
+    return [job_view(project, i, show_protection=show_protection, plain=plain,
+                     show_paths=show_paths) for i in ids]
