@@ -4,19 +4,19 @@ import { QueryClient } from '@tanstack/react-query'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import { vi } from 'vitest'
+import type { LoginOut, Status, User } from '../api/types'
 import { SessionProvider, useAuth } from '../auth/SessionProvider'
 import { AppRoutes } from '../routes'
 import { t } from '../i18n'
 import { createQueryClient } from '../queryClient'
 import { setToken } from '../api/token'
 
-export const USER = { id: 1, name: 'Asha', role: 'ranger' }
-export const SESSION = {
-  mock_run_id: 7, notices_count: 2, project_name: 'Demo Reserve', session_idle_minutes: 30, user: USER,
-}
+export const USER: User = { id: 1, name: 'Asha', role: 'ranger' }
+/** What GET /api/status answers. */
+export const SESSION: Status = { mock: true, pending: 0, project_name: 'Demo Reserve', user: USER }
 /** The token a reloaded tab still holds, and the login response that hands out a new one. */
 export const TOKEN = 'tab-token'
-export const LOGIN = { name: USER.name, role: USER.role, token: 'login-token' }
+export const LOGIN: LoginOut = { user: USER, token: 'login-token' }
 
 export function json(status: number, body?: unknown): Response {
   return new Response(body === undefined ? null : JSON.stringify(body), {
@@ -27,6 +27,9 @@ export function json(status: number, body?: unknown): Response {
 export function apiError(status: number, code: string, message = 'x'): Response {
   return json(status, { error: { code, message } })
 }
+/** Main's usual refusal: a sentence under `detail`. */
+export const refusal = (status: number, detail: string): Response => json(status, { detail })
+export const SIGNED_OUT = () => refusal(401, 'log in required')
 
 /** An empty project's Home payload: the default for tests that merely land on Home. */
 export const EMPTY_HOME = {
@@ -45,11 +48,13 @@ export interface Backend {
   paths(): string[]
 }
 
+const DEFAULTS: Record<string, unknown> = { 'GET /api/home': EMPTY_HOME, 'GET /api/notices': [] }
+
 /** A fetch mock keyed by "METHOD /path"; unknown routes fail the test loudly. */
 export function mockBackend(routes: Record<string, Handler>): Backend {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const key = `${init?.method ?? 'GET'} ${String(input)}`
-    const h = routes[key] ?? (key === 'GET /api/home' ? () => json(200, EMPTY_HOME) : undefined)
+    const h = routes[key] ?? (key in DEFAULTS ? () => json(200, DEFAULTS[key]) : undefined)
     if (!h) throw new Error(`unmocked request ${key}`)
     return h(init)
   })
@@ -100,7 +105,7 @@ function LogoutProbe() {
 
 /**
  * Renders the app as a tab that signed in earlier (it holds a token; whether the session still
- * exists is up to the mocked /api/session). Pass `token: null` for a tab that never did.
+ * exists is up to the mocked /api/status). Pass `token: null` for a tab that never did.
  */
 export function renderApp(entries: Array<string | { pathname: string; state?: unknown }>,
   index?: number, { token = TOKEN }: { token?: string | null } = {}) {

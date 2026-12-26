@@ -1,15 +1,12 @@
-import { useCallback, useId, useRef } from 'react'
+import { useCallback, useEffect, useId, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
-import type { components } from '../api/schema'
-import { useSession, useSessionRefresh } from '../auth/SessionProvider'
+import type { Notice } from '../api/types'
 import { notificationBell } from '../assets/manifest'
 import { formatNumber } from '../home/format'
 import { t, tCount } from '../i18n'
 import { useDismiss } from './useDismiss'
-
-type Notice = components['schemas']['Notice']
 
 function noticeText({ kind, count }: Notice): string {
   if (kind === 'mock_run') return t('notices.mock_run')
@@ -17,22 +14,26 @@ function noticeText({ kind, count }: Notice): string {
 }
 
 export function NoticesMenu({ open, onOpenChange }: { open: boolean; onOpenChange(v: boolean): void }) {
-  const { noticesCount } = useSession()
+  const queryClient = useQueryClient()
   const popId = useId()
   const wrap = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const close = useCallback(() => onOpenChange(false), [onOpenChange])
   useDismiss(open, close, wrap, trigger)
 
-  // Fetched when the menu opens (fresh list each time); the badge uses the session count.
-  const { data, isPending, isError, dataUpdatedAt } = useQuery({
+  // Read once per page load for the count on the bell, and again each time the menu opens.
+  const { data, isPending, isError, refetch } = useQuery({
     queryKey: ['notices'],
     queryFn: () => api.get('/api/notices'),
-    enabled: open,
-    staleTime: 0,
+    staleTime: Infinity,
     retry: false,
   })
-  useSessionRefresh(dataUpdatedAt)
+  useEffect(() => {
+    if (!open) return
+    void refetch()
+    void queryClient.invalidateQueries({ queryKey: ['session'] }) // the MOCK banner agrees with the list
+  }, [open, refetch, queryClient])
+  const count = data?.length ?? 0
 
   return (
     <div className="menu" ref={wrap}>
@@ -46,7 +47,7 @@ export function NoticesMenu({ open, onOpenChange }: { open: boolean; onOpenChang
       >
         <img src={notificationBell} alt="" aria-hidden="true" />
         <span className="sr-only">{t('toolbar.notices')}</span>
-        {noticesCount > 0 && <span className="badge">{noticesCount}</span>}
+        {count > 0 && <span className="badge">{count}</span>}
       </button>
       {open && (
         <div id={popId} className="popover popover--notices" role="dialog" aria-label={t('notices.title')}>

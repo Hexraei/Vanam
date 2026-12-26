@@ -34,7 +34,7 @@ export function AppRoutes() {
           <Route path="/" element={<Home />} />
           <Route path="/import" element={<ImportPage />} />
           <Route path="/import/settings" element={<ImportPage />} />
-          <Route path="/import/batches/:id" element={<ImportPage />} />
+          <Route path="/import/jobs/:id" element={<ImportPage />} />
           {NOT_BUILT.map(([path, key]) => (
             <Route key={path} path={path} element={<NotBuilt titleKey={key} />} />
           ))}

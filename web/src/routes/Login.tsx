@@ -42,7 +42,7 @@ export function Login() {
     const form = new FormData(ev.currentTarget)
     clearToken() // a new sign-in replaces whatever this tab held
     try {
-      const out = await api.post('/api/auth/login', {
+      const out = await api.post('/api/login', {
         name: String(form.get('username') ?? ''),
         password: String(form.get('password') ?? ''),
       }, { suppressUnauthorized: true })

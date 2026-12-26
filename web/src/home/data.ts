@@ -1,11 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
-import type { components } from '../api/schema'
+import type { CameraPoint, HomeOut } from '../api/types'
 
-export type HomeOut = components['schemas']['HomeOut']
-export type CameraPoint = components['schemas']['CameraPoint']
-export type SpeciesRow = components['schemas']['SpeciesRow']
-export type LatestPhoto = components['schemas']['LatestPhoto']
+export type { CameraPoint, HomeOut, LatestPhoto, SpeciesRow } from '../api/types'
 export type Band = CameraPoint['band']
 
 /** `null` is the default view (the week of the most recent day with photos). */
@@ -25,4 +22,12 @@ export function useHomeCameraCounts() {
     enabled: false, staleTime: Infinity, select: (d) => d.totals,
   })
   return data ? { withPhotos: data.cameras_with_photos, total: data.cameras_registered } : null
+}
+
+/** Every registered camera, for the import form. Shares the default Home query. */
+export function useCameras() {
+  return useQuery({
+    queryKey: homeKey(null), queryFn: () => loadHome(null), staleTime: HOME_STALE_MS,
+    select: (d) => d.cameras,
+  })
 }

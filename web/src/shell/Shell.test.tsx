@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { Status } from '../api/types'
 import { t, type CopyKey } from '../i18n'
 import {
   EMPTY_HOME, SESSION, USER, apiError, currentPath, json, mockBackend, renderApp, settled,
@@ -22,11 +23,11 @@ afterEach(() => {
   window.localStorage.clear()
 })
 
-function session(over: Record<string, unknown> = {}, role = 'ranger') {
+function session(over: Partial<Status> = {}, role = 'ranger') {
   return { ...SESSION, ...over, user: { ...USER, role } }
 }
 function backend(sess = session(), extra: Parameters<typeof mockBackend>[0] = {}) {
-  return mockBackend({ 'GET /api/session': () => json(200, sess), ...extra })
+  return mockBackend({ 'GET /api/status': () => json(200, sess), ...extra })
 }
 async function mainNav() {
   return screen.findByRole('navigation', { name: t('nav.main_label') })
@@ -51,6 +52,12 @@ describe('navigation', () => {
     expect(within(nav).queryByText(/live|monitoring|sites|quick access/i)).toBeNull()
     // Group headings are not links.
     expect(within(nav).queryByRole('link', { name: t('nav.group_overview') })).toBeNull()
+  })
+
+  it('leaves the project line out while the server does not name the project', async () => {
+    backend(session({ project_name: undefined }))
+    renderApp(['/'])
+    expect((await mainNav()).querySelector('.project')).toBeNull()
   })
 
   it('shows Invite teammate to admin only', async () => {
@@ -188,7 +195,7 @@ describe('landmarks, skip link and toolbar', () => {
 
 describe('mock banner', () => {
   it('appears when a mock run is in use, as a status with no dismiss control', async () => {
-    backend(session({ mock_run_id: 7 }))
+    backend(session({ mock: true }))
     renderApp(['/'])
     const banner = (await screen.findByText(t('app.mock_banner'))).closest('[role="status"]') as HTMLElement
     expect(banner).not.toBeNull()
@@ -197,7 +204,7 @@ describe('mock banner', () => {
   })
 
   it('is absent without a mock run', async () => {
-    backend(session({ mock_run_id: null }))
+    backend(session({ mock: false }))
     renderApp(['/'])
     await mainNav()
     expect(screen.queryByText(t('app.mock_banner'))).toBeNull()
@@ -207,15 +214,17 @@ describe('mock banner', () => {
 describe('notices menu', () => {
   const bell = () => screen.getByRole('button', { name: new RegExp(t('toolbar.notices')) })
 
-  it('shows the session count on the bell and lists notices with counts', async () => {
-    const b = backend(session({ notices_count: 2 }), { 'GET /api/notices': () => json(200, NOTICES) })
+  it('shows how many notices there are on the bell and lists notices with counts', async () => {
+    const b = backend(session(), { 'GET /api/notices': () => json(200, NOTICES) })
     const user = userEvent.setup()
     renderApp(['/'])
     await mainNav()
     expect(bell()).toHaveAttribute('aria-expanded', 'false')
-    expect(bell()).toHaveTextContent('2')
-    expect(b.paths()).not.toContain('/api/notices')
+    await waitFor(() => expect(bell()).toHaveTextContent('2'))
+    await settled(b)
+    const before = b.paths().filter((p) => p === '/api/notices').length
     await user.click(bell())
+    await waitFor(() => expect(b.paths().filter((p) => p === '/api/notices').length).toBe(before + 1))
     expect(bell()).toHaveAttribute('aria-expanded', 'true')
     const dlg = await screen.findByRole('dialog', { name: t('notices.title') })
     expect(bell()).toHaveAttribute('aria-controls', dlg.id)
@@ -249,7 +258,7 @@ describe('notices menu', () => {
   })
 
   it('shows the empty message when there are no notices', async () => {
-    backend(session({ notices_count: 0 }), { 'GET /api/notices': () => json(200, []) })
+    backend(session(), { 'GET /api/notices': () => json(200, []) })
     const user = userEvent.setup()
     renderApp(['/'])
     await mainNav()
@@ -341,7 +350,7 @@ describe('user menu', () => {
   })
 
   it('Sign out calls logout and lands on /login', async () => {
-    const b = backend(session(), { 'POST /api/auth/logout': () => new Response(null, { status: 204 }) })
+    const b = backend(session(), { 'POST /api/logout': () => new Response(null, { status: 204 }) })
     const user = userEvent.setup()
     renderApp(['/'])
     await mainNav()
@@ -349,7 +358,7 @@ describe('user menu', () => {
     const pop = screen.getByRole('dialog', { name: t('toolbar.account') })
     await user.click(within(pop).getByRole('button', { name: t('toolbar.sign_out') }))
     await screen.findByRole('heading', { name: t('login.title') })
-    expect(b.paths()).toContain('/api/auth/logout')
+    expect(b.paths()).toContain('/api/logout')
     expect(currentPath()).toBe('/login')
   })
 })

@@ -100,3 +100,10 @@ export function currentIsoWeek(): string | null {
   const n = new Date()
   return isoWeekOf(new Date(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate())))
 }
+
+/** The same moment as a wall-clock text of this computer, for server times that are in UTC. */
+export function toLocal(utc: string): string {
+  const d = new Date(utc)
+  if (Number.isNaN(d.getTime())) return ''
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 19)
+}

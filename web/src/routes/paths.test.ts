@@ -15,10 +15,10 @@ describe('isKnownPath', () => {
     expect(isKnownPath('/import/settings/x')).toBe(false)
   })
 
-  it('accepts a single batch path of digits and nothing else under it', () => {
-    expect(isKnownPath('/import/batches/12')).toBe(true)
-    for (const bad of ['/import/batches/', '/import/batches/x', '/import/batches/1/2', '/import/batches/1?x=1',
-      '/import/batches/-1', '/import/batches/1234567890', '/import/batches/1%2F..', '/import/batches/1\n'])
+  it('accepts a single import path of digits and nothing else under it', () => {
+    expect(isKnownPath('/import/jobs/12')).toBe(true)
+    for (const bad of ['/import/jobs/', '/import/jobs/x', '/import/jobs/1/2', '/import/jobs/1?x=1',
+      '/import/jobs/-1', '/import/jobs/1234567890', '/import/jobs/1%2F..', '/import/jobs/1\n'])
       expect(isKnownPath(bad)).toBe(false)
   })
 })

@@ -104,10 +104,12 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle(
 
       <Group id="nav-overview" title="nav.group_overview" items={OVERVIEW} collapsed={collapsed} />
 
-      <p className="project" title={projectName}>
-        <img className="nav-item__icon" src={assets.mountainPeak} alt="" aria-hidden="true" />
-        <span className="nav-item__label">{projectName}</span>
-      </p>
+      {projectName !== null && (
+        <p className="project" title={projectName}>
+          <img className="nav-item__icon" src={assets.mountainPeak} alt="" aria-hidden="true" />
+          <span className="nav-item__label">{projectName}</span>
+        </p>
+      )}
 
       <Group id="nav-review" title="nav.group_review" items={REVIEW} collapsed={collapsed} />
 

@@ -4,26 +4,29 @@ import {
 } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ApiError, api, setOnUnauthorized } from '../api/client'
+import { api, isSessionLost, setOnUnauthorized } from '../api/client'
 import { clearToken, getToken, setToken } from '../api/token'
-import type { components } from '../api/schema'
-import { useIdleLock } from './useIdleLock'
-
-export type SessionInfo = components['schemas']['SessionInfo']
-export type UserOut = components['schemas']['UserOut']
+import type { User } from '../api/types'
 
 const SESSION_KEY = ['session'] as const
+/**
+ * How often a signed-in page asks whether its session still exists. /api/status does not count as
+ * activity on the server, so this never keeps an unattended session alive: it is what locks the
+ * screen soon after the server has ended the session (idle limit or longest session).
+ */
+export const STATUS_POLL_MS = 30_000
+
 // The probe and the login hand-off must not trigger the session-ended handler.
-const loadSession = () => api.get('/api/session', { suppressUnauthorized: true })
+const loadSession = () => api.get('/api/status', { suppressUnauthorized: true })
 
 // Once signed in, a 401 on a refresh ends the session like any other call.
-const refreshSession = () => api.get('/api/session')
+const refreshSession = () => api.get('/api/status')
 
 type Phase = 'unknown' | 'in' | 'out'
 
 interface AuthApi {
   phase: Phase
-  /** True after a 401 on a call made while signed in; cleared by the next sign-in. */
+  /** True after the server refused a call made while signed in; cleared by the next sign-in. */
   sessionEnded: boolean
   /** True when the last sign-out never got through to the server; cleared by the next sign-in. */
   signOutFailed: boolean
@@ -34,10 +37,10 @@ interface AuthApi {
 const AuthContext = createContext<AuthApi | null>(null)
 
 export interface SessionValue {
-  user: UserOut
-  projectName: string
-  mockRunId: number | null
-  noticesCount: number
+  user: User
+  /** Null while the server does not say. */
+  projectName: string | null
+  mock: boolean
   logout(): Promise<void>
 }
 const SessionContext = createContext<SessionValue | null>(null)
@@ -56,27 +59,38 @@ export function useSession(): SessionValue {
 }
 
 /**
- * Re-reads the session (mock run, notices count) each time other data arrives; pass that query's
- * `dataUpdatedAt`, and `view` when one component shows several queries in turn. Tied to what the user does, never to a timer: polling would keep an
- * unattended session alive.
+ * Re-reads the session facts (mock run) and the notices each time other data arrives; pass that
+ * query's `dataUpdatedAt`, and `view` when one component shows several queries in turn.
  */
 export function useSessionRefresh(dataUpdatedAt: number, view: string | null = null): void {
   const queryClient = useQueryClient()
   useEffect(() => {
-    if (dataUpdatedAt > 0) void queryClient.invalidateQueries({ queryKey: SESSION_KEY })
+    if (dataUpdatedAt === 0) return
+    void queryClient.invalidateQueries({ queryKey: SESSION_KEY })
+    void queryClient.invalidateQueries({ queryKey: ['notices'] })
   }, [dataUpdatedAt, view, queryClient])
 }
 
 /** Mounted only while signed in, so signing out unmounts its query observer. */
-function SessionLoader({ logout, onIdle, children }:
-  { logout(): Promise<void>; onIdle(): void; children: ReactNode }) {
-  const { data } = useQuery({ queryKey: SESSION_KEY, queryFn: refreshSession, staleTime: Infinity })
-  useIdleLock(data?.session_idle_minutes ?? null, onIdle)
+function SessionLoader({ logout, onReplaced, children }:
+  { logout(): Promise<void>; onReplaced(): void; children: ReactNode }) {
+  const { data } = useQuery({
+    queryKey: SESSION_KEY, queryFn: refreshSession, staleTime: Infinity,
+    refetchInterval: STATUS_POLL_MS, refetchIntervalInBackground: true,
+  })
+  // The cookie is shared by all tabs: when somebody else signs in in another tab, this one must
+  // not go on under the new name.
+  const firstUser = useRef<number | undefined>(undefined)
+  const userId = data?.user.id
+  useEffect(() => {
+    if (userId === undefined) return
+    firstUser.current ??= userId
+    if (firstUser.current !== userId) onReplaced()
+  }, [userId, onReplaced])
   const value = useMemo<SessionValue | null>(() => data ? {
     user: data.user,
-    projectName: data.project_name,
-    mockRunId: data.mock_run_id,
-    noticesCount: data.notices_count,
+    projectName: data.project_name ?? null,
+    mock: data.mock,
     logout,
   } : null, [data, logout])
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
@@ -109,7 +123,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Nothing from a previous user may remain once signed out. Runs after the observer unmounts.
   useEffect(() => { if (phase === 'out') queryClient.clear() }, [phase, queryClient])
 
-  /** The session is over without the user asking: a 401, or no activity for too long. */
+  /** The session is over without the user asking: the server ended it, or another sign-in replaced it. */
   const endSession = useCallback(() => {
     if (phaseRef.current !== 'in') return // only while believing we were signed in
     clearToken()
@@ -134,11 +148,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     let failed = false
     try {
-      await api.post('/api/auth/logout', undefined, { suppressUnauthorized: true })
+      await api.post('/api/logout', undefined, { suppressUnauthorized: true })
     } catch (e) {
-      // Whatever the server said, this browser is done: end the session locally. A 401 means it
-      // was already over; after anything else it may live on until it expires, so say so.
-      failed = !(e instanceof ApiError && e.status === 401)
+      // Whatever the server said, this browser is done: end the session locally. It may
+      // already be over there; after any other answer it may live on until it expires, so say so.
+      failed = !isSessionLost(e)
     }
     clearToken()
     setSignOutFailed(failed)
@@ -152,7 +166,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   ), [phase, sessionEnded, signOutFailed, signIn, logout])
   return (
     <AuthContext.Provider value={auth}>
-      {phase === 'in' ? <SessionLoader logout={logout} onIdle={endSession}>{children}</SessionLoader> : children}
+      {phase === 'in' ? <SessionLoader logout={logout} onReplaced={endSession}>{children}</SessionLoader> : children}
     </AuthContext.Provider>
   )
 }

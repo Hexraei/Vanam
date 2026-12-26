@@ -3,14 +3,12 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { components } from '../api/schema'
+import type { CameraPoint as Camera, HomeOut } from '../api/types'
 import { t } from '../i18n'
 import { SESSION, apiError, json, mockBackend, renderApp, settled } from '../test/harness'
 import { fitCameras, isPlottable } from './mapFit'
 import { formatStamp, isoWeekOf, shiftWeek } from './format'
 
-type HomeOut = components['schemas']['HomeOut']
-type Camera = components['schemas']['CameraPoint']
 
 /** Only Date is faked (timers stay real). A fixed "today" after every fixture week. */
 function setToday(iso: string) {
@@ -78,7 +76,7 @@ const NO_EVENTS: HomeOut = {
 
 function home(body: HomeOut, extra: Parameters<typeof mockBackend>[0] = {}) {
   return mockBackend({
-    'GET /api/session': () => json(200, SESSION),
+    'GET /api/status': () => json(200, SESSION),
     'GET /api/home': () => json(200, body),
     ...extra,
   })
@@ -247,17 +245,18 @@ describe('Home with data', () => {
 
 describe('session facts follow Home', () => {
   const withSession = () => {
-    const state = { mock: null as number | null, notices: 0, status: 200, calls: 0 }
+    const state = { mock: false, notices: 0, status: 200, calls: 0 }
     const b = home(FULL, {
-      'GET /api/session': () => {
+      'GET /api/status': () => {
         state.calls++
         return state.status === 200
-          ? json(200, { ...SESSION, mock_run_id: state.mock, notices_count: state.notices })
+          ? json(200, { ...SESSION, mock: state.mock })
           : apiError(state.status, 'not_authenticated')
       },
       'GET /api/home?week=2026-W50': () => json(200,
         { ...FULL, week: weekOut('2026-12-07', '2026-W50', [1, 2, 3, 4, 5, 6, 7]) }),
-      'GET /api/notices': () => json(200, [{ kind: 'mock_run', severity: 'warning', count: 1 }]),
+      'GET /api/notices': () => json(200, ['mock_run', 'partial_batch', 'verify_problems']
+        .slice(0, state.notices).map((kind) => ({ kind, severity: 'warning', count: 1 }))),
     })
     return { state, b }
   }
@@ -271,7 +270,7 @@ describe('session facts follow Home', () => {
     await region(t('home.events_by_week'))
     await settled(b)
     expect(screen.queryByText(t('app.mock_banner'))).toBeNull()
-    state.mock = 9
+    state.mock = true
     state.notices = 3
     await previousWeek()
     expect(await screen.findByText(t('app.mock_banner'))).toBeInTheDocument()
@@ -283,21 +282,22 @@ describe('session facts follow Home', () => {
     renderApp(['/visits'])
     await screen.findByRole('heading', { name: t('nav.visits') })
     await settled(b)
-    state.mock = 9
+    state.mock = true
     await userEvent.click(screen.getByRole('button', { name: new RegExp(t('toolbar.notices')) }))
     expect(await screen.findByText(t('app.mock_banner'))).toBeInTheDocument()
   })
 
-  it('never asks on a timer: that would keep an unattended session alive', async () => {
-    const { state, b } = withSession()
+  it('never asks for Home on a timer: that would keep an unattended session alive', async () => {
+    const { b } = withSession()
     renderApp(['/'])
     await region(t('home.events_by_week'))
     await settled(b)
-    const before = state.calls
+    const calls = () => b.paths().filter((p) => p.startsWith('/api/home') || p === '/api/notices').length
+    const before = calls()
     vi.useRealTimers()
     vi.useFakeTimers({ shouldAdvanceTime: true })
     await vi.advanceTimersByTimeAsync(20 * 60_000)
-    expect(state.calls).toBe(before)
+    expect(calls()).toBe(before)
   })
 
   it('a 401 on the refresh ends the session like any other', async () => {
@@ -321,7 +321,7 @@ describe('icons on light backgrounds', () => {
   const isWhite = (c: string) => ['white', '#fff', '#ffffff'].includes(c)
 
   it('no icon is white only, except on the dark banner', async () => {
-    home(FULL, { 'GET /api/session': () => json(200, { ...SESSION, user: { ...SESSION.user, role: 'admin' } }) })
+    home(FULL, { 'GET /api/status': () => json(200, { ...SESSION, user: { ...SESSION.user, role: 'admin' } }) })
     renderApp(['/'])
     await region(t('home.latest_photos_title'))
     const imgs = [...document.querySelectorAll<HTMLImageElement>('.shell img')]
@@ -335,7 +335,7 @@ describe('icons on light backgrounds', () => {
   })
 
   it('every navigation item has an icon', async () => {
-    home(FULL, { 'GET /api/session': () => json(200, { ...SESSION, user: { ...SESSION.user, role: 'admin' } }) })
+    home(FULL, { 'GET /api/status': () => json(200, { ...SESSION, user: { ...SESSION.user, role: 'admin' } }) })
     renderApp(['/'])
     const nav = await screen.findByRole('navigation', { name: t('nav.main_label') })
     const links = within(nav).getAllByRole('link')
@@ -356,7 +356,7 @@ describe('icons on the green active item', () => {
     const twoTone: string[] = []
     for (const path of ['/', '/history', '/cameras', '/import', '/visits', '/review', '/archive',
       '/reports', '/model-checks', '/field-guide', '/invite']) {
-      home(FULL, { 'GET /api/session': () => json(200, { ...SESSION, user: { ...SESSION.user, role: 'admin' } }) })
+      home(FULL, { 'GET /api/status': () => json(200, { ...SESSION, user: { ...SESSION.user, role: 'admin' } }) })
       const app = renderApp([path])
       const nav = await screen.findByRole('navigation', { name: t('nav.main_label') })
       const icon = nav.querySelector('[aria-current="page"] .nav-item__icon')!
@@ -451,7 +451,7 @@ describe('Home empty and degraded states', () => {
   it('shows an error with a retry button for a non-401 failure', async () => {
     let failing = true
     mockBackend({
-      'GET /api/session': () => json(200, SESSION),
+      'GET /api/status': () => json(200, SESSION),
       'GET /api/home': () => (failing ? apiError(500, 'server_error') : json(200, FULL)),
     })
     renderApp(['/'])
@@ -586,11 +586,11 @@ describe('numeric and time robustness', () => {
 
 describe('toolbar and other routes', () => {
   it('NotBuilt routes never call /api/home', async () => {
-    const b = mockBackend({ 'GET /api/session': () => json(200, SESSION) })
+    const b = mockBackend({ 'GET /api/status': () => json(200, SESSION) })
     renderApp(['/visits'])
     await screen.findByRole('heading', { name: t('nav.visits') })
     await settled(b)
-    expect(new Set(b.paths())).toEqual(new Set(['/api/session']))
+    expect(new Set(b.paths())).toEqual(new Set(['/api/status', '/api/notices']))
     expect(screen.queryByText(/cameras have photos/)).toBeNull()
   })
 })
