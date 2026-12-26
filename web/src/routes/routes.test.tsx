@@ -8,7 +8,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 const NOT_BUILT = [
   ['/visits', 'nav.visits'], ['/review', 'nav.ranger_review'],
-  ['/archive', 'nav.archive'], ['/reports', 'nav.reports'], ['/model-checks', 'nav.model_checks'],
+  ['/reports', 'nav.reports'], ['/model-checks', 'nav.model_checks'],
   ['/history', 'nav.detection_history'], ['/cameras', 'nav.camera_traps'],
   ['/field-guide', 'nav.field_guide'],
 ] as const

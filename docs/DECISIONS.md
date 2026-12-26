@@ -1055,3 +1055,66 @@ Date: 2026-12-26 (owner decision, Navin)
   stock-model extra have been reviewed.
 - This is a process gate only. It records no legal conclusion about those licences or about what
   distribution would require.
+
+## D-090: A manual archive is an event state, written with main's own archive tables
+
+Date: 2026-12-26 (Archive screen; choices by Claude within the scope the owner approved)
+
+- A person ticks detection events and archives them. No migration: the event gets the existing state
+  `archived_auto`, each photo gets an `archive_decision` row with `calibration_id = 'manual'` and
+  `threshold = 0.0`, and `audit_log` gets `manual_archive` with the user. That log entry, not the
+  state name, tells a manual archive from an automatic one.
+- It writes no `review_action`, so it never counts as "a human confirmed nothing is there".
+- All or none: each event is checked again in the same transaction. The grouping run is frozen, as
+  after a review. Files, captures and detections are not touched.
+- **Known gap:** the range report (`export/report.py`) calls every event in this state
+  "auto-archived events", which is now wrong for manual ones. Not changed here.
+
+## D-091: What counts as a possible empty
+
+- Pending, not restricted for the reader, no person or vehicle, every photo with a finished detection
+  pass, and **no box at any score in any run**. No threshold is needed. An event with a weak box stays
+  in review, so a detector that stores many weak boxes makes this list short.
+- The proof of analysis is `frame_analysis`, not `event.analysis_coverage`. Fusion looks for a model
+  run through its detections, so an event without any detection is marked `none`, never `complete`.
+  **Found in main, not changed here:** for the same reason `vanam archive` and the grid's "empty" set
+  never contain an event that has no detection at all.
+- Rangers are offered only photos a real model has checked (D-065); the page says how many it left out.
+- An event in which an audit found something is not offered again.
+
+## D-092: Roles in the archive
+
+- Everybody signed in can read the lists and the policy page, with restricted events hidden from
+  rangers. `ranger`, `range_officer` and `admin` archive, and restore what a person archived.
+  `protection` only reads.
+- Restoring an automatically archived event, drawing a sample and answering it stay with
+  `range_officer` and `admin`, as the command line requires (D-041).
+- `U` undoes the last archive on the page. It names the archive action it reverses, so it cannot undo
+  a later one.
+
+## D-093: Audit sample size and miss-rate limit are not configured until the division sets them
+
+- New keys `[archive] audit_sample_photos` and `miss_rate_limit` (a fraction). Absent or invalid means
+  "Not configured", and no sample can be drawn from the web app without a size.
+- The older `audit_sample_size` is not used by the web app: the project template writes 30 into every
+  project, so its presence does not show that anybody chose it. The command line still uses it.
+- The policy page is read-only and always "Off". Calibration and officer approval are shown as later.
+
+## D-094: The random audit
+
+- The unit is an archived photo, as in `docs/CONTEXT.md` step 6 and `draw_sample`, not an event. The
+  seed, the number of photos drawn from and the drawn ids are logged. One sample is open at a time;
+  samples are reported one by one, not pooled.
+- An answer is saved once and cannot be changed; the Figma "Reopen audit" is therefore not built. The
+  page asks for a choice and then Save. "Decide later" saves nothing.
+- A find returns the event to review. A person or vehicle also restricts the photo and gives the event
+  protection priority. These steps come before the answer is saved, so that a stop midway never leaves
+  a found person visible to rangers or a found event in the archive.
+- No rate is shown until every drawn photo has an answer.
+
+## D-095: Exact interval, compared at its upper end
+
+- The result is shown with the exact binomial (Clopper-Pearson) 95% interval, rounded outwards.
+  `audit-report` on the command line keeps its Wilson interval.
+- The limit counts as shown to be met only when the upper end of the interval is within it and the run
+  is not a mock. The Figma sample (4 misses in 1,000 against 0.50%) would not pass.

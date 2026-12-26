@@ -29,7 +29,8 @@ USERS = {
 }
 # TEST-ONLY cards of good pictures (name -> how many). One card per browser test, so that every
 # test imports a card nobody has imported before.
-CARDS = {"card-verify": 6, "card-locked": 8, "card-tabs": 400, "card-expiry": 400}
+CARDS = {"card-verify": 6, "card-locked": 8, "card-tabs": 400, "card-expiry": 400,
+         "card-archive": 12}
 # A card with damaged files, copies and files that are no photos.
 MIXED_CARD = "card-mixed"
 
@@ -38,6 +39,7 @@ SETTINGS = {
     "placeholder_thresholds_accepted = false": "placeholder_thresholds_accepted = true",
     "# session_idle_minutes = 30": "session_idle_minutes = 30",
     "# session_max_hours = 12": "session_max_hours = 12",
+    "[archive]\n": "[archive]\naudit_sample_photos = 2\n",  # TEST-ONLY value
 }
 
 

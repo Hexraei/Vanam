@@ -76,3 +76,19 @@ export const cameraTree = cameraTreeUrl
 export const bamboo = bambooUrl
 export const elephant = elephantUrl
 export const ferns = fernsUrl
+// Archive (Figma 58:8215 and 58:8398).
+import chevronActiveUrl from './chevron-active.svg'
+import hareRearGrassesUrl from './hare-scene-rear-grasses.svg'
+import hareUrl from './hare-scene-hare.svg'
+import hareLeavesUrl from './hare-scene-left-broad-leaves.svg'
+import hareFernUrl from './hare-scene-right-fern.svg'
+import hareGrassUrl from './hare-scene-foreground-grass.svg'
+import hareButterflyUrl from './hare-scene-butterfly.svg'
+
+export const chevronActive = chevronActiveUrl
+export const hareRearGrasses = hareRearGrassesUrl
+export const hare = hareUrl
+export const hareLeaves = hareLeavesUrl
+export const hareFern = hareFernUrl
+export const hareGrass = hareGrassUrl
+export const hareButterfly = hareButterflyUrl

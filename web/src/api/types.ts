@@ -135,3 +135,61 @@ export interface PostRoutes {
 export type PendingRoute =
   | '/api/home' | '/api/notices' | '/api/import/stop' | '/api/import/batches/{batch_id}/recheck'
   | '/api/import/batches/{batch_id}/backup' | '/api/import/batches/{batch_id}/acknowledge'
+
+// --- Archive (D-090 to D-095). These declarations merge with the route tables above. ---
+export interface ArchiveRow {
+  event_id: number; start_utc: string | null; camera: string | null; chips: string[]
+  thumb_frame_id: number | null; frame_ids: number[]
+}
+export interface CandidatesOut {
+  total: number; rows: ArchiveRow[]
+  /** Left out: events whose photos are not all analysed. */
+  not_fully_analysed: number
+  /** Left out for rangers: no real model has checked the photos yet, so they cannot be opened. */
+  photos_not_checked: number
+}
+export interface ArchivedRow extends ArchiveRow {
+  archive_id: number | null; archived_at: string | null; archived_by: string | null
+  /** False when `vanam archive --apply` archived it; then an officer has to restore it. */
+  manual: boolean
+  can_restore: boolean
+}
+export interface ArchiveSettings {
+  /** Null: not configured. There is no default. */
+  audit_sample_photos: number | null
+  miss_rate_limit: number | null
+}
+export interface ArchivePolicy extends ArchiveSettings { state: 'off' }
+export type AuditResult = 'empty_confirmed' | 'animal_found' | 'person_found' | 'vehicle_found'
+export interface AuditSample {
+  id: number; drawn_at: string; population: number; drawn: number; answered: number; mock: boolean
+  /** Null until every drawn photo has an answer. */
+  counts: Record<AuditResult, number> | null
+  found: number | null
+  interval: { low: number; high: number } | null
+  /** Null: no limit configured, or not finished. True only when the whole interval is within it. */
+  limit_shown_met: boolean | null
+}
+export interface AuditItem { id: number; frame_id: number; event_id: number | null; archived_by_you: boolean }
+export interface AuditOut extends ArchiveSettings {
+  not_drawn_yet: number; samples: AuditSample[]; todo: AuditItem[]
+}
+export interface ArchiveRef { event_id: number; archive_id: number }
+interface PageQuery { limit?: number; offset?: number }
+export interface GetRoutes {
+  '/api/archive/candidates': { query: PageQuery; res: CandidatesOut }
+  '/api/archive/events': { query: PageQuery; res: { total: number; rows: ArchivedRow[] } }
+  '/api/archive/policy': { res: ArchivePolicy }
+  '/api/archive/audit': { res: AuditOut }
+}
+export interface PostRoutes {
+  '/api/archive/events': { body: { event_ids: number[] }; res: { archived: ArchiveRef[] } }
+  '/api/archive/restore': {
+    body: { items: ArchiveRef[] }
+    res: { restored: number[]; refused: { event_id: number; error: string }[] }
+  }
+  '/api/archive/audit': { res: AuditOut }
+  '/api/archive/audit/{decision_id}/result': {
+    params: { decision_id: number }; body: { result: AuditResult }; res: AuditOut
+  }
+}
