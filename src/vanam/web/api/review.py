@@ -57,7 +57,8 @@ def _visible_event(web: WebApp, user: sqlite3.Row, event_id: int, *,
     return e
 
 
-def _frames(web: WebApp, event_id: int) -> list[dict]:
+def _frames(web: WebApp, event_id: int, *, full: bool = True) -> list[dict]:
+    """Frames with boxes. full=False (a ranger) leaves out person/vehicle boxes and scores."""
     rows = web.conn.execute(
         """SELECT DISTINCT f.id, f.t_offset_s FROM event_capture ec
            JOIN capture c ON c.id = ec.capture_id
@@ -76,7 +77,8 @@ def _frames(web: WebApp, event_id: int) -> list[dict]:
             "WHERE frame_id=? AND stage='detect' AND state='done') ORDER BY id",
             (f["id"], floor, f["id"])).fetchall()
         boxes = [{"detection_id": d["id"], "category": d["category"], "conf": d["conf"],
-                  "bbox": json.loads(d["bbox_json"])} for d in dets]
+                  "bbox": json.loads(d["bbox_json"])} for d in dets
+                 if full or d["category"] == "animal"]
         frames.append({"id": f["id"], "t_offset_s": f["t_offset_s"], "boxes": boxes})
     return frames
 
@@ -250,7 +252,7 @@ def event_detail(event_id: int, request: Request, mode: str = "review",
     if mode not in ("review", "second_review"):
         raise HTTPException(status_code=400, detail=f"unknown mode {mode!r}")
     e = _visible_event(web, user, event_id)
-    frames = _frames(web, event_id)
+    frames = _frames(web, event_id, full=may_view_restricted(user["role"]))
     blind = not frames
     lang = _lang(user)
     can_decide = not event_photos_hidden(web.conn, user["role"], event_id)

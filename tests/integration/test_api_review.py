@@ -293,3 +293,26 @@ def test_event_detail_hides_sub_floor_proposals(webenv):
     body = client.get(f"/api/events/{eid}").json()
     ids = [b["detection_id"] for b in body["frames"][0]["boxes"]]
     assert det in ids and low not in ids
+
+
+def test_event_detail_gives_a_ranger_no_person_or_vehicle_boxes(webenv):
+    """A weak person box on an event not flagged person must not reach a ranger (the visits
+    route filters the same way); protection still sees it."""
+    project, client = webenv
+    eid = event_id(project, "normal")
+    frame, det = add_analysed_box(project, eid)
+    run = project.conn.execute(
+        "SELECT model_run_id FROM detection WHERE id=?", (det,)).fetchone()[0]
+    with project.conn:
+        project.conn.execute("UPDATE event SET has_person=0, has_vehicle=0 WHERE id=?", (eid,))
+        for cat in ("person", "vehicle"):
+            project.conn.execute(
+                "INSERT INTO detection(frame_id, model_run_id, category, conf, bbox_json) "
+                "VALUES (?, ?, ?, 0.3, '[0.0, 0.0, 0.1, 0.1]')", (frame, run, cat))
+
+    def cats(name):
+        login(client, name)
+        body = client.get(f"/api/events/{eid}").json()
+        return {b["category"] for f in body["frames"] for b in f["boxes"]}
+    assert cats("rani") == {"animal"}
+    assert cats("perumal") == {"animal", "person", "vehicle"}
