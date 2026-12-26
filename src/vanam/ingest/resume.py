@@ -3,14 +3,19 @@
 from __future__ import annotations
 
 import os
+import sqlite3
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from vanam.db.repo import audit, transaction
 from vanam.ingest import copy
 from vanam.ingest.hash import sha256_file
+from vanam.ingest.scan import Entry
 from vanam.project import Project
 from vanam.timeutil import now_utc
+
+DONE_STATES = ("copied_verified", "duplicate", "skipped_type")
 
 
 @dataclass
@@ -76,8 +81,40 @@ def recover_originals(project: Project, actor: str, report: RecoveryReport) -> N
             report.quarantined.append(rel)
 
 
-def find_resumable_batch(project: Project, source_path: str) -> int | None:
-    row = project.conn.execute(
-        "SELECT id FROM import_batch WHERE source_path=? AND status IN ('interrupted','partial') "
-        "AND acknowledged_at IS NULL ORDER BY id DESC LIMIT 1", (source_path,)).fetchone()
-    return None if row is None else int(row[0])
+def find_resumable_batch(project: Project, source_path: str, entries: Mapping[str, Entry],
+                         camera_id: int | None) -> int | None:
+    """The newest unfinished, unacknowledged batch from this path that is still the same card.
+
+    A drive letter says nothing about the card in it, and cameras reuse file names, so a batch is
+    resumed only when what it recorded is still on the source (D-062). A batch that recorded no
+    file proves nothing: it is reused only for the camera asked for, so none is inherited.
+    """
+    rows = project.conn.execute(
+        "SELECT id, camera_id FROM import_batch WHERE source_path=? AND status IN "
+        "('interrupted','partial') AND acknowledged_at IS NULL ORDER BY id DESC",
+        (source_path,)).fetchall()
+    unproven = None
+    for row in rows:
+        same = same_card(project.conn, int(row["id"]), entries)
+        if same:
+            return int(row["id"])
+        if same is None and unproven is None and row["camera_id"] == camera_id:
+            unproven = int(row["id"])
+    return unproven
+
+
+def same_card(conn: sqlite3.Connection, batch_id: int,
+              entries: Mapping[str, Entry]) -> bool | None:
+    """Is the source just scanned the card this batch was reading? Every finished file must be
+    there with its recorded size and time, and at least one photo or video must be (files Vanam
+    skips can be alike on every card). None when the batch recorded nothing to compare."""
+    def unchanged(r: sqlite3.Row) -> bool:
+        e = entries.get(r["source_relpath"])
+        return e is not None and (e.size, e.mtime_ns) == (r["src_size"], r["src_mtime_ns"])
+
+    rows = conn.execute("SELECT source_relpath, src_size, src_mtime_ns, state FROM ingest_file "
+                        "WHERE batch_id=? AND src_size IS NOT NULL", (batch_id,)).fetchall()
+    if not all(unchanged(r) for r in rows if r["state"] in DONE_STATES):
+        return False
+    media = [r for r in rows if r["state"] != "skipped_type"]
+    return any(unchanged(r) for r in media) if media else None

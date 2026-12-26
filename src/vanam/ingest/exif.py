@@ -21,8 +21,10 @@ def read_exif_datetime_original(path: str | Path) -> str | None:
             value = img.getexif().get_ifd(EXIF_IFD).get(DATETIME_ORIGINAL)
     except UnidentifiedImageError as e:
         raise OSError(f"not a readable image: {e}") from e
-    except (ValueError, SyntaxError) as e:          # Pillow raises these on broken EXIF
-        raise OSError(f"EXIF unreadable: {e}") from e
+    except OSError:
+        raise
+    except Exception as e:   # broken EXIF, a decompression-bomb header, or a parser fault
+        raise OSError(f"EXIF unreadable: {type(e).__name__}") from e
     if value is None:
         return None
     if isinstance(value, bytes):
@@ -36,11 +38,9 @@ def ffprobe_available() -> bool:
 
 def parse_ffprobe_creation_time(output: str) -> str | None:
     try:
-        data = json.loads(output)
-    except json.JSONDecodeError:
+        value = json.loads(output)["format"]["tags"]["creation_time"]
+    except (ValueError, KeyError, TypeError, IndexError, RecursionError):
         return None
-    tags = (data.get("format") or {}).get("tags") or {}
-    value = tags.get("creation_time")
     return str(value) if value else None
 
 
@@ -52,8 +52,9 @@ def read_video_creation_time(path: str | Path) -> str | None:
         proc = subprocess.run(
             ["ffprobe", "-v", "quiet", "-print_format", "json", "-show_entries",
              "format_tags=creation_time", str(path)],
-            capture_output=True, text=True, timeout=60, check=False)
-    except (OSError, subprocess.TimeoutExpired):
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
+            check=False)
+    except (OSError, ValueError, subprocess.SubprocessError):
         return None
     if proc.returncode != 0:
         return None
