@@ -45,12 +45,10 @@ jobs:
         working-directory: web
         run: npm run build
       - name: Release check (bundle present before uv build)
-        if: hashFiles('scripts/check_bundle.py') != ''
         run: uv run --python 3.11 python scripts/check_bundle.py
       - name: Build the packages
         run: uv build --python 3.11
       - name: Release check (package contents and size)
-        if: hashFiles('scripts/check_dist.py') != ''
         run: uv run --python 3.11 python scripts/check_dist.py
       - run: uv run --python 3.11 ruff check src tests scripts
       - run: uv run --python 3.11 mypy src

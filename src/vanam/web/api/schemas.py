@@ -123,6 +123,26 @@ class SecondCopy(BaseModel):
     skipped_reason: str | None
 
 
+class SecondCopySummary(BaseModel):
+    """One line per import in the history list: no reason, no target."""
+    state: Literal["none", "partial", "complete"]
+    verified: int
+    total: int
+
+
+class ImportListItem(BaseModel):
+    """Only the fields the list adds or the History screen needs are typed; the rest of the
+    job view passes through unchanged."""
+    model_config = ConfigDict(extra="allow")
+    id: int
+    batch_id: int | None
+    second_copy: SecondCopySummary
+
+
+class ImportList(BaseModel):
+    jobs: list[ImportListItem]
+
+
 class CrossCamera(BaseModel):
     relpath: str
     camera: str  # the camera that already has the same content

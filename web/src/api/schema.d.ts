@@ -778,6 +778,25 @@ export interface components {
             /** Source */
             source: string;
         };
+        /** ImportList */
+        ImportList: {
+            /** Jobs */
+            jobs: components["schemas"]["ImportListItem"][];
+        };
+        /**
+         * ImportListItem
+         * @description Only the fields the list adds or the History screen needs are typed; the rest of the
+         *     job view passes through unchanged.
+         */
+        ImportListItem: {
+            /** Batch Id */
+            batch_id: number | null;
+            /** Id */
+            id: number;
+            second_copy: components["schemas"]["SecondCopySummary"];
+        } & {
+            [key: string]: unknown;
+        };
         /** ImportStatus */
         ImportStatus: {
             /** Batch Id */
@@ -923,6 +942,21 @@ export interface components {
             skipped_reason: string | null;
             /** Target Label */
             target_label: string | null;
+            /** Total */
+            total: number;
+            /** Verified */
+            verified: number;
+        };
+        /**
+         * SecondCopySummary
+         * @description One line per import in the history list: no reason, no target.
+         */
+        SecondCopySummary: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "none" | "partial" | "complete";
             /** Total */
             total: number;
             /** Verified */
@@ -1572,9 +1606,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ImportList"];
                 };
             };
         };

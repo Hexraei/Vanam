@@ -17,9 +17,11 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 
+from vanam.backup import second_copy_status
 from vanam.jobs import JobError, job_view, list_jobs, retry_job, submit_import
 from vanam.review import may_view_restricted
 from vanam.web.api.deps import require_csrf, require_user, require_user_passive, web_of
+from vanam.web.api.schemas import ImportList
 
 router = APIRouter()
 
@@ -133,11 +135,21 @@ def detected_cards(request: Request,
     return {"import_enabled": bool(roots), "cards": detect_cards(roots)}
 
 
-@router.get("/imports")
+def _second_copy_summary(conn: sqlite3.Connection, batch_id: int | None) -> dict:
+    status = second_copy_status(conn, batch_id) if batch_id is not None else None
+    verified, total = (status.verified, status.total) if status else (0, 0)
+    state = "none" if verified == 0 else "complete" if verified >= total else "partial"
+    return {"state": state, "verified": verified, "total": total}
+
+
+@router.get("/imports", response_model=ImportList)
 def imports(request: Request,
             user: sqlite3.Row = Depends(require_importer_passive)) -> dict:  # noqa: B008
-    return {"jobs": list_jobs(web_of(request).project,
-                              show_protection=may_view_restricted(user["role"]))}
+    project = web_of(request).project
+    jobs = list_jobs(project, show_protection=may_view_restricted(user["role"]))
+    for job in jobs:
+        job["second_copy"] = _second_copy_summary(project.conn, job["batch_id"])
+    return {"jobs": jobs}
 
 
 @router.post("/imports", status_code=201)

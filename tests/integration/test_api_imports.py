@@ -403,7 +403,8 @@ def test_ranger_import_views_leave_out_protection_events(project, card):
     def views(name):
         login(client, name)
         detail = client.get(f"/api/imports/{job_id}").json()
-        assert client.get("/api/imports").json()["jobs"] == [detail]
+        listed = client.get("/api/imports").json()["jobs"]
+        assert [{k: v for k, v in j.items() if k != "second_copy"} for j in listed] == [detail]
         return detail
 
     full, seen = views("oviya"), views("rani")
@@ -422,3 +423,36 @@ def test_ranger_import_views_leave_out_protection_events(project, card):
         project.conn.execute("UPDATE job SET state='failed'")
     retried = client.post(f"/api/imports/{job_id}/retry", headers=login(client, "rani"))
     assert retried.status_code == 200 and "protection_events" not in retried.text
+
+
+def test_list_gives_a_second_copy_summary_per_batch(impenv, tmp_path):
+    from vanam.backup import backup_media
+    from vanam.ingest.run import ingest
+
+    project, card, client = impenv
+    csrf = login(client)
+    job_id = client.post("/api/imports", json={"source": str(card.root)},
+                         headers=csrf).json()["job"]["id"]
+    first = client.get("/api/imports").json()["jobs"][0]
+    assert first["second_copy"] == {"state": "none", "verified": 0, "total": 0}  # no batch yet
+
+    batch = ingest(project, card.root).batch_id
+    project.conn.execute("UPDATE job SET batch_id=? WHERE id=?", (batch, job_id))
+    job = client.get("/api/imports").json()["jobs"][0]
+    total = job["second_copy"]["total"]
+    assert total > 0
+    assert job["second_copy"] == {"state": "none", "verified": 0, "total": total}
+
+    backup_media(project, tmp_path / "second", batch)
+    job = client.get("/api/imports").json()["jobs"][0]
+    assert job["second_copy"] == {"state": "complete", "verified": total, "total": total}
+
+    project.conn.execute(  # a later failed try makes the first file's copy not count
+        "INSERT INTO backup_copy(media_id, target_root, target_relpath, state, error, at) "
+        "SELECT media_id, target_root, target_relpath, 'failed', 'gone', at FROM backup_copy "
+        "WHERE id=(SELECT min(id) FROM backup_copy)")
+    job = client.get("/api/imports").json()["jobs"][0]
+    assert job["second_copy"]["state"] == "partial"
+    assert job["second_copy"]["verified"] == total - 1
+    # the field is only on the list; the one-import view is unchanged
+    assert "second_copy" not in client.get(f"/api/imports/{job_id}").json()

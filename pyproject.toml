@@ -49,6 +49,13 @@ build-backend = "hatchling.build"
 packages = ["src/vanam"]
 artifacts = ["src/vanam/web/static/**"]
 
+# The wheel is built from the sdist, so the (git-ignored) web bundle must be in the sdist too.
+# Node folders and the old frontend/ are left out (D-143).
+[tool.hatch.build.targets.sdist]
+artifacts = ["src/vanam/web/static/**"]
+exclude = ["node_modules", "/frontend", "/demo-data", "/web/test-results", "/web/playwright-report",
+           "/web/e2e/screenshots", "/.claude", "/.superpowers"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
