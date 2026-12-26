@@ -80,5 +80,14 @@ def webenv(project):
     add_detection(project, cap2, "person", 0.8)
     run_id = group_events(project).run_id
     fuse_events(project, run_id)
+    # The suggestions above are mock output. Rangers only get photos a real model has checked
+    # (D-065), so every frame also has a finished pass by a real run that found nothing more.
+    with project.conn:
+        real = project.conn.execute(
+            "INSERT INTO model_run(started_at, finished_at, adapter, detector_json, params_json, "
+            "is_mock) VALUES (?, ?, 'stock', '{}', '{}', 0)", (now_utc(), now_utc())).lastrowid
+        project.conn.execute(
+            "INSERT INTO frame_analysis(frame_id, model_run_id, stage, state, at) "
+            "SELECT id, ?, 'detect', 'done', ? FROM frame", (real, now_utc()))
     client = make_client(project)
     return project, client

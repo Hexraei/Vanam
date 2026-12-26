@@ -883,3 +883,21 @@ Date: 2026-12-26 (Claude, owner-approved safety fixes). Replaces the signed cook
   can still read what that user may read, until the session ends.
 - **Effect on the current `frontend/`:** it sends `X-CSRF-Token` and no guard header, so it cannot
   sign in to this server. It is being replaced; the new frontend sends the new headers.
+
+## D-065: Who may open a photo
+
+Date: 2026-12-26 (Navin: range officers may see photos of people; the rest Claude, owner-approved)
+
+- Photos and events with a person or vehicle are visible to `range_officer`, `protection` and
+  `admin`, and hidden from `ranger`. This replaces the provisional role list of D-038. Role names
+  are unchanged.
+- For a ranger, a frame opens only when a real model has finished a detection pass on it. Before,
+  a frame was "unrestricted" until detection had marked it, and frame ids are sequential, so
+  photos of people could be opened by guessing ids while analysis ran, or after it failed.
+- A pass by the mock models does not count: their output is fake and says nothing about who is in
+  the photo. A run is mock if either of its two models is. **So rangers see no photos in a project
+  that has only mock runs**, including the demo from `scripts/e2e_server.py`.
+- A refused photo answers exactly like an id that does not exist (404), not 403.
+- Limits: this relies on the detector and on `fusion.protection_conf`; a person the detector
+  misses is not restricted. An event whose photos are not all checked still appears in the
+  ranger's queue; only the photos are refused.

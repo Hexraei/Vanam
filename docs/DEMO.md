@@ -75,10 +75,10 @@ uv run vanam --project D:\vanam-projects\demo user add kannan --role protection
 uv run vanam --project D:\vanam-projects\demo serve
 ```
 
-Open http://127.0.0.1:8090 and log in as **oviya** (range officer). Only officers and
-admins see the **Cards** screen; everyone sees the review queue, but restricted
-(person/vehicle) events are hidden from officers and rangers and visible only to the
-protection and admin roles. CPU inference is roughly 5-25 seconds per photo.
+Open http://127.0.0.1:8090 and log in as **oviya** (range officer). Everyone
+sees the review queue, but restricted (person/vehicle) events are hidden from rangers and
+visible only to the range officer, protection and admin roles. Rangers also cannot open a
+photo until a real model has checked it, so with the mock models they see no photos. CPU inference is roughly 5-25 seconds per photo.
 
 ## Import during the demo
 

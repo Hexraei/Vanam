@@ -44,6 +44,9 @@ uv run vanam backup --to F:\vanam-copy
   session_max_hours = 12
   ```
   Restarting `vanam serve` signs everybody out.
+- **A ranger sees an event but its photo will not load:** a real model has not finished checking
+  that photo for people (analysis is still running or failed, or the project uses the mock
+  models). Range officers, protection and admins can open it (D-065).
 - **The browser shows "request host is not allowed":** open the exact address `vanam serve` prints
   (`127.0.0.1` or `localhost`, with its port), on the same computer. Other names, other computers
   and `--host` with a network address are refused on purpose (D-062, D-063).
@@ -138,7 +141,8 @@ exact "camera shows / actual" pair.
 - [x] Only requests addressed to the app's own loopback host and port are answered; security
       headers on every response (D-062, D-063).
 - [x] Restricted (person/vehicle) events never reach roles without permission: queue, event,
-      frame and thumbnail routes all check server-side (404/403).
+      frame and thumbnail routes all check server-side (404).
+      Photos no real model has checked yet are refused to rangers too (D-065).
 - [x] Blind second review from a persisted, append-only sample.
 - [x] Fully offline bundle; Playwright at 1366x768 with axe checks (no violations).
 - [ ] Usability session with rangers and a range officer (time per event, errors). Pack
