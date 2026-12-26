@@ -50,7 +50,7 @@ First actions: create the repo layout (section 9), the SQLite schema (section 6)
 ---
 
 **Product line and owner rulings (2026-12-26, [DECIDED] by the owner):**
-- One product line: the main backend plus the Figma web app (`web/`) as the only UI. The web app is an overlay on the existing backend; it does not add a second backend. The older `frontend/` is being retired.
+- One product line: the main backend plus the Figma web app (`web/`) as the only UI. The web app is an overlay on the existing backend; it does not add a second backend. The older `frontend/` was removed (D-150).
 - Figma is the only design source.
 - Rangers may import (see D-066).
 - Range officers may see photos of people (see D-065).

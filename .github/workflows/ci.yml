@@ -68,21 +68,3 @@ jobs:
             web/playwright-report
             web/test-results
 
-  # REMOVE: the legacy frontend/ job below is kept only until web/ replaces it
-  # (see docs/DECISIONS.md D-067). Delete this whole job together with frontend/.
-  frontend-legacy:
-    if: hashFiles('frontend/package-lock.json') != ''
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - run: npm --prefix frontend ci
-      - run: npm --prefix frontend run check
-      - run: npm --prefix frontend test -- --run
-      - run: npm --prefix frontend run build

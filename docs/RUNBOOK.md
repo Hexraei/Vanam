@@ -8,9 +8,9 @@ not mean the product is validated on real data, hardware or users (gate G8).
 ```
 uv sync            # Python 3.11+, installs pinned dependencies from uv.lock
 uv run vanam --help
-npm --prefix frontend ci && npm --prefix frontend run build   # Node 24; builder only
+npm --prefix web ci && npm --prefix web run build   # Node 24; builder only
 ```
-The frontend build writes `src/vanam/web/static/`, which `vanam serve` serves. It is done
+The web build writes `src/vanam/web/static/`, which `vanam serve` serves. It is done
 once by whoever prepares the laptop or package; field users never need Node. Without it,
 `vanam serve` answers 503 "Frontend not built". After setup, everything runs offline.
 

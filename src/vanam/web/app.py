@@ -1,4 +1,4 @@
-"""FastAPI app: the JSON API under /api and the built React frontend (D-053).
+"""FastAPI app: the JSON API under /api and the built React web app (web/, D-053).
 
 Security (section 10 step 8): every /api route except login and the i18n catalogue requires
 a session; sessions live on the server, named by an HttpOnly SameSite=Strict cookie;

@@ -15,7 +15,6 @@ build/
 demo/
 projects/
 src/vanam/web/static/
-frontend/node_modules/
 
 # measure_vanam.py downloads and output
 weights/

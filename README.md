@@ -8,7 +8,7 @@ what matters. Insert an SD card, get a review-ready worklist.
 
 ## One product line
 
-Vanam is one product line: the Python backend in `src/vanam` plus the Figma-designed web app in `web/` as the only UI (the older `frontend/` is being retired). Run it with `uv run --python 3.11 vanam serve`, which serves the review app on `127.0.0.1`. The web app must be built once first (`npm --prefix web ci && npm --prefix web run build`, Node 24, builder only).
+Vanam is one product line: the Python backend in `src/vanam` plus the Figma-designed web app in `web/` as the only UI. Run it with `uv run --python 3.11 vanam serve`, which serves the review app on `127.0.0.1`. The web app must be built once first (`npm --prefix web ci && npm --prefix web run build`, Node 24, builder only).
 
 ## Implemented on the M4 feature branch (not field validated)
 
@@ -36,8 +36,8 @@ Vanam is one product line: the Python backend in `src/vanam` plus the Figma-desi
 - `vanam group`: groups captures into events per camera using `events.event_gap_seconds`
   (required; 300 s is a development placeholder, not a validated value), then fuses detections
   into ranked event suggestions (fuse_v1). Thresholds in `[fusion]` are placeholders.
-- `vanam serve`: the local review app (React frontend + JSON API). Needs the frontend built
-  once (`npm --prefix frontend ci && npm --prefix frontend run build`, Node 24, builder only).
+- `vanam serve`: the local review app (React web app + JSON API). Needs the web app built
+  once (`npm --prefix web ci && npm --prefix web run build`, Node 24, builder only).
   Log in with a `vanam user add` account and work the queue by keyboard: protection events
   first, Confirm / Wrong / Empty / Skip with Undo, all append-only. English UI, EN/TA catalog
   scaffolding and reviewed-source English species names.
