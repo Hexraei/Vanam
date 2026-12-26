@@ -1,4 +1,5 @@
 import { Outlet } from 'react-router-dom'
+import { DemoBanner } from '../demo/DemoBanner'
 import { t } from '../i18n'
 import { MockBanner } from './MockBanner'
 import { Sidebar } from './Sidebar'
@@ -12,6 +13,7 @@ export function Shell() {
   return (
     <div className="shell">
       <a className="skip-link" href="#main">{t('shell.skip_to_content')}</a>
+      <DemoBanner />
       <MockBanner />
       <div className={collapsed ? 'shell__frame shell__frame--collapsed' : 'shell__frame'}>
         <Sidebar collapsed={collapsed} onToggle={toggle} />

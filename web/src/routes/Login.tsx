@@ -5,6 +5,8 @@ import { clearToken } from '../api/token'
 import { useAuth } from '../auth/SessionProvider'
 import { t, type CopyKey } from '../i18n'
 import { logo } from '../assets/manifest'
+import { DemoBanner } from '../demo/DemoBanner'
+import { DemoLogins } from '../demo/DemoLogins'
 import { isKnownPath } from './paths'
 import '../styles/base.css'
 import './login.css'
@@ -60,9 +62,18 @@ export function Login() {
     }
   }
 
+  function fill(name: string, password: string) {
+    const els = formRef.current?.elements
+    const u = els?.namedItem('username')
+    const p = els?.namedItem('password')
+    if (u instanceof HTMLInputElement) u.value = name
+    if (p instanceof HTMLInputElement) p.value = password
+  }
+
   return (
     <div className="login-page">
       <div className="login-card">
+        <DemoBanner />
         <img className="login-logo" src={logo} alt={t('app.name')} />
         <h1 className="t-page-title">{t('login.title')}</h1>
         {sessionEnded && !error && <p className="login-notice t-small" role="status">{t('session.ended')}</p>}
@@ -87,6 +98,7 @@ export function Login() {
             {busy ? t('login.signing_in') : t('login.submit')}
           </button>
         </form>
+        <DemoLogins onPick={fill} />
       </div>
     </div>
   )

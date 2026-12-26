@@ -12,12 +12,22 @@ import { createQueryClient } from './queryClient'
 
 const queryClient = createQueryClient()
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <App />
-      </BrowserRouter>
-    </QueryClientProvider>
-  </StrictMode>,
-)
+function render() {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter>
+          <App />
+        </BrowserRouter>
+      </QueryClientProvider>
+    </StrictMode>,
+  )
+}
+
+async function start() {
+  // Hosted demo only: the flag is a build-time constant, so the real build drops this branch and the mock API.
+  if (import.meta.env.VITE_DEMO === '1') (await import('./demo/mockApi')).installMockApi()
+  render()
+}
+
+void start()
