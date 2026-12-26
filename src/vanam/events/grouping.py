@@ -83,7 +83,7 @@ def group_events(proj: Project, *, actor: str = "cli") -> GroupResult:
 
     active = conn.execute(
         "SELECT id, has_reviews FROM grouping_run WHERE status='active'").fetchone()
-    with conn:
+    with transaction(conn):
         if active is not None:
             # Reviewed or not, the old run's events are history, never deleted (D-036).
             result.retired_events_kept = _retire_run(conn, active["id"])

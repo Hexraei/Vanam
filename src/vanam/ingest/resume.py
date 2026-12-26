@@ -86,7 +86,7 @@ def find_resumable_batch(project: Project, source_path: str, entries: Mapping[st
     """The newest unfinished, unacknowledged batch from this path that is still the same card.
 
     A drive letter says nothing about the card in it, and cameras reuse file names, so a batch is
-    resumed only when what it recorded is still on the source (D-062). A batch that recorded no
+    resumed only when what it recorded is still on the source (D-070). A batch that recorded no
     file proves nothing: it is reused only for the camera asked for, so none is inherited.
     """
     rows = project.conn.execute(

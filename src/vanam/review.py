@@ -12,7 +12,7 @@ import json
 import sqlite3
 from dataclasses import dataclass
 
-from vanam.db.repo import audit
+from vanam.db.repo import audit, transaction
 from vanam.project import Project
 from vanam.timeutil import now_utc
 
@@ -152,6 +152,17 @@ def _latest_action(conn: sqlite3.Connection, event_id: int) -> sqlite3.Row | Non
            ORDER BY ra.id DESC LIMIT 1""", (event_id,)).fetchone()
 
 
+def latest_decision(conn: sqlite3.Connection, event_id: int) -> sqlite3.Row | None:
+    """The newest standing action that says what the event shows. Skip only means "later" and a
+    restore only reopens the event, so neither hides an earlier answer (D-074)."""
+    return conn.execute(
+        """SELECT ra.* FROM review_action ra
+           WHERE ra.event_id=? AND ra.supersedes_id IS NULL
+             AND ra.action IN ('accept', 'correct', 'reject', 'mark_empty') AND NOT EXISTS (
+               SELECT 1 FROM review_action newer WHERE newer.supersedes_id = ra.id)
+           ORDER BY ra.id DESC LIMIT 1""", (event_id,)).fetchone()
+
+
 def _refresh_state(conn: sqlite3.Connection, event_id: int) -> str:
     action = _latest_action(conn, event_id)
     mapping = {"accept": "accepted", "correct": "corrected", "skip": "skipped",
@@ -191,7 +202,7 @@ def record_review(proj: Project, event_id: int, action: str, *, user_id: int,
             raise ReviewError("detection does not belong to this event")
         if action != "correct" or not labels or len(labels) != 1:
             raise ReviewError("box-specific annotation needs Correct and exactly one label")
-    with conn:
+    with transaction(conn):
         previous = _latest_action(conn, event_id)
         if previous is not None:
             from vanam.datasets import invalidate_action
@@ -229,10 +240,10 @@ def undo_last(proj: Project, event_id: int, *, user_id: int, actor: str = "web")
     schema's action list has no 'undo' value, so the marker is a 'skip' row whose
     supersedes_id and note carry the meaning; it never counts as a decision itself."""
     conn = proj.conn
-    prev = _latest_action(conn, event_id)
-    if prev is None:
-        raise ReviewError("nothing to undo")
-    with conn:
+    with transaction(conn):
+        prev = _latest_action(conn, event_id)
+        if prev is None:
+            raise ReviewError("nothing to undo")
         cur = conn.execute(
             "INSERT INTO review_action(event_id, action, user_id, at, note, supersedes_id) "
             "VALUES (?, 'skip', ?, ?, ?, ?)",

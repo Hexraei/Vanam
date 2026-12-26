@@ -5,7 +5,7 @@ import json
 import random
 
 from vanam.datasets import invalidate_action
-from vanam.db.repo import audit
+from vanam.db.repo import audit, transaction
 from vanam.project import Project
 from vanam.review import ReviewError, _latest_action
 from vanam.species import canonical_label
@@ -38,7 +38,7 @@ def draw_sample(p: Project, *, size: int, seed: int, user_id: int | None) -> lis
     eligible = [e for e in _eligible(p) if e not in assigned]
     drawn = random.Random(seed).sample(eligible, min(size, len(eligible)))
     at = now_utc()
-    with p.conn:
+    with transaction(p.conn):
         for eid in drawn:
             p.conn.execute(
                 "INSERT INTO second_review_assignment(event_id, drawn_by, drawn_at, seed) "
@@ -79,7 +79,7 @@ def record_second_review(p: Project, event_id: int, *, user_id: int, labels: lis
         (primary['id'],))}
     agrees = ({canonical_label(p.conn, x) for x in expected}
               == {canonical_label(p.conn, x) for x in labels})
-    with p.conn:
+    with transaction(p.conn):
         p.conn.execute(
             'INSERT INTO second_review(event_id,primary_action_id,reviewer_id,'
             'labels_json,agrees,at) '

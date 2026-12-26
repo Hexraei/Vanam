@@ -181,7 +181,7 @@ def _ingest_locked(project: Project, source: Path, camera_id: int | None, label:
                 continue
             try:
                 _process_file(project, batch_id, camera_id, row["id"], entry, actor, result)
-            except Exception as e:      # one bad file never stops the card (D-063)
+            except Exception as e:      # one bad file never stops the card (D-071)
                 log.warning("a file could not be imported", exc_info=True)
                 _set_state(conn, row["id"], "copy_failed",
                            error=faults.describe(faults.UNEXPECTED, e))
@@ -261,7 +261,7 @@ def _process_file(project: Project, batch_id: int, camera_id: int | None, file_i
                              (sha,)).fetchone()
         if media is not None:
             fault = _stored_fault(project, media["stored_relpath"], media["size_bytes"])
-            if fault is not None:       # known, but not safely in the project (D-064)
+            if fault is not None:       # known, but not safely in the project (D-072)
                 _set_state(conn, file_id, "copy_failed", error=fault, media_id=int(media["id"]))
                 return
             _record_duplicate(project, batch_id, camera_id, file_id, entry, int(media["id"]), sha,

@@ -19,6 +19,7 @@ import json
 import sqlite3
 from dataclasses import dataclass, field
 
+from vanam.db.repo import transaction
 from vanam.project import Project
 from vanam.timeutil import now_utc
 
@@ -139,7 +140,7 @@ def assign_splits(project: Project, *, actor: str = "cli") -> SplitResult:
         components.setdefault(uf.find(e["id"]), []).append(e["id"])
 
     result = SplitResult(groups_total=len(components), groups_new=0, events_assigned=0)
-    with conn:
+    with transaction(conn):
         for members in components.values():
             members.sort()
             # Existing group keys of any member. Events get new ids when a grouping run

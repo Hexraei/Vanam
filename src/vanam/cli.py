@@ -22,6 +22,7 @@ from vanam.archive.policy import ArchiveError, apply_archive, plan_archive, rest
 from vanam.backup import backup_media, backup_project, second_copy_status
 from vanam.batches import BatchError, acknowledge_batch, list_batches
 from vanam.cameras import CameraError, add_camera, assign_batch_camera, list_cameras
+from vanam.db.repo import transaction
 from vanam.events.fusion import FusionError, fuse_events
 from vanam.events.grouping import GroupError, group_events
 from vanam.ingest.run import DONE_STATES, IngestError, ingest
@@ -914,7 +915,7 @@ def model_register_cmd(ctx: typer.Context, package: Path) -> None:
         raise _fail(str(e)) from e
     candidate = register_candidate(p, name=data['name'], version=data['version'], role=data['role'],
                                    weights_sha256=data['weights'][0]['sha256'])
-    with p.conn:
+    with transaction(p.conn):
         p.conn.execute("INSERT INTO app_setting(key,value) VALUES (?,?)",
                        (f"candidate_path:{candidate}", str(package.resolve())))
         p.conn.execute("INSERT INTO app_setting(key,value) VALUES (?,?)",
@@ -946,7 +947,7 @@ def model_licence_cmd(ctx: typer.Context, candidate: int, user: str) -> None:
     uid, actor = _officer_auth(p, user)
     if not p.conn.execute("SELECT 1 FROM candidate_model WHERE id=?", (candidate,)).fetchone():
         raise _fail("candidate not found")
-    with p.conn:
+    with transaction(p.conn):
         p.conn.execute("UPDATE candidate_model SET licence_chain_ok=1 WHERE id=?", (candidate,))
         audit(p.conn, actor, "licence_chain_approved", "candidate_model", candidate,
               after={"approved_by": uid})

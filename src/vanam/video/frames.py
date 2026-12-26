@@ -12,6 +12,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass, field
 
+from vanam.db.repo import transaction
 from vanam.project import Project
 from vanam.video.probe import probe_video
 
@@ -92,7 +93,7 @@ def extract_media_frames(proj: Project, media_id: int, relpath: str, interval: f
         if target.exists():
             rows.append((idx, last_offset, rule, f"frames/{media_id}/{idx:04d}.jpg"))
 
-    with proj.conn:
+    with transaction(proj.conn):
         if probe is not None:
             proj.conn.execute(
                 """UPDATE media SET
