@@ -1,0 +1,123 @@
+/* Import screens. Motion: tokens only; transform/opacity (plus colour on hover/focus). */
+@import './import-progress.css';
+
+.import { display: grid; gap: var(--space-4); max-width: 1000px; }
+.import__heading { margin: 0; outline: none; overflow-wrap: anywhere; }
+.import li, .import p { overflow-wrap: anywhere; }
+.import__sub { margin: 0; color: var(--color-secondary); }
+.import__back { color: var(--color-active); text-decoration: none; font: 500 14px/20px var(--font-text); }
+.import__back:hover { text-decoration: underline; }
+
+.import-hero {
+  position: relative; overflow: hidden; display: grid; gap: var(--space-2); padding: var(--space-5) 32px;
+  border-radius: var(--radius-24); color: #fff;
+  background: linear-gradient(90deg, var(--color-primary-action), var(--color-active) 66%, var(--color-primary-action));
+}
+.import-hero__title { margin: 0; font: 500 32px/1.2 var(--font-display); letter-spacing: -0.02em; outline: none; }
+.import-hero__sub { margin: 0; font: 400 16px/24px var(--font-text); }
+.import-hero img { width: 18px; height: 22px; }
+
+.import-card {
+  display: grid; gap: var(--space-3); padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-border); border-radius: var(--radius-24); background: var(--color-surface);
+  box-shadow: 0 3px 8px rgb(0 26 11 / 6%);
+}
+.import-card__title { margin: 0; font: 500 18px/28px var(--font-display); }
+.import-card--warn { border-color: var(--color-ink); }
+
+.import-form { display: grid; gap: var(--space-4); }
+.import-field { display: grid; gap: var(--space-1); border: 0; margin: 0; padding: 0; min-width: 0; }
+.import-field__label { font: 500 16px/24px var(--font-text); padding: 0; }
+.import-field__hint { color: var(--color-secondary); font: 400 14px/20px var(--font-text); }
+.import-input {
+  min-height: 44px; padding: 0 var(--space-3); border: 1px solid var(--color-border);
+  border-radius: var(--radius-12); font: 400 16px/24px var(--font-text); background: var(--color-surface);
+  color: var(--color-ink); width: 100%; max-width: 480px;
+}
+textarea.import-input { padding: var(--space-2) var(--space-3); min-height: 88px; }
+
+.import-sources { display: grid; gap: var(--space-2); list-style: none; margin: 0; padding: 0; }
+.import-source {
+  display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border); border-radius: var(--radius-12); cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out);
+}
+.import-source:hover { background: var(--color-sidebar); }
+.import-source:has(input:checked) { border-color: var(--color-active); background: var(--color-sidebar); }
+.import-source:has(input:focus-visible) { outline: 2px solid var(--color-active); outline-offset: 2px; }
+.import-source input { accent-color: var(--color-active); width: 18px; height: 18px; }
+.import-source__label { font: 500 16px/24px var(--font-text); }
+.import-source__meta { color: var(--color-secondary); font: 400 14px/20px var(--font-text); }
+.import-empty { display: grid; gap: var(--space-2); padding: var(--space-4); border: 1px dashed var(--color-border);
+  border-radius: var(--radius-12); color: var(--color-secondary); }
+.import-empty p { margin: 0; }
+
+.import-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.import-actions__group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.import-link {
+  background: none; border: 0; padding: var(--space-2) var(--space-3); color: var(--color-active);
+  font: 500 16px/24px var(--font-text); cursor: pointer; text-decoration: none; border-radius: var(--radius-12);
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+.import-link:hover:not(:disabled) { background: var(--color-sidebar); }
+.import-link:disabled { opacity: 0.6; cursor: not-allowed; }
+.btn-secondary { background: var(--color-surface); color: var(--color-primary-action); border-color: var(--color-border); }
+.btn-secondary:hover:not(:disabled) { background: var(--color-sidebar); }
+
+.import-error { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-12);
+  border: 1px solid var(--color-ink); color: var(--color-ink); background: var(--color-sidebar); }
+
+/* Progress. The fill only ever scales (transform); width never changes. */
+.import-progress { height: 8px; border-radius: 4px; background: var(--color-border); overflow: hidden; }
+.import-progress__fill {
+  height: 100%; background: var(--color-active); transform-origin: left center; transform: scaleX(0);
+  transition: transform var(--motion-slow) var(--ease-out);
+}
+.import-count { margin: 0; font: 500 32px/40px var(--font-display); }
+.import-status { color: var(--color-active); font: 500 16px/24px var(--font-text); }
+.import-fromto { margin: 0; color: var(--color-secondary); font: 400 14px/20px var(--font-text); overflow-wrap: anywhere; }
+.import-phases { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; margin: 0; padding: 0; }
+.import-phase { padding: var(--space-1) var(--space-3); border-radius: 999px; border: 1px solid var(--color-border);
+  color: var(--color-secondary); font: 400 14px/20px var(--font-text); }
+.import-phase--done { color: var(--color-ink); }
+.import-phase--current { border-color: var(--color-active); color: var(--color-active); font-weight: 500; }
+.import-art { width: 64px; height: auto; }
+.import-card__top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+
+.import-rows { margin: 0; padding: 0; list-style: none; }
+.import-row { display: flex; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border); }
+.import-row__name { margin: 0; font: 500 16px/24px var(--font-text); }
+.import-row__hint { margin: 0; color: var(--color-secondary); font: 400 14px/20px var(--font-text); }
+.import-row__value { font: 400 16px/24px var(--font-text); text-align: right; }
+
+.import-counts { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: 0; padding: 0; list-style: none; }
+.import-problems { max-height: 320px; overflow-y: auto; margin: 0; padding: 0; list-style: none;
+  border: 1px solid var(--color-border); border-radius: var(--radius-12); }
+.import-problem { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-border); }
+.import-problem:last-child { border-bottom: 0; }
+.import-problem__file { margin: 0; font: 500 14px/20px var(--font-text); overflow-wrap: anywhere; }
+.import-problem__state { margin: 0; font: 500 14px/20px var(--font-text); color: var(--color-secondary); }
+.import-problem__why { margin: 0; font: 400 14px/20px var(--font-text); }
+
+.import-history { display: grid; gap: var(--space-2); list-style: none; margin: 0; padding: 0; }
+.import-batch { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border); border-radius: var(--radius-12); }
+.import-batch__top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.import-chip { padding: 2px var(--space-3); border-radius: 999px; background: var(--color-sidebar);
+  border: 1px solid var(--color-border); font: 500 14px/20px var(--font-text); }
+.import-chip--complete { color: var(--color-active); border-color: var(--color-active); }
+.import-chip--partial, .import-chip--failed, .import-chip--interrupted { color: var(--color-ink); border-color: var(--color-ink); }
+.import-batch__meta { color: var(--color-secondary); font: 400 14px/20px var(--font-text); margin: 0; }
+
+.import-settings { margin: 0; display: grid; }
+.import-settings > div { display: flex; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border); }
+.import-settings dt { font: 500 16px/24px var(--font-text); }
+.import-settings dd { margin: 0; text-align: right; }
+
+.import > * { animation: import-rise var(--motion-base) var(--ease-out) both; }
+@keyframes import-rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}

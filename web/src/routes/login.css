@@ -1,0 +1,47 @@
+.login-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: var(--space-5);
+  background: var(--color-sidebar);
+}
+.login-card {
+  width: min(400px, 100%);
+  padding: var(--space-5);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-24);
+  animation: login-rise var(--motion-slow) var(--ease-out) both;
+}
+.login-logo { display: block; height: 40px; margin-bottom: var(--space-4); }
+.login-form { display: grid; gap: var(--space-4); margin-top: var(--space-4); }
+.login-field { display: grid; gap: var(--space-1); }
+.login-input {
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-12);
+  font: 400 16px/24px var(--font-text);
+  color: var(--color-ink);
+  transition: border-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
+}
+.login-input:hover { border-color: var(--color-secondary); }
+.login-input:focus { border-color: var(--color-active); box-shadow: 0 0 0 3px rgb(4 174 89 / 20%); }
+.login-notice, .login-error {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-12);
+  animation: login-message var(--motion-base) var(--ease-out) both;
+}
+.login-notice { background: var(--color-sidebar); color: var(--color-ink); }
+/* Same look as an error on purpose: it needs action from the reader. */
+.login-notice--warning, .login-error { background: #fdecec; color: #8a1c1c; }
+
+@keyframes login-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes login-message {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}

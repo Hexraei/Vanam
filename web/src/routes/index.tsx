@@ -1,0 +1,47 @@
+import { Navigate, Route, Routes } from 'react-router-dom'
+import { useSession } from '../auth/SessionProvider'
+import type { CopyKey } from '../i18n'
+import { Home } from '../home/Home'
+import { ImportPage } from '../import/ImportPage'
+import { Login } from './Login'
+import { NotBuilt } from './NotBuilt'
+import { RequireAuth } from './RequireAuth'
+import { Shell } from '../shell/Shell'
+
+const NOT_BUILT: ReadonlyArray<readonly [string, CopyKey]> = [
+  ['/visits', 'nav.visits'],
+  ['/review', 'nav.ranger_review'],
+  ['/archive', 'nav.archive'],
+  ['/reports', 'nav.reports'],
+  ['/model-checks', 'nav.model_checks'],
+  ['/history', 'nav.detection_history'],
+  ['/cameras', 'nav.camera_traps'],
+  ['/field-guide', 'nav.field_guide'],
+]
+
+// Admin-only in a later release; for now it reveals nothing to anyone.
+function InviteRoute() {
+  const { user } = useSession()
+  return <NotBuilt titleKey={user.role === 'admin' ? 'nav.invite_teammate' : undefined} />
+}
+
+export function AppRoutes() {
+  return (
+    <Routes>
+      <Route path="/login" element={<Login />} />
+      <Route element={<RequireAuth />}>
+        <Route element={<Shell />}>
+          <Route path="/" element={<Home />} />
+          <Route path="/import" element={<ImportPage />} />
+          <Route path="/import/settings" element={<ImportPage />} />
+          <Route path="/import/batches/:id" element={<ImportPage />} />
+          {NOT_BUILT.map(([path, key]) => (
+            <Route key={path} path={path} element={<NotBuilt titleKey={key} />} />
+          ))}
+          <Route path="/invite" element={<InviteRoute />} />
+        </Route>
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  )
+}

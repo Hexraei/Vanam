@@ -1,0 +1,62 @@
+:root {
+  --color-ink: #151414;
+  --color-secondary: #5a6660;
+  --color-active: #037a40;
+  --color-selected: #038345;
+  --color-forest: #002901;
+  --color-primary-action: #00532d;
+  --color-accent: #04ae59;
+  --color-sidebar: #f6f8f7;
+  --color-surface: #ffffff;
+  --color-border: #d9e2dd;
+
+  --color-band-older: #aebbb4;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 18px;
+  --space-5: 24px;
+
+  --radius-12: 12px;
+  --radius-24: 24px;
+
+  --font-display: 'Geist', system-ui, sans-serif;
+  --font-text: 'Inter', system-ui, sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-family: var(--font-text);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-active);
+  outline-offset: 2px;
+}
+
+.t-page-title { font: 500 32px/40px var(--font-display); }
+.t-section { font: 500 18px/28px var(--font-display); }
+.t-body { font: 400 16px/24px var(--font-text); }
+.t-label { font: 500 16px/24px var(--font-text); }
+.t-small { font: 400 14px/20px var(--font-text); }
+
+:root {
+  --motion-fast: 140ms;
+  --motion-base: 220ms;
+  --motion-slow: 360ms;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
