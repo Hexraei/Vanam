@@ -81,7 +81,7 @@ def _range_summary(folder: Path) -> dict[str, Any]:
     return {
         "rows": [{"camera": cam, "section": section, "label": label, "source": source,
                   "count": int(n)} for cam, section, label, source, n in lines[1:end]],
-        "archived": int(rest["auto-archived events"][4]),
+        "archived": int(rest["detection events archived automatically"][4]),
         "restored": int(rest["restores from archive"][4]),
         "gap_seconds": int(rest["grouping_run_id"][2].removeprefix("gap_seconds=")),
         "models": [{"run": int(name.removeprefix("model_run ")), "models": line[2],
