@@ -189,7 +189,8 @@ def _safe_upload_name(raw: str) -> str:
 
 _WINDOWS_RESERVED = frozenset(
     {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"}
-    | {f"COM{i}" for i in range(0, 10)} | {f"LPT{i}" for i in range(0, 10)})
+    | {f"COM{i}" for i in range(0, 10)} | {f"LPT{i}" for i in range(0, 10)}
+    | {f"{d}{s}" for d in ("COM", "LPT") for s in "\u00b9\u00b2\u00b3"})  # superscripts
 _WINDOWS_ILLEGAL = frozenset('<>:"|?*')
 
 

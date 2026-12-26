@@ -38,6 +38,21 @@ def test_repeated_failures_lock_the_account(project):
         authenticate(project, "ravi", "correct horse battery")
 
 
+def test_locked_account_still_runs_a_password_check(project, monkeypatch):
+    from vanam import users
+    add_user(project, "ravi", "ranger", "correct horse battery")
+    for _ in range(MAX_FAILED_ATTEMPTS):
+        with pytest.raises(AuthError):
+            authenticate(project, "ravi", "wrong password")
+    calls = []
+    real = users.check_password
+    monkeypatch.setattr(users, "check_password",
+                        lambda pw, stored: calls.append(pw) or real(pw, stored))
+    with pytest.raises(users.AccountLocked):
+        authenticate(project, "ravi", "correct horse battery")
+    assert calls == ["correct horse battery"]
+
+
 def test_unknown_user_fails_like_a_wrong_password(project):
     with pytest.raises(AuthError, match="invalid"):
         authenticate(project, "nobody", "whatever password")

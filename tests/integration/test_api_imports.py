@@ -461,7 +461,8 @@ def test_list_gives_a_second_copy_summary_per_batch(impenv, tmp_path):
 # ---- final round: fixed errors, no paths for rangers, safe upload names, length limits ----
 
 @pytest.mark.parametrize("name", [
-    "NUL.jpg", "con.JPG", "COM1.jpg", "lpt3.jpg", "aux.txt.jpg", "x.jpg:ads.jpg",
+    "NUL.jpg", "con.JPG", "COM\u00b9.jpg", "LPT\u00b2.txt.jpg", "com\u00b3.jpg",
+    "LPT\u00b9.jpg", "COM1.jpg", "lpt3.jpg", "aux.txt.jpg", "x.jpg:ads.jpg",
     "a<b.jpg", "a|b.jpg", "a?b.jpg", "a*b.jpg"])
 def test_upload_refuses_windows_unsafe_names_with_a_400(impenv, name):
     project, _, client = impenv

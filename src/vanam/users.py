@@ -90,6 +90,7 @@ def authenticate(project: Project, name: str, password: str) -> User:
         raise AuthError("invalid user name or password")
     now = datetime.now(UTC)
     if row["locked_until"] and datetime.fromisoformat(row["locked_until"]) > now:
+        check_password(password, hash_password("timing-equaliser"))  # same cost as a wrong one
         raise AccountLocked(f"account is locked until {row['locked_until']}")
     if not check_password(password, row["password_hash"]):
         failures = row["failed_attempts"] + 1
