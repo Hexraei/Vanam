@@ -104,6 +104,7 @@ export interface DecisionBody {
   counts?: Record<string, number>; detection_id?: number
   /** The decision this one replaces (null: none). The server refuses when it is another one by now. */
   expected_action_id: number | null
+  note?: string
 }
 export type TriageKind = 'empty' | 'species'
 export interface TriageSummary { empty: number; species: Array<{ raw: string; count: number; label: LabelView }> }
