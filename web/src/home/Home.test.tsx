@@ -339,7 +339,7 @@ describe('icons on light backgrounds', () => {
     renderApp(['/'])
     const nav = await screen.findByRole('navigation', { name: t('nav.main_label') })
     const links = within(nav).getAllByRole('link')
-    expect(links).toHaveLength(11)
+    expect(links).toHaveLength(12)
     for (const l of links) expect(l.querySelectorAll('img.nav-item__icon[src]'), l.textContent!).toHaveLength(1)
     const field = within(nav).getByRole('link', { name: t('nav.field_guide') }).querySelector('img')!
     expect(field.getAttribute('src')).not.toMatch(/survey-guides/) // a wide drawing, unreadable at 22px
@@ -364,7 +364,7 @@ describe('icons on the green active item', () => {
       app.unmount()
       const other = renderApp([path === '/history' ? '/visits' : '/history'])
       const nav2 = await screen.findByRole('navigation', { name: t('nav.main_label') })
-      const resting = read(nav2.querySelector(`a[href="${path}"] .nav-item__icon`)!.getAttribute('src')!)
+      const resting = read(nav2.querySelector(`.nav-item[href="${path}"] .nav-item__icon`)!.getAttribute('src')!)
       other.unmount()
       if (paints(resting).includes('white')) {
         twoTone.push(path)

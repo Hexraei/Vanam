@@ -70,6 +70,46 @@ export interface CardsOut {
 }
 export interface ImportBody { source: string; camera?: string | null; label?: string | null }
 
+// --- Review and grid triage ---
+
+/** How a species label is shown. `common` and `scientific` are null for a label the project does not know. */
+export interface LabelView { key: string; common: string | null; scientific: string | null; raw: string }
+export type Priority = 'protection' | 'uncertain' | 'normal' | 'low'
+export type QueueState = 'pending' | 'skipped' | 'second_review'
+export type EventChip =
+  | 'no_images_yet' | 'time_unknown_chip' | 'clock_fallback' | 'partly_analysed' | 'second_review_chip'
+export interface QueueRow {
+  event_id: number; priority: Priority; start_utc: string | null; camera: string | null
+  top: LabelView | null; chips: EventChip[]; thumb_frame_id: number | null
+}
+/** `bbox` is [left, top, width, height] in fractions of the photo. */
+export interface Box { detection_id: number; category: string; conf: number; bbox: number[] }
+export interface Frame { id: number; t_offset_s: number | null; boxes: Box[] }
+export interface Suggestion { id: number; rank: number; score: number; label: LabelView }
+export type StandingAction = 'accept' | 'correct' | 'reject' | 'skip' | 'mark_empty' | 'restore_from_archive'
+export interface EventDetail {
+  id: number; priority: Priority; camera: string | null
+  start_utc: string | null; end_utc: string | null
+  chips: EventChip[]
+  /** True while the event has no photo to judge: only Set aside is possible. */
+  blind: boolean
+  mode: 'review' | 'second_review'
+  frames: Frame[]; suggestions: Suggestion[]
+  standing: { id: number; action: StandingAction; labels: string[] } | null
+  next_event_id: number | null
+}
+export type DecisionKind = 'confirm' | 'cant_tell' | 'empty' | 'skip'
+export interface DecisionBody {
+  kind: DecisionKind; labels: string[]; wrong_ids: number[]
+  counts?: Record<string, number>; detection_id?: number
+  /** The decision this one replaces (null: none). The server refuses when it is another one by now. */
+  expected_action_id: number | null
+}
+export type TriageKind = 'empty' | 'species'
+export interface TriageSummary { empty: number; species: Array<{ raw: string; count: number; label: LabelView }> }
+export interface TriageSaved { event_id: number; action_id: number }
+export interface TriageRefused { event_id: number; error: string }
+
 // --- TODO-B: routes that main does not have yet. The shapes are the ones the app already used. ---
 
 export interface CameraPoint {
@@ -118,6 +158,18 @@ export interface GetRoutes {
   '/api/imports/cards': { res: CardsOut }
   '/api/imports': { res: { jobs: ImportJob[] } }
   '/api/imports/{job_id}': { params: { job_id: number }; res: ImportJob }
+  '/api/queue': {
+    query: { state?: QueueState; camera?: string | null; limit?: number; offset?: number }; res: QueueRow[]
+  }
+  '/api/queue/cameras': { res: string[] }
+  '/api/events/{event_id}': {
+    params: { event_id: number }; query: { mode?: EventDetail['mode']; camera?: string | null }; res: EventDetail
+  }
+  '/api/species': { query: { q?: string; limit?: number }; res: LabelView[] }
+  '/api/triage': { res: TriageSummary }
+  '/api/triage/events': {
+    query: { kind: TriageKind; label?: string | null; limit?: number }; res: { total: number; rows: QueueRow[] }
+  }
   '/api/home': { query: { week?: string | null }; res: HomeOut }
   '/api/notices': { res: Notice[] }
 }
@@ -126,6 +178,19 @@ export interface PostRoutes {
   '/api/logout': { res: undefined }
   '/api/imports': { body: ImportBody; res: { job: ImportJob; created: boolean } }
   '/api/imports/{job_id}/retry': { params: { job_id: number }; res: ImportJob }
+  '/api/events/{event_id}/decision': {
+    params: { event_id: number }; query: { camera?: string | null }; body: DecisionBody
+    res: { action_id: number; next_event_id: number | null }
+  }
+  '/api/events/{event_id}/undo': { params: { event_id: number }; body: { action_id: number }; res: { action_id: number } }
+  '/api/events/{event_id}/second-review': {
+    params: { event_id: number }; body: { labels: string[] }; res: { agrees: boolean; next_event_id: number | null }
+  }
+  '/api/triage/decide': {
+    body: { kind: TriageKind; label?: string; event_ids: number[] }
+    res: { saved: TriageSaved[]; refused: TriageRefused[] }
+  }
+  '/api/triage/undo': { body: { actions: TriageSaved[] }; res: { undone: number[]; refused: TriageRefused[] } }
   '/api/import/stop': { res: StartedOut }
   '/api/import/batches/{batch_id}/recheck': { params: { batch_id: number }; res: StartedOut }
   '/api/import/batches/{batch_id}/backup': { params: { batch_id: number }; body: { backup_id: string }; res: StartedOut }

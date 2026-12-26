@@ -1,0 +1,15 @@
+/* The grids: many simple events decided at once. */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-5) var(--space-4); margin: var(--space-2) 0 var(--space-4); padding: 0; list-style: none; }
+.tile { display: grid; gap: var(--space-2); width: 100%; padding: 0; border: 0; border-radius: var(--radius-12); background: none; text-align: left; cursor: pointer; }
+.tile:focus { outline: 3px solid var(--color-active); outline-offset: 3px; } /* also after a click: the keys act on this tile */
+.tile__photo { position: relative; display: block; aspect-ratio: 312 / 212; overflow: hidden; border-radius: var(--radius-12); background: var(--color-sidebar); }
+.tile__img { display: block; width: 100%; height: 100%; object-fit: contain; transition: opacity var(--motion-fast) var(--ease-out); }
+.tile[aria-pressed='true'] .tile__img { opacity: 0.35; }
+.tile__out { position: absolute; left: var(--space-3); right: var(--space-3); bottom: var(--space-3); padding: var(--space-1) var(--space-3); border-radius: 4px; background: var(--color-forest); color: #fff; font: 400 14px/20px var(--font-text); }
+.tile__camera { color: var(--color-ink); font: 400 16px/24px var(--font-display); overflow-wrap: anywhere; }
+.grid-foot { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2) var(--space-4); padding: var(--space-3) 0; border-top: 1px solid var(--color-border); background: var(--color-surface); }
+.grid-foot__status { margin: 0; font: 500 16px/24px var(--font-text); }
+.grid-keys { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
+.enlarged { display: grid; justify-items: center; gap: var(--space-3); width: min(1100px, 100%); padding: var(--space-4); border-radius: var(--radius-24); background: var(--color-surface); }
+.enlarged > .photo-missing { height: 300px; }
+.enlarged__img { max-width: 100%; max-height: calc(100vh - 160px); min-height: 200px; object-fit: contain; }
