@@ -28,6 +28,8 @@
 [Development](#development-and-testing) · [Documentation](#documentation) ·
 [Honest limits](#honest-limits) · [Licensing](#licensing) · [Contributing](#contributing-and-security-reports)
 
+**Live demo (mock data, no server):** https://vanam-demo.vercel.app - sign in with the demo logins shown on the page. Everything in it is synthetic and nothing is stored on a server.
+
 ## Screenshots
 
 All screenshots show a **synthetic demo project with mock models**. The photos are generated
