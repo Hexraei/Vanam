@@ -42,6 +42,20 @@ def frame_is_checked(conn: sqlite3.Connection, frame_id: int) -> bool:
         (frame_id,)).fetchone() is not None
 
 
+def event_photos_hidden(conn: sqlite3.Connection, role: str | None, event_id: int) -> bool:
+    """True if this role could not open at least one photo of the event (the same rule as the
+    photo route). An event with no photos hides nothing."""
+    if may_view_restricted(role):
+        return False
+    if event_is_restricted(conn, event_id):
+        return True
+    frames = conn.execute(
+        "SELECT DISTINCT f.id FROM event_capture ec JOIN capture c ON c.id=ec.capture_id "
+        "JOIN frame f ON f.media_id=c.media_id WHERE ec.event_id=?", (event_id,)).fetchall()
+    return any(not frame_is_checked(conn, f[0]) or frame_is_restricted(conn, f[0])
+               for f in frames)
+
+
 def _frame_source(web: WebApp, user: sqlite3.Row, frame_id: int) -> Path:
     row = web.conn.execute(
         "SELECT f.frame_relpath, m.stored_relpath, m.kind FROM frame f "

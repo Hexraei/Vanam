@@ -34,7 +34,14 @@ def add_event(project, start, camera="C1", priority="normal"):
             "INSERT INTO media(sha256, kind, size_bytes, stored_relpath, created_at) "
             "VALUES (lower(hex(randomblob(32))), 'image', 10, 'originals/x.jpg', ?)",
             (now_utc(),)).lastrowid
-        conn.execute("INSERT INTO frame(media_id) VALUES (?)", (media,))
+        frame = conn.execute("INSERT INTO frame(media_id) VALUES (?)", (media,)).lastrowid
+        # A real model has checked this photo, so rangers may open it (D-065).
+        real = conn.execute("SELECT id FROM model_run WHERE is_mock=0 LIMIT 1").fetchone()
+        real_id = real[0] if real else conn.execute(
+            "INSERT INTO model_run(started_at, finished_at, adapter, detector_json, params_json, "
+            "is_mock) VALUES (?, ?, 'stock', '{}', '{}', 0)", (now_utc(), now_utc())).lastrowid
+        conn.execute("INSERT INTO frame_analysis(frame_id, model_run_id, stage, state, at) "
+                     "VALUES (?, ?, 'detect', 'done', ?)", (frame, real_id, now_utc()))
         cap = conn.execute(
             "INSERT INTO capture(media_id, batch_id, camera_id, original_filename, "
             "captured_utc, timestamp_quality, was_duplicate_content, state, created_at) "

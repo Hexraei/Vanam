@@ -29,6 +29,7 @@ from vanam.second_review import awaiting_second_review, record_second_review
 from vanam.species import label_view
 from vanam.web.api.decisions import resolve_decision
 from vanam.web.api.deps import require_csrf, require_user, web_of
+from vanam.web.api.media import event_photos_hidden
 from vanam.web.session import WebApp
 
 router = APIRouter()
@@ -38,12 +39,16 @@ def _lang(user: sqlite3.Row) -> str:
     return user["ui_lang"] if "ui_lang" in user.keys() else "en"
 
 
-def _visible_event(web: WebApp, user: sqlite3.Row, event_id: int) -> sqlite3.Row:
+def _visible_event(web: WebApp, user: sqlite3.Row, event_id: int, *,
+                   write: bool = False) -> sqlite3.Row:
+    """The event, or 404 (the same answer as an id that does not exist). Reading hides
+    restricted events; writing also needs every photo to be one this caller may open (D-130)."""
     e = web.conn.execute(
         """SELECT e.*, c.code AS camera_code FROM event e
            LEFT JOIN camera c ON c.id = e.camera_id WHERE e.id=?""", (event_id,)).fetchone()
     if e is None or (not may_view_restricted(user["role"])
-                     and event_is_restricted(web.conn, event_id)):
+                     and event_is_restricted(web.conn, event_id)) or (
+            write and event_photos_hidden(web.conn, user["role"], event_id)):
         raise HTTPException(status_code=404, detail="event not found")
     return e
 
@@ -190,6 +195,7 @@ def event_detail(event_id: int, request: Request, mode: str = "review",
     frames = _frames(web, event_id)
     blind = not frames
     lang = _lang(user)
+    can_decide = not event_photos_hidden(web.conn, user["role"], event_id)
     if mode == "second_review":
         # Blind: no model suggestions, no first-reviewer labels, not even accepted vs
         # corrected. Next moves forward through the sample and ends (no loop on Skip).
@@ -199,7 +205,7 @@ def event_detail(event_id: int, request: Request, mode: str = "review",
             "chips": ["second_review_chip", *_chips(web, e, blind)], "blind": blind,
             "frames": frames, "suggestions": [], "standing": None,
             "next_event_id": _after(_second_review_ids(web, user), event_id, wrap=False),
-            "mode": "second_review",
+            "mode": "second_review", "can_decide": can_decide,
         }
     suggestions = [
         {"id": s["id"], "rank": s["rank"], "score": round(float(s["fused_score"]), 4),
@@ -213,6 +219,7 @@ def event_detail(event_id: int, request: Request, mode: str = "review",
         "review_state": e["review_state"], "chips": _chips(web, e, blind), "blind": blind,
         "frames": frames, "suggestions": suggestions, "standing": _standing(web, event_id),
         "next_event_id": _next_event_id(web, user, event_id, camera), "mode": "review",
+        "can_decide": can_decide,
     }
 
 
@@ -242,7 +249,7 @@ def _error(status: int, message: str) -> JSONResponse:
 def decision(event_id: int, body: DecisionBody, request: Request, camera: str | None = None,
              user: sqlite3.Row = Depends(require_csrf)) -> dict | JSONResponse:  # noqa: B008
     web = web_of(request)
-    _visible_event(web, user, event_id)
+    _visible_event(web, user, event_id, write=True)
     if _changed(web, event_id, body, "expected_action_id"):
         return _error(409, "this event changed since you opened it; it has been reloaded")
     next_id = _next_event_id(web, user, event_id, camera)
@@ -271,7 +278,7 @@ class UndoBody(BaseModel):
 def undo(event_id: int, request: Request, body: UndoBody | None = None,
          user: sqlite3.Row = Depends(require_csrf)) -> dict | JSONResponse:  # noqa: B008
     web = web_of(request)
-    _visible_event(web, user, event_id)
+    _visible_event(web, user, event_id, write=True)
     if body is not None and _changed(web, event_id, body, "action_id"):
         return _error(409, "someone changed this event since; nothing was undone")
     try:
@@ -291,7 +298,7 @@ def second_review(event_id: int, body: SecondReviewBody, request: Request,
                   user: sqlite3.Row = Depends(require_csrf),  # noqa: B008
                   ) -> dict | JSONResponse:
     web = web_of(request)
-    _visible_event(web, user, event_id)
+    _visible_event(web, user, event_id, write=True)
     labels = [x.strip() for x in body.labels if x.strip()]
     if not labels:
         return _error(400, "pick at least one species")

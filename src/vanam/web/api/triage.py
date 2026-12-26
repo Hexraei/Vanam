@@ -12,13 +12,12 @@ from vanam import triage
 from vanam.review import (
     ReviewError,
     _latest_action,
-    event_is_restricted,
-    may_view_restricted,
     record_review,
     undo_last,
 )
 from vanam.species import label_view
 from vanam.web.api.deps import require_csrf, require_user, web_of
+from vanam.web.api.media import event_photos_hidden
 from vanam.web.api.review import _lang, queue_rows
 
 router = APIRouter()
@@ -57,7 +56,7 @@ class DecideBody(BaseModel):
 
 
 def _hidden(conn: sqlite3.Connection, user: sqlite3.Row, event_id: int) -> bool:
-    return not may_view_restricted(user["role"]) and event_is_restricted(conn, event_id)
+    return event_photos_hidden(conn, user["role"], event_id)
 
 
 @router.post("/triage/decide")

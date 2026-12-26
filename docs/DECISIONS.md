@@ -1138,3 +1138,16 @@ Date: 2026-12-26 (build decision, for the owner to confirm)
 - Registering, predicting, comparing, licence review and calibration stay in the CLI.
 - **Known limits:** the package is loaded while other requests wait. As with the CLI, activation
   does not compare the package with the registered hash; that is checked when analysis runs.
+
+## D-130: A decision needs photos the caller may open
+
+Date: 2026-12-26 (build decision, for the owner to confirm)
+
+- Decision, undo, second-review and the two grid routes (decide, undo) answer 404, the same as an
+  id that does not exist, for an event the caller could not see every photo of: restricted
+  person/vehicle events, and events with a photo no real model has checked yet (D-065). Before
+  this the page showed a neutral tile but the server still saved the decision.
+- An event with no photos at all hides nothing (only Skip is possible there anyway). Roles that
+  may view restricted imagery (protection, range_officer, admin) are never refused by this rule.
+- `GET /api/events/{id}` gains `can_decide` (true when the caller could open every photo), in
+  both review and second-review mode. Reading an event is unchanged: only restricted events 404.
