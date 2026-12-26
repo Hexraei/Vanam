@@ -63,7 +63,7 @@ def main() -> None:
         # The import spec reads the throwaway card's path from here (gitignored).
         (ROOT / "frontend" / "e2e" / ".card2-path").write_text(str(card2), encoding="utf-8")
         try:
-            uvicorn.run(create_app(project), host="127.0.0.1", port=args.port,
+            uvicorn.run(create_app(project, port=args.port), host="127.0.0.1", port=args.port,
                         log_level="warning")
         finally:
             project.close()

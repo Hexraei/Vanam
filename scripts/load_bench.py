@@ -72,17 +72,15 @@ def main() -> None:
     args = parser.parse_args()
 
     from e2e_server import build
-    from fastapi.testclient import TestClient
-
-    from vanam.web.app import create_app
+    from fixtures.web import make_client
 
     with tempfile.TemporaryDirectory(prefix="vanam-bench-", ignore_cleanup_errors=True) as tmp:
-        project = build(Path(tmp))
+        project, _card2 = build(Path(tmp))
         t = time.perf_counter()
         add_events(project, args.events)
         total = project.conn.execute("SELECT count(*) FROM event").fetchone()[0]
         print(f"{total} events ({time.perf_counter() - t:.1f}s to insert)")
-        with TestClient(create_app(project)) as client:
+        with make_client(project) as client:
             csrf = client.post("/api/login", json={"name": "rani",
                                                    "password": "rani-password-1"}).json()["csrf"]
             h = {"X-CSRF-Token": csrf}

@@ -834,3 +834,31 @@ Date: 2026-12-11 (Claude, for Navin's review)
 - Cost if wrong: one crop that finds the true species very unlikely pulls it down hard
   (that is the point of a product, and also its risk with a bad crop). The laptop run
   compares it against fuse_v1 on the same bursts before anyone turns it on.
+
+## D-062: The web app answers only requests addressed to itself
+
+Date: 2026-12-26 (Claude, owner-approved safety fixes)
+
+(D-059 to D-061 are used on open draft branches, so numbering continues at D-062.)
+
+- Every request must carry exactly one `Host` header, equal to `127.0.0.1:<port>` or
+  `localhost:<port>` for the port the app is served on. Anything else gets 400
+  `{"detail": "request host is not allowed"}` before any route runs.
+- Why: with DNS rebinding, a web page on another name that resolves to 127.0.0.1 could sign in
+  and read photos. The earlier Origin check compared Origin with Host itself, so it passed.
+- `create_app` now needs `port`. There is no default, so a caller cannot forget it.
+- Cost if wrong: a reverse proxy or another host name in front of the app does not work. That is
+  intended.
+
+## D-063: Loopback only, and security headers on every response
+
+Date: 2026-12-26 (Claude, owner-approved safety fixes)
+
+- `vanam serve --host` accepts only `127.0.0.1` and `localhost`. Other values are refused before
+  the project is opened. Forwarded headers (`X-Forwarded-*`) are never believed.
+- Every response, including errors, carries a Content-Security-Policy (`default-src 'self'`, no
+  framing, no plugins), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` and
+  `Referrer-Policy: no-referrer`. Every `/api` response is `no-store`.
+- The policy has no `unsafe-inline`: the page may not use inline scripts or `<style>` blocks.
+- An unexpected error is a plain 500 `{"detail": "something went wrong"}`; the details go to the
+  log only.

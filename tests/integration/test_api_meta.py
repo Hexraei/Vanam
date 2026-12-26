@@ -72,9 +72,9 @@ def test_put_lang_persists_per_user(webenv):
     assert resp.status_code == 204
     assert client.get("/api/status").json()["user"]["ui_lang"] == "ta"
 
-    from fastapi.testclient import TestClient
+    from fixtures.web import client_for
 
-    other = TestClient(client.app)
+    other = client_for(client.app)
     assert api_login(other, "perumal", "perumal-password-1").status_code == 200
     assert other.get("/api/status").json()["user"]["ui_lang"] == "en"
 

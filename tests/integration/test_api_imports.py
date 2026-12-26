@@ -4,10 +4,9 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
+from fixtures.web import make_client
 
 from vanam.users import add_user
-from vanam.web.app import create_app
 
 
 @pytest.fixture
@@ -15,7 +14,7 @@ def impenv(project, card):
     """A project with a ranger and a range officer, and a fixture card on disk."""
     add_user(project, "rani", "ranger", "rani-password-1")
     add_user(project, "oviya", "range_officer", "oviya-password-1")
-    client = TestClient(create_app(project))  # lifespan never runs: no worker, jobs stay queued
+    client = make_client(project)  # lifespan never runs: no worker, jobs stay queued
     return project, card, client
 
 
@@ -123,7 +122,7 @@ def test_worker_runs_a_submitted_import(project, card):
     project.config = load_config(project.root)
     add_user(project, "oviya", "range_officer", "oviya-password-1")
     add_camera(project, "CAM-9", "North ridge")
-    with TestClient(create_app(project)) as client:
+    with make_client(project) as client:
         csrf = login(client)
         job = client.post("/api/imports", json={"source": str(card.root), "camera": "CAM-9"},
                           headers=csrf).json()["job"]
@@ -233,7 +232,7 @@ def test_worker_ingests_a_browser_upload(project, card):
     add_user(project, "oviya", "range_officer", "oviya-password-1")
     add_camera(project, "CAM-9", "North ridge")
     files = [("files", (p.name, p.read_bytes(), "image/jpeg")) for p in card.images[:4]]
-    with TestClient(create_app(project)) as client:
+    with make_client(project) as client:
         csrf = login(client)
         resp = client.post("/api/imports/upload", files=files,
                            data={"camera": "CAM-9"}, headers=csrf)

@@ -437,11 +437,16 @@ def serve_cmd(ctx: typer.Context,
     import uvicorn
 
     from vanam.web.app import create_app
+    from vanam.web.guards import LOOPBACK_HOSTS
+    if host not in LOOPBACK_HOSTS:
+        raise _fail(f"--host {host!r} is refused: the review app is only served on this "
+                    "computer (127.0.0.1 or localhost), never on a network address.")
     proj = _open(ctx)
     typer.echo(f"Serving the review app on http://{host}:{port} (Ctrl+C to stop).")
     typer.echo("Note: anyone with OS access to the project folder can read its files "
                "directly; Vanam's role checks do not replace OS permissions.")
-    uvicorn.run(create_app(proj), host=host, port=port, log_level="warning")
+    uvicorn.run(create_app(proj, port=port), host=host, port=port, log_level="warning",
+                proxy_headers=False)
 
 
 @app.command("group")

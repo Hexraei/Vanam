@@ -51,7 +51,7 @@ def snapshot(root: Path) -> dict[str, tuple[str, int, int]]:
 def webenv(project):
     """A project with one normal (deer) event and one protection (person) event, plus a
     ranger 'rani' and a protection user 'perumal'; returns (project, TestClient)."""
-    from fastapi.testclient import TestClient
+    from fixtures.web import make_client
     from test_grouping import add_capture, add_detection, ts  # tests/integration helper
 
     from vanam.config import load_config
@@ -59,7 +59,6 @@ def webenv(project):
     from vanam.events.grouping import group_events
     from vanam.timeutil import now_utc
     from vanam.users import add_user
-    from vanam.web.app import create_app
 
     toml = project.root / "vanam.toml"
     toml.write_text(toml.read_text(encoding="utf-8").replace(
@@ -81,5 +80,5 @@ def webenv(project):
     add_detection(project, cap2, "person", 0.8)
     run_id = group_events(project).run_id
     fuse_events(project, run_id)
-    client = TestClient(create_app(project))
+    client = make_client(project)
     return project, client

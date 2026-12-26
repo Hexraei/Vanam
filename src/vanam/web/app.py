@@ -21,6 +21,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from vanam.jobs import recover_jobs, run_next
 from vanam.project import Project, open_project
 from vanam.web.api import build_api
+from vanam.web.guards import install_guards
 from vanam.web.session import WebApp
 
 
@@ -47,8 +48,9 @@ def _start_import_worker(root: Path, *, poll_s: float = 1.0) -> Callable[[], Non
     return stop.set
 
 
-def create_app(project: Project, static_dir: Path | None = None, *,
+def create_app(project: Project, static_dir: Path | None = None, *, port: int,
                with_import_worker: bool = True) -> FastAPI:
+    """``port`` is the port the app is served on; only requests addressed to it are answered."""
     static = static_dir if static_dir is not None else Path(__file__).parent / "static"
     web = WebApp(project)
 
@@ -73,6 +75,8 @@ def create_app(project: Project, static_dir: Path | None = None, *,
     async def serialize(request, call_next):
         async with gate:
             return await call_next(request)
+
+    install_guards(app, port)
 
     @app.get("/{full_path:path}", response_model=None)
     async def spa(full_path: str):
