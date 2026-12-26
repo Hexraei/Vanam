@@ -86,19 +86,21 @@ def report_notes(conn: sqlite3.Connection, grouping_run_id: int) -> list[str]:
 
 def acknowledge_batch(project: Project, batch_id: int, user_id: int, actor: str,
                       note: str | None = None) -> None:
+    """Every check is made inside the transaction: an import that was resumed, or acknowledged by
+    somebody else, a moment ago is not acknowledged here."""
     conn = project.conn
-    batch = conn.execute("SELECT * FROM import_batch WHERE id=?", (batch_id,)).fetchone()
-    if batch is None:
-        raise BatchError(f"no batch {batch_id}")
-    if batch["status"] not in NEEDS_ACK:
-        raise BatchError(f"batch {batch_id} is {batch['status']}; only partial or interrupted "
-                         "batches are acknowledged")
-    if batch["acknowledged_at"]:
-        raise BatchError(f"batch {batch_id} was already acknowledged")
-    role = conn.execute("SELECT role FROM app_user WHERE id=?", (user_id,)).fetchone()
-    if role is None or role[0] not in ACK_ROLES:
-        raise BatchError("only a range_officer or admin may acknowledge a partial batch")
     with transaction(conn):
+        batch = conn.execute("SELECT * FROM import_batch WHERE id=?", (batch_id,)).fetchone()
+        if batch is None:
+            raise BatchError(f"no batch {batch_id}")
+        if batch["status"] not in NEEDS_ACK:
+            raise BatchError(f"batch {batch_id} is {batch['status']}; only partial or interrupted "
+                             "batches are acknowledged")
+        if batch["acknowledged_at"]:
+            raise BatchError(f"batch {batch_id} was already acknowledged")
+        role = conn.execute("SELECT role FROM app_user WHERE id=?", (user_id,)).fetchone()
+        if role is None or role[0] not in ACK_ROLES:
+            raise BatchError("only a range_officer or admin may acknowledge a partial batch")
         at = now_utc()
         conn.execute("UPDATE import_batch SET acknowledged_partial_by=?, acknowledged_at=? "
                      "WHERE id=?", (user_id, at, batch_id))

@@ -10,34 +10,59 @@ only unfinished work: ingest resumes its own batch from the file ledger, frame e
 analysis only do what is missing, grouping takes only this batch's ungrouped captures, and
 fusion only this batch's unfused events (batch_event.fused_at, set in fusion's transaction).
 A job never creates a second job row or a second import batch for the same run.
+
+An import can be stopped until its copy is over. The request is a mark on the job row, so it
+outlives a restart; the job ends 'cancelled' and Retry carries on. A second copy ('backup') and a
+check of the stored files ('recheck') are jobs of their own in the same queue. They store only a
+fixed code when they fail (D-120, D-121).
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 import time
 from pathlib import Path
 from typing import Any
 
 from vanam.analyze import AnalyzeError, analyze
+from vanam.backup import BackupError, backup_media
+from vanam.backup_targets import TargetError, batch_origin, resolve_target
 from vanam.db.repo import audit, transaction
 from vanam.events.fusion import FusionError, fuse_events
 from vanam.events.grouping import GroupError, group_batch
-from vanam.ingest.lock import LockedError
-from vanam.ingest.run import DONE_STATES, IngestError, ingest
+from vanam.ingest.faults import is_disk_full
+from vanam.ingest.lock import LockedError, ProjectLock
+from vanam.ingest.resume import RecoveryReport, mark_stale_batches
+from vanam.ingest.run import DONE_STATES, LOCK_FILE, IngestError, IngestStopped, ingest
 from vanam.project import Project
 from vanam.review import RESTRICTED_SQL
 from vanam.timeutil import now_utc
+from vanam.verify import record_verify_run, verify
 from vanam.video.frames import FrameError, extract_frames
+
+log = logging.getLogger("vanam.jobs")
 
 STEPS = ("copy", "frames", "analyse", "group")
 ACTIVE = ("queued", "running")
 PROGRESS_EVERY_S = 0.5
+ACTIONS = ("backup", "recheck")
+WORKER_KINDS_SQL = "kind IN ('prepare', 'backup', 'recheck')"
+COPYING = ("pending", "running")        # copy step states in which an import can be stopped
 
 
 class JobError(Exception):
     pass
+
+
+class ActionError(JobError):
+    """A refused stop, second copy or re-check. code: nothing_running | not_stoppable |
+    import_running | not_found"""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
 
 
 class _Waiting(Exception):
@@ -81,46 +106,122 @@ def _active_for(conn: sqlite3.Connection, source: str) -> int | None:
 
 
 def recover_jobs(project: Project, *, actor: str) -> list[int]:
-    """At server start, before the worker runs: prepare jobs left 'running' belong to a dead
-    process. They are queued again (not failed): every step is safe to repeat."""
+    """At server start, before the worker runs: jobs left 'running' belong to a dead process.
+    They are queued again (not failed): every step is safe to repeat. Batches it left 'running'
+    are marked interrupted, unless another program is importing now."""
     conn = project.conn
     ids = [r[0] for r in conn.execute(
-        "SELECT id FROM job WHERE kind='prepare' AND state='running' ORDER BY id")]
+        f"SELECT id FROM job WHERE {WORKER_KINDS_SQL} AND state='running' ORDER BY id")]
     with transaction(conn):
         for job_id in ids:
             conn.execute("UPDATE job SET state='queued' WHERE id=?", (job_id,))
             audit(conn, actor, "import_resumed_after_restart", "job", job_id)
+    try:
+        with ProjectLock(project.root / LOCK_FILE, wait_seconds=0):
+            mark_stale_batches(project, actor, RecoveryReport())
+    except LockedError:
+        pass
     return ids
 
 
 def retry_job(project: Project, job_id: int, *, actor: str) -> None:
-    """Queue a failed import, or a finished one with files left behind, to run again."""
+    """Queue a failed or stopped import, or a finished one with files left behind, to run again."""
     view = job_view(project, job_id)
     if not view["can_retry"]:
         raise JobError("this import has nothing to retry")
     conn = project.conn
     try:
         with transaction(conn):
-            conn.execute("UPDATE job SET state='queued', error=NULL, finished_at=NULL WHERE id=?",
-                         (job_id,))
+            row = conn.execute("SELECT state, progress_json FROM job WHERE id=?",
+                               (job_id,)).fetchone()
+            if row["state"] != view["state"]:
+                raise JobError("this import has nothing to retry")
+            progress = json.loads(row["progress_json"] or "null") or _fresh_progress()
+            if progress["steps"]["copy"]["state"] != "done":
+                progress["steps"]["copy"] = {"state": "pending"}
+            conn.execute("UPDATE job SET state='queued', error=NULL, finished_at=NULL, "
+                         "stop_requested_at=NULL, stop_requested_by=NULL, progress_json=? "
+                         "WHERE id=?", (json.dumps(progress), job_id))
             audit(conn, actor, "import_retry", "job", job_id, before={"state": view["state"]})
     except sqlite3.IntegrityError as e:
         raise JobError("this card is already being imported") from e
 
 
+def request_stop(project: Project, *, user_id: int) -> tuple[int, int | None]:
+    """Stop the running import, or cancel the oldest waiting one. Returns (job_id, batch_id).
+    Decided in one transaction with the copy step's own end, so a stop is honoured or refused,
+    never accepted and forgotten. Asking twice changes nothing."""
+    conn = project.conn
+    with transaction(conn):
+        job = conn.execute(
+            f"SELECT * FROM job WHERE {WORKER_KINDS_SQL} AND state IN ('queued', 'running') "
+            "ORDER BY state = 'running' DESC, id LIMIT 1").fetchone()
+        if job is None:
+            raise ActionError("nothing_running")
+        if job["kind"] != "prepare" or not _copying(job):
+            raise ActionError("not_stoppable")
+        conn.execute("UPDATE job SET stop_requested_at=coalesce(stop_requested_at, ?), "
+                     "stop_requested_by=coalesce(stop_requested_by, ?) WHERE id=?",
+                     (now_utc(), user_id, job["id"]))
+        if job["state"] == "queued":
+            conn.execute("UPDATE job SET state='cancelled', finished_at=? WHERE id=?",
+                         (now_utc(), job["id"]))
+        if job["stop_requested_at"] is None:
+            audit(conn, f"user:{user_id}", "import_stop_requested", "job", job["id"],
+                  after={"batch_id": job["batch_id"]})
+    return int(job["id"]), job["batch_id"]
+
+
+def _copying(job: sqlite3.Row) -> bool:
+    progress = json.loads(job["progress_json"] or "null") or _fresh_progress()
+    return progress["steps"]["copy"]["state"] in COPYING
+
+
+def active_for_batch(conn: sqlite3.Connection, batch_id: int) -> sqlite3.Row | None:
+    """The job at work on (or waiting for) this batch's files: an import that is still copying, a
+    second copy or a check. Analysis does not count."""
+    for job in conn.execute(
+            f"SELECT * FROM job WHERE batch_id=? AND {WORKER_KINDS_SQL} "
+            "AND state IN ('queued', 'running') ORDER BY state = 'running' DESC, id", (batch_id,)):
+        if job["kind"] != "prepare" or _copying(job):
+            return job
+    return None
+
+
+def submit_action(project: Project, kind: str, batch_id: int, *, user_id: int,
+                  target_id: str | None = None) -> int:
+    """Queue a second copy or a check of one import's stored files. Returns the job id."""
+    assert kind in ACTIONS
+    conn = project.conn
+    params = {"batch_id": batch_id, "target_id": target_id}
+    with transaction(conn):
+        if conn.execute("SELECT 1 FROM import_batch WHERE id=?", (batch_id,)).fetchone() is None:
+            raise ActionError("not_found")
+        if active_for_batch(conn, batch_id) is not None:
+            raise ActionError("import_running")
+        job_id = conn.execute(
+            "INSERT INTO job(kind, params_json, state, created_at, batch_id, created_by) "
+            "VALUES (?, ?, 'queued', ?, ?, ?)",
+            (kind, json.dumps(params, sort_keys=True), now_utc(), batch_id, user_id)).lastrowid
+        assert job_id is not None
+        audit(conn, f"user:{user_id}", f"{kind}_requested", "import_batch", batch_id,
+              after={"job_id": job_id})
+    return job_id
+
+
 # --- running -------------------------------------------------------------------------------
 
 def run_next(project: Project, *, actor: str) -> int | None:
-    """Run the oldest queued import to its end. Returns its id, or None if nothing ran (no
+    """Run the oldest queued job to its end. Returns its id, or None if nothing ran (no
     job, or the next one has to wait for another import/analysis to finish)."""
     row = project.conn.execute(
-        "SELECT id FROM job WHERE kind='prepare' AND state='queued' ORDER BY id LIMIT 1"
+        f"SELECT id, kind FROM job WHERE {WORKER_KINDS_SQL} AND state='queued' ORDER BY id LIMIT 1"
     ).fetchone()
     if row is None:
         return None
     job_id = int(row[0])
     try:
-        _run(project, job_id, actor)
+        (_run if row["kind"] == "prepare" else _run_action)(project, job_id, actor)
     except _Waiting as w:
         _update(project, job_id, state="queued", waiting=str(w))
         return None
@@ -134,9 +235,9 @@ def _run(project: Project, job_id: int, actor: str) -> None:
     progress = json.loads(job["progress_json"] or "null") or _fresh_progress()
     progress["waiting"] = None
     progress["summary"] = None
-    with transaction(conn):
-        conn.execute("UPDATE job SET state='running', started_at=coalesce(started_at, ?), "
-                     "progress_json=? WHERE id=?", (now_utc(), json.dumps(progress), job_id))
+    progress["error_code"] = None
+    if not _claim(project, job_id, json.dumps(progress)):
+        return
     try:
         batch_id = _step_copy(project, job_id, params, progress, actor)
         _step_frames(project, job_id, batch_id, progress)
@@ -144,10 +245,15 @@ def _run(project: Project, job_id: int, actor: str) -> None:
         _step_group(project, job_id, batch_id, progress, actor)
     except _Waiting:
         raise
+    except _Stopped:
+        _finish(project, job_id, progress, state="cancelled", error=None, actor=actor)
+        return
     except _Failed as f:
+        progress["error_code"] = f.code
         _finish(project, job_id, progress, state="failed", error=str(f), actor=actor)
         return
     except Exception as e:  # unexpected: say so plainly, nothing copied is lost
+        progress["error_code"] = "unexpected"
         _finish(project, job_id, progress, state="failed", actor=actor,
                 error=f"Import stopped unexpectedly ({type(e).__name__}: {e}). Files already "
                       "copied are safe; press Retry.")
@@ -157,7 +263,84 @@ def _run(project: Project, job_id: int, actor: str) -> None:
 
 
 class _Failed(Exception):
-    pass
+    def __init__(self, message: str, code: str | None = None) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+class _Stopped(Exception):
+    """Somebody pressed Stop."""
+
+
+def _claim(project: Project, job_id: int, progress_json: str | None) -> bool:
+    """Take a queued job. False when it was cancelled since it was picked."""
+    with transaction(project.conn) as conn:
+        return conn.execute(
+            "UPDATE job SET state='running', started_at=coalesce(started_at, ?), "
+            "progress_json=? WHERE id=? AND state='queued'",
+            (now_utc(), progress_json, job_id)).rowcount == 1
+
+
+def _stop_requested(conn: sqlite3.Connection, job_id: int) -> bool:
+    return conn.execute("SELECT stop_requested_at FROM job WHERE id=?",
+                        (job_id,)).fetchone()[0] is not None
+
+
+def _run_action(project: Project, job_id: int, actor: str) -> None:
+    """A second copy or a check. Runs to its end; the outcome is a code, never exception text."""
+    conn = project.conn
+    job = conn.execute("SELECT * FROM job WHERE id=?", (job_id,)).fetchone()
+    params, kind, batch_id = json.loads(job["params_json"]), job["kind"], int(job["batch_id"])
+    who = actor if job["created_by"] is None else f"user:{job['created_by']}"
+    if not _claim(project, job_id, None):
+        return
+    lock = ProjectLock(project.root / LOCK_FILE, what=kind)
+    try:
+        lock.acquire()
+    except LockedError as e:
+        raise _Waiting("Waiting for another import to finish.") from e
+    code: str | None
+    try:
+        if kind == "backup":
+            code = _second_copy(project, batch_id, params["target_id"], who)
+        else:
+            started = now_utc()
+            record_verify_run(project, verify(project, [batch_id]), batch_id, started, who)
+            code = None
+    except Exception:
+        log.exception("%s of import %d failed unexpectedly", kind, batch_id)
+        code = "copy_failed" if kind == "backup" else "unexpected"
+    finally:
+        lock.release()
+    state = "failed" if code else "done"
+    with transaction(conn):
+        conn.execute("UPDATE job SET state=?, error=?, finished_at=? WHERE id=?",
+                     (state, code, now_utc(), job_id))
+        audit(conn, who, f"{kind}_{state}", "import_batch", batch_id,
+              after={"job_id": job_id, "reason": code})
+
+
+def _second_copy(project: Project, batch_id: int, target_id: str, actor: str) -> str | None:
+    """None when every file is verified on the target, else one code the person can act on."""
+    try:
+        # Again, right before use: the folder may have been swapped since the request.
+        target = resolve_target(project.config.backup_roots, project.root, target_id,
+                                batch_origin(project.conn, batch_id))
+    except TargetError as e:
+        return "target_overlaps" if e.code.startswith("overlaps") else "target_gone"
+    try:
+        report = backup_media(project, target.path, batch_id, actor)
+    except BackupError as e:
+        return e.code
+    except OSError as e:
+        log.exception("the second copy could not be made")
+        if is_disk_full(e):
+            return "target_full"
+        return "copy_failed" if target.path.is_dir() else "target_gone"
+    if not report.failed:
+        return None
+    return next((c for c in ("target_gone", "target_link", "target_full")
+                 if c in report.failure_codes), "copy_failed")
 
 
 def _step(project: Project, job_id: int, progress: dict, name: str, state: str,
@@ -169,6 +352,8 @@ def _step(project: Project, job_id: int, progress: dict, name: str, state: str,
 def _step_copy(project: Project, job_id: int, params: dict, progress: dict, actor: str) -> int:
     conn = project.conn
     batch_id = progress.get("batch_id")
+    if _stop_requested(conn, job_id):       # asked for before a restart
+        raise _Stopped
     if batch_id is not None and progress["steps"]["copy"]["state"] == "done":
         status = conn.execute("SELECT status FROM import_batch WHERE id=?",
                               (batch_id,)).fetchone()[0]
@@ -177,7 +362,7 @@ def _step_copy(project: Project, job_id: int, params: dict, progress: dict, acto
     if not Path(params["source"]).is_dir():
         _step(project, job_id, progress, "copy", "failed")
         raise _Failed(f"The card or folder {params['source']} is not available. Insert the "
-                      "card (or check the folder) and press Retry.")
+                      "card (or check the folder) and press Retry.", "card_removed")
     last = [0.0]
 
     def report(done: int, total: int) -> None:
@@ -197,7 +382,11 @@ def _step_copy(project: Project, job_id: int, params: dict, progress: dict, acto
     try:
         result = ingest(project, params["source"], camera=params["camera"], label=params["label"],
                         actor=actor, record_job=False, progress=report, on_batch=started,
-                        expect_batch=batch_id)
+                        expect_batch=batch_id,
+                        should_stop=lambda: _stop_requested(conn, job_id))
+    except IngestStopped as e:
+        _step(project, job_id, progress, "copy", "pending")
+        raise _Stopped from e
     except IngestError as e:
         if isinstance(e.__cause__, LockedError):
             _step(project, job_id, progress, "copy", "pending")
@@ -206,8 +395,13 @@ def _step_copy(project: Project, job_id: int, params: dict, progress: dict, acto
         raise _Failed(f"The import could not start: {e}") from e
     total = sum(result.counts.values())
     problems = total - sum(result.counts.get(s, 0) for s in DONE_STATES)
-    _step(project, job_id, progress, "copy", "problem" if problems else "done",
-          done=total, total=total, problems=problems)
+    progress["steps"]["copy"] = {"state": "problem" if problems else "done",
+                                 "done": total, "total": total, "problems": problems}
+    with transaction(conn):     # from here on request_stop refuses; one that came first counts
+        conn.execute("UPDATE job SET progress_json=? WHERE id=?", (json.dumps(progress), job_id))
+        stop = _stop_requested(conn, job_id)
+    if stop:
+        raise _Stopped
     return result.batch_id
 
 
@@ -386,14 +580,16 @@ def job_view(project: Project, job_id: int, *, show_protection: bool = True) -> 
                 (batch_id,))]
     partial = batch is not None and batch["status"] == "partial"
     view = {
-        "id": job["id"], "state": job["state"], "source": params["source"],
+        "id": job["id"], "state": job["state"],
+        "stopping": job["state"] == "running" and job["stop_requested_at"] is not None,
+        "source": params["source"],
         "camera": params.get("camera"), "label": params.get("label"),
         "created_at": job["created_at"], "started_at": job["started_at"],
         "finished_at": job["finished_at"], "error": job["error"],
         "waiting": progress.get("waiting"), "batch_id": batch_id,
         "steps": [{"name": s, **progress["steps"].get(s, {"state": "pending"})} for s in STEPS],
         "summary": progress.get("summary"), "problems": problems,
-        "can_retry": job["state"] == "failed"
+        "can_retry": job["state"] in ("failed", "cancelled")
         or (job["state"] == "done" and (partial or unprocessed > 0)),
     }
     if not show_protection:

@@ -135,6 +135,10 @@ reuse_window_seconds = 10
 # empty means importing a folder from the web app is off. List a card reader's drive to import
 # straight from cards. The line below is an EXAMPLE, not a default.
 # import_roots = ["E:\\\\", "D:\\\\CameraCards"]
+# Folders the web app may write a second copy of the photos to: absolute paths, on another disk
+# than the project. Each folder and its direct child folders are offered. Absent or empty means
+# no second copy from the web app. The line below is an EXAMPLE, not a default.
+# backup_roots = ["F:\\\\VanamBackup"]
 """
 
 
@@ -185,6 +189,7 @@ class Config:
     session_idle_minutes: int | None = None
     session_max_hours: int | None = None
     import_roots: tuple[Path, ...] = ()
+    backup_roots: tuple[Path, ...] = ()
 
     def kind_for(self, path: str | Path) -> str | None:
         """'image', 'video', or None for unsupported file types."""
@@ -356,10 +361,12 @@ def load_config(root: str | Path) -> Config:
             raise ConfigError(f"app.{key} must be a whole number of 1 or more")
         return value
 
-    roots = web.get("import_roots", [])
-    if not isinstance(roots, list) or not all(
-            isinstance(r, str) and "\0" not in r and Path(r).is_absolute() for r in roots):
-        raise ConfigError("app.import_roots must be a list of absolute folder paths")
+    def _roots(key: str) -> tuple[Path, ...]:
+        roots = web.get(key, [])
+        if not isinstance(roots, list) or not all(
+                isinstance(r, str) and "\0" not in r and Path(r).is_absolute() for r in roots):
+            raise ConfigError(f"app.{key} must be a list of absolute folder paths")
+        return tuple(Path(r) for r in roots)
 
     def _exts(key: str) -> frozenset[str]:
         values = ingest.get(key, [])
@@ -408,5 +415,6 @@ def load_config(root: str | Path) -> Config:
         fusion_abstain_below=None if abstain_below is None else float(abstain_below),
         session_idle_minutes=_positive("session_idle_minutes"),
         session_max_hours=_positive("session_max_hours"),
-        import_roots=tuple(Path(r) for r in roots),
+        import_roots=_roots("import_roots"),
+        backup_roots=_roots("backup_roots"),
     )

@@ -1055,3 +1055,57 @@ Date: 2026-12-26 (owner decision, Navin)
   stock-model extra have been reviewed.
 - This is a process gate only. It records no legal conclusion about those licences or about what
   distribution would require.
+
+## D-120: Second copy and check from the web app
+
+Date: 2026-12-26 (Claude, ported from the slice 1 line; owner approved the missing routes)
+
+- `[app] backup_roots` lists where the web app may write a second copy: each folder and its direct
+  child folders. No list means the web app offers none. Removable drives are not offered by
+  themselves, as for imports (D-066). The browser sends an opaque id, never a path.
+- The folder is looked up again by the worker right before it writes. A folder that is a link,
+  that overlaps the project, or that overlaps the folder the import came from is refused.
+- **Nothing is written through a link** inside the target. Before, `vanam backup` followed one.
+  This also holds for the command line, which now reports a refused target as one sentence.
+- A file has a second copy only while its **latest** attempt on that disk is verified. A disk that
+  was emptied and could not be filled again stops counting.
+- Every check of the originals is stored in `verify_run` (append-only, migration 013), from the
+  web app and from `vanam verify`. A later clean check of the same scope clears the notice.
+- Both run as jobs in the import queue, one after the other, under the project lock. A failure is
+  stored as a code (`target_gone`, `target_full`, ...), never as exception text.
+- Migration 013 rebuilds the `job` table, because SQLite cannot add a value to a CHECK. Ids and the
+  rows that point at them are kept.
+- **Limit:** the app does not check that a folder in `backup_roots` is on another disk.
+
+## D-121: Stop, and acknowledging an import from the web app
+
+Date: 2026-12-26 (Claude, ported from the slice 1 line; owner approved the missing routes)
+
+- An import can be stopped while it scans or copies, by whoever may import. The file in hand is
+  finished; the batch becomes `interrupted`, the job `cancelled`, and Retry carries on. A waiting
+  import is cancelled at once.
+- Once every file is copied, stop is refused (409 `not_stoppable`). Analysis, a second copy and a
+  check run to their end. The request and the end of the copy are decided in one transaction, so a
+  stop is never accepted and then forgotten. It is a mark in the database and outlives a restart.
+- At start the server marks batches left `running` as interrupted, unless another program holds
+  the import lock. Before, that waited for the next import.
+- Acknowledging needs `range_officer` or `admin` and a reason. The state and the role are read
+  inside the transaction that saves it, on the command line too.
+- Refusals keep the usual `{"detail": ...}` and add a fixed `code`.
+
+## D-122: What Home and the notices count
+
+Date: 2026-12-26 (Claude, ported from the slice 1 line; owner approved the missing routes)
+
+- Home counts **detection events, never animals**: events of the active grouping run whose photos
+  all come from finished or acknowledged imports (D-075). The latest human decision replaces the
+  model's label (D-074). Events marked empty, or archived as empty, are not counted; a rejected
+  event is counted without a species. An event with two species counts once for each.
+- **A ranger's Home holds nothing from events with people or vehicles:** no count, no row, and no
+  photo time on the map, because the time of a hidden photo would point at it. This includes an
+  event that only its label (model or human) names as a person or vehicle.
+- Limit: `cameras_with_photos` counts cameras, hidden photos included. A camera with only hidden
+  photos shows "unknown" to a ranger, not "none".
+- The unfinished-import notice counts partial and interrupted imports, since both are left out of
+  every count until somebody finishes or acknowledges them.
+- Polled routes (notices, import status) do not keep a session alive.
