@@ -8,5 +8,11 @@
   "that folder does not exist": "unknown_source",
   "this card is already being imported": "import_running",
   "this import has nothing to retry": "nothing_to_retry",
-  "no such import": "not_found"
+  "no such import": "not_found",
+  "your role cannot use reports": "forbidden",
+  "refusing to export: analysis used": "mock_only",
+  "no grouping run; run": "not_grouped",
+  "no analysis has been run": "not_analysed",
+  "the reports folder is a link": "reports_link",
+  "no such report": "not_found"
 }
