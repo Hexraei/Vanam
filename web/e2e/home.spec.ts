@@ -221,7 +221,9 @@ test.describe('Home', () => {
     expect((look.text + 0.05) / (look.bg + 0.05)).toBeGreaterThanOrEqual(4.5)
     await rq.click()
     await expect(page.getByRole('heading', { name: 'Ranger review' })).toBeVisible()
-    await expect(page.getByText('Nothing is waiting for review.')).toBeVisible()
+    // The fixture holds two grouped detection events, so the real queue lists them.
+    await expect(page.getByRole('link', { name: 'Start review' })).toBeVisible()
+    await expect(page.getByRole('tabpanel', { name: 'To review' }).getByRole('listitem')).toHaveCount(2)
   })
 
   test('MOCK banner is visible and cannot be dismissed', async ({ page }) => {

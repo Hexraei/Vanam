@@ -15,7 +15,6 @@ from vanam.benchmark import benchmark
 from vanam.model_control import _metrics, register_candidate
 from vanam.project import open_project
 from vanam.timeutil import now_utc
-from vanam.users import add_user
 
 N = 500
 
@@ -28,7 +27,7 @@ def main(root: Path, images: Path) -> None:
         if done is not None:  # Playwright runs this again after a failed test
             print(done["id"])
             return
-        add_user(p, "officer", "range_officer", "e2e-only-officer-password-1", actor="e2e")
+        # The range officer comes from tests/fixtures/make_app_project.py.
         base, weak, good = (register_candidate(
             p, name=f"e2e-{name}", version="1", role="classifier", weights_sha256=digit * 64,
             licence_chain_ok=True)
