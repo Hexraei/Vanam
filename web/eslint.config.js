@@ -4,7 +4,7 @@ import reactHooks from 'eslint-plugin-react-hooks'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
-  { ignores: ['node_modules', 'dist', 'playwright-report', 'test-results', '../src/vanam/app/static', 'src/api/schema.d.ts'] },
+  { ignores: ['node_modules', 'dist', 'playwright-report', 'test-results', '../src/vanam/web/static', 'src/api/schema.d.ts'] },
   {
     files: ['**/*.{ts,tsx}'],
     extends: [js.configs.recommended, ...tseslint.configs.recommended],

@@ -1,7 +1,7 @@
 import type { ProxyOptions } from 'vite'
 
 /** Where `vanam serve` listens by default. */
-export const BACKEND = 'http://127.0.0.1:8765'
+export const BACKEND = 'http://127.0.0.1:8090'
 
 /**
  * Dev-server proxy for /api. The backend accepts only its own Host and Origin. `changeOrigin`

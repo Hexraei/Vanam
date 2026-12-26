@@ -43,4 +43,4 @@ def test_missing_build_gives_503_message(project, tmp_path):
     client = make_client(project, static_dir=tmp_path / "missing")
     resp = client.get("/review/5")
     assert resp.status_code == 503
-    assert resp.text == 'Frontend not built: run "npm --prefix frontend run build".'
+    assert resp.text == 'Frontend not built: run "npm --prefix web run build".'

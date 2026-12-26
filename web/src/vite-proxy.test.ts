@@ -30,7 +30,7 @@ async function through(headers: (dev: string) => Record<string, string>): Promis
   open.push(vite)
   const { port } = vite.httpServer!.address() as AddressInfo
   await new Promise<void>((ok, fail) => {
-    const req = request({ host: '127.0.0.1', port, path: '/api/auth/login', method: 'POST',
+    const req = request({ host: '127.0.0.1', port, path: '/api/login', method: 'POST',
       headers: headers(`http://127.0.0.1:${port}`) }, (res) => { res.resume(); res.on('end', ok) })
     req.on('error', fail)
     req.end()
@@ -40,7 +40,7 @@ async function through(headers: (dev: string) => Record<string, string>): Promis
 
 describe('dev proxy', () => {
   it('targets the default port of vanam serve', () => {
-    expect(BACKEND).toBe('http://127.0.0.1:8765')
+    expect(BACKEND).toBe('http://127.0.0.1:8090')
   })
 
   it('presents its own pages to the backend as same-origin', async () => {
