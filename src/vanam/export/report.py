@@ -19,7 +19,9 @@ import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 
+from vanam.batches import EVENT_REPORTABLE_SQL, report_notes
 from vanam.project import Project
+from vanam.review import latest_decision
 
 FOOTER = ("Counts are detection events grouped by a time gap, not numbers of animals.")
 MULTI = ("Events with more than one confirmed species are counted once per species.")
@@ -67,22 +69,23 @@ def _check_not_mock(conn: sqlite3.Connection, run_id: int) -> None:
 
 
 def _final_labels(conn: sqlite3.Connection, event_id: int) -> tuple[str, list[str]]:
-    """Latest non-superseded accept/correct labels, or ('machine', [top suggestion])."""
-    from vanam.review import _latest_action
-
-    action = _latest_action(conn, event_id)
-    if action is not None and action["action"] in ("accept", "correct"):
-        rows = conn.execute(
-            "SELECT COALESCE(s.common_en, eo.free_text_label) AS label "
-            "FROM event_observation eo LEFT JOIN species s ON s.id=eo.species_id "
-            "WHERE eo.review_action_id=? ORDER BY label", (action["id"],)).fetchall()
-        labels = [r["label"] for r in rows if r["label"]]
-        if labels:
-            return "human", labels
-    sugg = conn.execute(
-        "SELECT label FROM event_suggestion WHERE event_id=? ORDER BY rank LIMIT 1",
-        (event_id,)).fetchone()
-    return "machine", [sugg["label"]] if sugg else []
+    """('human', labels), ('empty', []) or ('machine', [top suggestion]). Once a person has
+    decided, the machine label is never used: a rejected event has no label at all (D-074)."""
+    decision = latest_decision(conn, event_id)
+    if decision is None:
+        sugg = conn.execute(
+            "SELECT label FROM event_suggestion WHERE event_id=? ORDER BY rank LIMIT 1",
+            (event_id,)).fetchone()
+        return "machine", [sugg["label"]] if sugg else []
+    if decision["action"] == "mark_empty":
+        return "empty", []
+    if decision["action"] == "reject":
+        return "human", []
+    rows = conn.execute(
+        "SELECT DISTINCT COALESCE(s.common_en, eo.free_text_label) AS label "
+        "FROM event_observation eo LEFT JOIN species s ON s.id=eo.species_id "
+        "WHERE eo.review_action_id=? ORDER BY label", (decision["id"],)).fetchall()
+    return "human", [r["label"] for r in rows if r["label"]]
 
 
 def export_report(project: Project, out_dir: Path) -> ReportResult:
@@ -95,25 +98,32 @@ def export_report(project: Project, out_dir: Path) -> ReportResult:
     events = conn.execute(
         "SELECT e.*, c.code AS camera_code, c.name AS camera_name FROM event e "
         "LEFT JOIN camera c ON c.id=e.camera_id WHERE e.grouping_run_id=? "
-        "ORDER BY e.id", (run["id"],)).fetchall()
+        f"AND {EVENT_REPORTABLE_SQL} ORDER BY e.id", (run["id"],)).fetchall()
 
     # rows: (camera, section, label, source, count)
     counts: dict[tuple[str, str, str, str], int] = {}
-    checklist: list[str] = []
+    checklist = report_notes(conn, run["id"])
+    empty_but_flagged: list[int] = []
     for e in events:
         cam = e["camera_code"] or "(no camera)"
         if e["review_state"] == "archived_auto":
             continue  # archived events are reported in the archive stats, not species
         source, labels = _final_labels(conn, e["id"])
+        if e["time_unknown"]:
+            counts[(cam, "time-unknown events", "-", "-")] = \
+                counts.get((cam, "time-unknown events", "-", "-"), 0) + 1
+        if source == "empty":
+            key = (cam, "events marked empty", "-", "human")
+            counts[key] = counts.get(key, 0) + 1
+            if e["has_person"] or e["has_vehicle"]:
+                empty_but_flagged.append(e["id"])
+            continue
         if e["has_person"]:
             counts[(cam, "person/vehicle events", "person", "-")] = \
                 counts.get((cam, "person/vehicle events", "person", "-"), 0) + 1
         if e["has_vehicle"]:
             counts[(cam, "person/vehicle events", "vehicle", "-")] = \
                 counts.get((cam, "person/vehicle events", "vehicle", "-"), 0) + 1
-        if e["time_unknown"]:
-            counts[(cam, "time-unknown events", "-", "-")] = \
-                counts.get((cam, "time-unknown events", "-", "-"), 0) + 1
         if not labels:
             counts[(cam, "events with no label", "-", source)] = \
                 counts.get((cam, "events with no label", "-", source), 0) + 1
@@ -125,11 +135,18 @@ def export_report(project: Project, out_dir: Path) -> ReportResult:
     if any(e["time_unknown"] for e in events):
         checklist.append("some events have unknown capture times (counted separately)")
 
+    if empty_but_flagged:
+        checklist.append(
+            f"{len(empty_but_flagged)} event(s) where the model saw a person or vehicle were "
+            "marked empty by a reviewer and are counted as empty: event "
+            + ", ".join(str(i) for i in empty_but_flagged))
+
     archived = conn.execute(
-        "SELECT count(*) AS n FROM event WHERE review_state='archived_auto'").fetchone()["n"]
+        "SELECT count(*) AS n FROM event e WHERE e.review_state='archived_auto' "
+        f"AND {EVENT_REPORTABLE_SQL}").fetchone()["n"]
     restores = conn.execute(
-        "SELECT count(*) AS n FROM review_action WHERE action='restore_from_archive'"
-        ).fetchone()["n"]
+        "SELECT count(*) AS n FROM review_action ra JOIN event e ON e.id=ra.event_id "
+        f"WHERE ra.action='restore_from_archive' AND {EVENT_REPORTABLE_SQL}").fetchone()["n"]
 
     runs = conn.execute(
         "SELECT id, adapter, detector_json, classifier_json, params_json, is_mock "
@@ -160,6 +177,11 @@ def export_report(project: Project, out_dir: Path) -> ReportResult:
                         f"detector {det['name']} {det['version']}" + (
                             f"; classifier {cls['name']} {cls['version']}" if cls else ""),
                         f"mock={r['is_mock']}", r["params_json"]])
+        if checklist:
+            w.writerow([])
+            w.writerow(["checklist", "", "", "", ""])
+            for note in checklist:
+                w.writerow([note])
         w.writerow([])
         w.writerow([FOOTER])
         w.writerow([MULTI])
@@ -173,7 +195,9 @@ def export_report(project: Project, out_dir: Path) -> ReportResult:
         f"{html.escape(json.loads(r['detector_json'])['name'])} "
         f"{html.escape(json.loads(r['detector_json'])['version'])}, "
         f"params {html.escape(r['params_json'])}</li>" for r in runs)
-    check_html = "".join(f"<li>{html.escape(c)}</li>" for c in checklist)
+    check_html = "" if not checklist else (
+        "<h2>Checklist (missing or left-out data, not guessed)</h2><ul>"
+        + "".join(f"<li>{html.escape(c)}</li>" for c in checklist) + "</ul>")
     gap_s = f"{gap_seconds} s"
     html_path.write_text(f"""<!doctype html><html><head><meta charset="utf-8">
 <title>Vanam range report</title></head><body>
@@ -189,7 +213,7 @@ no person or vehicle images are included in any routine export.</p>
 <p>auto-archived events: {archived}; restores from archive: {restores}</p>
 <h2>Provenance</h2>
 <ul>{prov_html}</ul>
-{"<h2>Checklist (missing data, not guessed)</h2><ul>" + check_html + "</ul>" if checklist else ""}
+{check_html}
 <footer><p><b>{FOOTER}</b> {MULTI}</p></footer>
 </body></html>""", encoding="utf-8")
 

@@ -22,8 +22,10 @@ import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from vanam.batches import EVENT_REPORTABLE_SQL, REPORTABLE_SQL, report_notes
 from vanam.export.report import ExportError, _check_not_mock, _latest_grouping_run
 from vanam.project import Project
+from vanam.review import latest_decision
 
 PROFILE_VERSION = "1.0.2"
 SCHEMA_DIR = Path(__file__).parent / "schemas"
@@ -40,6 +42,8 @@ class CamtrapResult:
 
 def _obs_type(label: str) -> str:
     low = label.strip().lower()
+    if not low:
+        return "blank"
     if low in PERSON_VEHICLE:
         return PERSON_VEHICLE[low]
     if low.endswith(";human") or low == "human":
@@ -65,7 +69,7 @@ def export_camtrap_dp(project: Project, out_dir: Path) -> CamtrapResult:
         raise ExportError("no grouping run; run 'vanam group' first")
     _check_not_mock(conn, run["id"])
 
-    checklist: list[str] = []
+    checklist = report_notes(conn, run["id"])
     schemas = {t: json.loads((SCHEMA_DIR / f"{t}-table-schema.json").read_text())
                for t in ("deployments", "media", "observations")}
 
@@ -73,8 +77,10 @@ def export_camtrap_dp(project: Project, out_dir: Path) -> CamtrapResult:
     deployments = []
     for c in cameras:
         times = conn.execute(
-            "SELECT min(captured_utc) AS lo, max(captured_utc) AS hi FROM capture "
-            "WHERE camera_id=? AND captured_utc IS NOT NULL", (c["id"],)).fetchone()
+            "SELECT min(cap.captured_utc) AS lo, max(cap.captured_utc) AS hi FROM capture cap "
+            "JOIN import_batch b ON b.id=cap.batch_id "
+            f"WHERE cap.camera_id=? AND cap.captured_utc IS NOT NULL AND {REPORTABLE_SQL}",
+            (c["id"],)).fetchone()
         if c["lat"] is None or c["lon"] is None:
             checklist.append(f"camera {c['code']}: coordinates missing (required by "
                              "Camtrap DP) - set them with 'vanam camera add'")
@@ -90,7 +96,7 @@ def export_camtrap_dp(project: Project, out_dir: Path) -> CamtrapResult:
 
     events = conn.execute(
         "SELECT e.*, c.code AS camera_code FROM event e LEFT JOIN camera c ON "
-        "c.id=e.camera_id WHERE e.grouping_run_id=? ORDER BY e.id",
+        f"c.id=e.camera_id WHERE e.grouping_run_id=? AND {EVENT_REPORTABLE_SQL} ORDER BY e.id",
         (run["id"],)).fetchall()
 
     media_rows = []
@@ -99,6 +105,7 @@ def export_camtrap_dp(project: Project, out_dir: Path) -> CamtrapResult:
         "SELECT cap.id, cap.captured_utc, cap.captured_corrected_utc, cap.restricted, "
         "cam.code AS camera_code, m.stored_relpath, m.kind FROM capture cap "
         "JOIN media m ON m.id=cap.media_id LEFT JOIN camera cam ON cam.id=cap.camera_id "
+        f"JOIN import_batch b ON b.id=cap.batch_id WHERE {REPORTABLE_SQL} "
         "ORDER BY cap.id").fetchall()
     for cap in caps:
         media_ids[cap["id"]] = f"med-{cap['id']}"
@@ -132,7 +139,7 @@ def export_camtrap_dp(project: Project, out_dir: Path) -> CamtrapResult:
             "eventEnd": (event["end_utc"] or "").replace(" ", "T"),
             "observationLevel": "event",
             "observationType": _obs_type(label),
-            "scientificName": label,
+            "scientificName": label or None,
             "classificationMethod": method,
             "classifiedBy": by,
             "classificationTimestamp": (when or "").replace(" ", "T") or None,
@@ -143,23 +150,33 @@ def export_camtrap_dp(project: Project, out_dir: Path) -> CamtrapResult:
         if not e["start_utc"]:
             checklist.append(f"event {e['id']}: event times unknown - eventStart/End "
                              "left empty")
-        from vanam.review import _latest_action
-        actions = _latest_action(conn, e["id"])
-        if actions is not None and actions["action"] in ("accept", "correct"):
+        # A person's latest decision wins (D-074): an event marked empty is one human "blank", and
+        # a suggestion marked wrong is not exported.
+        actions = latest_decision(conn, e["id"])
+        rejected: set[int] = set()
+        if actions is not None:
+            rejected = {r[0] for r in conn.execute(
+                "SELECT suggestion_id FROM event_rejection WHERE review_action_id=?",
+                (actions["id"],))}
             reviewer = conn.execute("SELECT name FROM app_user WHERE id=?",
                                     (actions["user_id"],)).fetchone()
             rows = conn.execute(
                 "SELECT COALESCE(s.common_en, eo.free_text_label) AS label "
                 "FROM event_observation eo LEFT JOIN species s ON s.id=eo.species_id "
                 "WHERE eo.review_action_id=?", (actions["id"],)).fetchall()
+            if actions["action"] == "mark_empty":
+                add_obs(e, "", "human", reviewer["name"], None, actions["at"])
+                continue
             for r in rows:
                 if r["label"]:
                     add_obs(e, r["label"], "human", reviewer["name"], None, actions["at"])
         sugg = conn.execute(
-            "SELECT s.label, s.fused_score, mr.detector_json FROM event_suggestion s "
+            "SELECT s.id, s.label, s.fused_score, mr.detector_json FROM event_suggestion s "
             "JOIN model_run mr ON mr.id=s.model_run_id WHERE s.event_id=? "
             "ORDER BY s.rank", (e["id"],)).fetchall()
         for srow in sugg:
+            if srow["id"] in rejected:
+                continue
             det = json.loads(srow["detector_json"])
             add_obs(e, srow["label"], "machine",
                     f"{det['name']} {det['version']}", srow["fused_score"], None)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import json
 
 import pytest
@@ -168,3 +169,176 @@ def test_camtrap_undo_does_not_resurrect_human_label(exportenv, tmp_path):
     undo_last(exportenv, 1, user_id=1)
     out = export_camtrap_dp(exportenv, tmp_path / 'out')
     assert 'undone-label' not in (out.out_dir / 'observations.csv').read_text()
+
+
+# --- the ranger's latest decision wins (D-074) ---------------------------------------------------
+
+def _rows(csv_path):
+    """{(section, label, source): count} of the counting part of the report."""
+    out = {}
+    with csv_path.open(encoding="utf-8", newline="") as f:
+        for row in csv.reader(f):
+            if not row:
+                break
+            if row[0] != "camera":
+                out[tuple(row[1:4])] = out.get(tuple(row[1:4]), 0) + int(row[4])
+    return out
+
+
+def _deer_event(project, tmp_path):
+    """One event with the machine suggestions deer (rank 1) and gaur (rank 2)."""
+    run = _nonmock_run(project)
+    cap = add_capture(project, utc=ts(0))
+    add_detection(project, cap, "animal", 0.9, labels=[("deer", 0.8), ("gaur", 0.6)],
+                  model_run_id=run)
+    fuse_events(project, group_events(project).run_id)
+    return project.conn.execute("SELECT id FROM event").fetchone()[0]
+
+
+SPECIES = "detection events by label"
+MACHINE_DEER = (SPECIES, "deer", "machine")
+EMPTY = ("events marked empty", "-", "human")
+NO_LABEL = ("events with no label", "-", "human")
+
+
+def _suggestion(project, label):
+    return project.conn.execute("SELECT id FROM event_suggestion WHERE label=?",
+                                (label,)).fetchone()[0]
+
+
+def test_report_uses_the_machine_label_only_until_someone_decides(exportenv, tmp_path):
+    from vanam.review import undo_last
+
+    eid = _deer_event(exportenv, tmp_path)
+
+    def report():
+        return _rows(export_report(exportenv, tmp_path / "r").csv_path)
+    assert report() == {MACHINE_DEER: 1}
+    record_review(exportenv, eid, "mark_empty", user_id=1)
+    assert report() == {EMPTY: 1}
+    undo_last(exportenv, eid, user_id=1)
+    assert report() == {MACHINE_DEER: 1}
+    record_review(exportenv, eid, "reject", user_id=1,
+                  rejected_suggestion_ids=[_suggestion(exportenv, "deer")])
+    assert report() == {NO_LABEL: 1}                 # not the next machine guess either
+    record_review(exportenv, eid, "correct", user_id=1, labels=["sambar deer"])
+    assert report() == {(SPECIES, "sambar deer", "human"): 1}
+
+
+@pytest.mark.parametrize("first,expected", [
+    ("mark_empty", {EMPTY: 1}), ("accept", {(SPECIES, "deer", "human"): 1})])
+def test_skipping_later_does_not_bring_the_machine_label_back(
+        exportenv, tmp_path, first, expected):
+    eid = _deer_event(exportenv, tmp_path)
+    record_review(exportenv, eid, first, user_id=1,
+                  labels=["deer"] if first == "accept" else None)
+    record_review(exportenv, eid, "skip", user_id=1)
+    assert _rows(export_report(exportenv, tmp_path / "r").csv_path) == expected
+
+
+def test_skip_alone_is_not_a_decision(exportenv, tmp_path):
+    record_review(exportenv, _deer_event(exportenv, tmp_path), "skip", user_id=1)
+    assert _rows(export_report(exportenv, tmp_path / "r").csv_path) == {MACHINE_DEER: 1}
+
+
+def test_person_event_marked_empty_is_not_counted_but_is_pointed_out(exportenv, tmp_path):
+    run = _nonmock_run(exportenv)
+    cap = add_capture(exportenv, utc=ts(0))
+    add_detection(exportenv, cap, "person", 0.9, model_run_id=run)
+    add_detection(exportenv, cap, "animal", 0.9, labels=[("deer", 0.9)], model_run_id=run)
+    fuse_events(exportenv, group_events(exportenv).run_id)
+    record_review(exportenv, 1, "mark_empty", user_id=1)
+    res = export_report(exportenv, tmp_path / "r")
+    assert _rows(res.csv_path) == {EMPTY: 1}
+    note = [c for c in res.checklist if "marked empty" in c]
+    assert len(note) == 1 and note[0].startswith("1 event")
+    assert note[0] in res.csv_path.read_text(encoding="utf-8")
+
+
+def test_camtrap_follows_the_latest_decision(exportenv, tmp_path):
+    from vanam.export.camtrap_dp import export_camtrap_dp
+
+    exportenv.conn.execute("UPDATE camera SET lat=12.9, lon=80.2 WHERE code='C1'")
+    eid = _deer_event(exportenv, tmp_path)
+
+    def observed():
+        res = export_camtrap_dp(exportenv, tmp_path / "c")
+        assert res.validation_errors == []
+        with (res.out_dir / "observations.csv").open(encoding="utf-8", newline="") as f:
+            return [(r["observationType"], r["scientificName"], r["classificationMethod"])
+                    for r in csv.DictReader(f)]
+    record_review(exportenv, eid, "reject", user_id=1,
+                  rejected_suggestion_ids=[_suggestion(exportenv, "deer")])
+    assert observed() == [("animal", "gaur", "machine")]
+    record_review(exportenv, eid, "mark_empty", user_id=1)
+    assert observed() == [("blank", "", "human")]
+
+
+# --- partial imports stay out until acknowledged (D-075) -----------------------------------------
+
+@pytest.fixture
+def two_batches(exportenv):
+    """Batch 1 is complete (deer); batch 2 is not (gaur, an hour later)."""
+    exportenv.conn.execute("UPDATE camera SET lat=12.9, lon=80.2 WHERE code='C1'")
+    exportenv.conn.execute("INSERT INTO import_batch(started_at, source_label, status) "
+                           "VALUES (?, 'card 2', 'partial')", (now_utc(),))
+    run = _nonmock_run(exportenv)
+    for i, label in enumerate(("deer", "gaur"), 1):
+        cap = add_capture(exportenv, utc=ts(3600 * i))
+        exportenv.conn.execute("UPDATE capture SET batch_id=? WHERE id=?", (i, cap))
+        add_detection(exportenv, cap, "animal", 0.9, labels=[(label, 0.9)], model_run_id=run)
+    fuse_events(exportenv, group_events(exportenv).run_id)
+    return exportenv
+
+
+@pytest.mark.parametrize("status", ["partial", "interrupted", "running", "failed"])
+def test_unfinished_import_is_left_out_and_named(two_batches, tmp_path, status):
+    two_batches.conn.execute("UPDATE import_batch SET status=? WHERE id=2", (status,))
+    res = export_report(two_batches, tmp_path / "r")
+    assert _rows(res.csv_path) == {MACHINE_DEER: 1}
+    note = [c for c in res.checklist if "import 2" in c]
+    assert len(note) == 1 and "1 event" in note[0] and "acknowledge" in note[0]
+    assert note[0] in res.csv_path.read_text(encoding="utf-8")
+
+
+def test_acknowledged_partial_import_is_counted_and_flagged(two_batches, tmp_path):
+    from vanam.batches import acknowledge_batch
+
+    add_user(two_batches, "oviya", "range_officer", "oviya-password-1")
+    acknowledge_batch(two_batches, 2, 2, "t")
+    res = export_report(two_batches, tmp_path / "r")
+    assert _rows(res.csv_path) == {MACHINE_DEER: 1, (SPECIES, "gaur", "machine"): 1}
+    assert any("import 2" in c and "acknowledged" in c for c in res.checklist)
+
+
+def test_event_shared_with_a_partial_import_is_left_out(exportenv, tmp_path):
+    exportenv.conn.execute("INSERT INTO import_batch(started_at, status) VALUES (?, 'partial')",
+                           (now_utc(),))
+    run = _nonmock_run(exportenv)
+    for batch, second in ((1, 0), (2, 10)):
+        cap = add_capture(exportenv, utc=ts(second))
+        exportenv.conn.execute("UPDATE capture SET batch_id=? WHERE id=?", (batch, cap))
+        add_detection(exportenv, cap, "animal", 0.9, labels=[("deer", 0.9)], model_run_id=run)
+    fuse_events(exportenv, group_events(exportenv).run_id)
+    assert exportenv.conn.execute("SELECT count(*) FROM event").fetchone()[0] == 1
+    assert _rows(export_report(exportenv, tmp_path / "r").csv_path) == {}
+
+
+def test_archive_stats_leave_out_partial_imports(two_batches, tmp_path):
+    two_batches.conn.execute("UPDATE event SET review_state='archived_auto'")
+    text = export_report(two_batches, tmp_path / "r").csv_path.read_text(encoding="utf-8")
+    assert "auto-archived events,,,,1" in text
+
+
+def test_camtrap_leaves_out_partial_imports(two_batches, tmp_path):
+    from vanam.export.camtrap_dp import export_camtrap_dp
+
+    res = export_camtrap_dp(two_batches, tmp_path / "c")
+    obs = (res.out_dir / "observations.csv").read_text(encoding="utf-8")
+    assert "deer" in obs and "gaur" not in obs
+    media = (res.out_dir / "media.csv").read_text(encoding="utf-8")
+    assert "med-1" in media and "med-2" not in media
+    with (res.out_dir / "deployments.csv").open(encoding="utf-8", newline="") as f:
+        row = next(csv.DictReader(f))
+    assert row["deploymentStart"] == row["deploymentEnd"]    # only batch 1's capture
+    assert any("import 2" in c for c in res.checklist)
