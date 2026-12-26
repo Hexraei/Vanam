@@ -211,3 +211,35 @@ class AckIn(BaseModel):
 
     reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1,
                                              max_length=500)]
+
+
+# --- review: history and queue counts --------------------------------------------------------
+
+class HistoryItem(BaseModel):
+    id: int
+    kind: Literal["accept", "reject", "correct", "skip", "mark_empty", "restore_from_archive",
+                  "undo", "second_review"]
+    at: str  # UTC ISO
+    by: str  # the person's name in the app, never a login id or a path
+    labels: list[str]
+    rejected: list[str]
+    note: str | None
+    undone: bool  # a later undo took this one back
+    undoes_id: int | None  # for kind "undo": the action it took back
+    agrees: bool | None = None  # for kind "second_review": agrees with the first reviewer
+
+
+class HistoryOut(BaseModel):
+    items: list[HistoryItem]
+
+
+class QueueCounts(BaseModel):
+    """Events by state, for this role (and camera). `restricted_waiting` is null unless the role
+    may see restricted events: a number for anyone else would show what the queue hides."""
+
+    pending: int
+    skipped: int
+    needs_label: int
+    decided: int
+    second_review: int
+    restricted_waiting: int | None

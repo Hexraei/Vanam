@@ -9,10 +9,11 @@ from __future__ import annotations
 import json
 import sqlite3
 from dataclasses import asdict
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 from vanam.review import (
     ReviewError,
@@ -20,15 +21,19 @@ from vanam.review import (
     event_is_restricted,
     events_as_queue,
     may_view_restricted,
+    queue_count,
     queue_events,
     queue_ids,
     record_review,
+    restricted_waiting,
     undo_last,
 )
 from vanam.second_review import awaiting_second_review, record_second_review
-from vanam.species import label_view
+from vanam.species import canonical_key, label_view
 from vanam.web.api.decisions import resolve_decision
 from vanam.web.api.deps import require_csrf, require_user, web_of
+from vanam.web.api.media import event_photos_hidden
+from vanam.web.api.schemas import HistoryItem, HistoryOut, QueueCounts
 from vanam.web.session import WebApp
 
 router = APIRouter()
@@ -38,12 +43,16 @@ def _lang(user: sqlite3.Row) -> str:
     return user["ui_lang"] if "ui_lang" in user.keys() else "en"
 
 
-def _visible_event(web: WebApp, user: sqlite3.Row, event_id: int) -> sqlite3.Row:
+def _visible_event(web: WebApp, user: sqlite3.Row, event_id: int, *,
+                   write: bool = False) -> sqlite3.Row:
+    """The event, or 404 (the same answer as an id that does not exist). Reading hides
+    restricted events; writing also needs every photo to be one this caller may open (D-130)."""
     e = web.conn.execute(
         """SELECT e.*, c.code AS camera_code FROM event e
            LEFT JOIN camera c ON c.id = e.camera_id WHERE e.id=?""", (event_id,)).fetchone()
     if e is None or (not may_view_restricted(user["role"])
-                     and event_is_restricted(web.conn, event_id)):
+                     and event_is_restricted(web.conn, event_id)) or (
+            write and event_photos_hidden(web.conn, user["role"], event_id)):
         raise HTTPException(status_code=404, detail="event not found")
     return e
 
@@ -115,7 +124,8 @@ def _standing(web: WebApp, event_id: int) -> dict | None:
         "SELECT COALESCE(s.scientific_name, eo.free_text_label) FROM event_observation eo "
         "LEFT JOIN species s ON s.id = eo.species_id WHERE eo.review_action_id=? ORDER BY eo.id",
         (action["id"],))]
-    return {"id": action["id"], "action": action["action"], "labels": labels}
+    return {"id": action["id"], "action": action["action"], "labels": labels,
+            "note": action["note"]}
 
 
 def _second_review_ids(web: WebApp, user: sqlite3.Row) -> list[int]:
@@ -142,6 +152,7 @@ def queue_rows(web: WebApp, user: sqlite3.Row, items: list, *, blind: bool = Fal
         rows.append({
             "event_id": it.event_id, "priority": it.priority_class, "start_utc": it.start_utc,
             "camera": it.camera_code, "chips": chips, "thumb_frame_id": it.thumb_frame_id,
+            "photo_count": it.photo_count,
             "top": (_view(views, web, it.top_label, lang)
                     if it.top_label and not blind else None)})
     return rows
@@ -179,6 +190,58 @@ def queue(request: Request, state: str = "pending", camera: str | None = None,
     return queue_rows(web, user, page, blind=blind)
 
 
+@router.get("/queue/counts")
+def queue_counts(request: Request, camera: str | None = None,
+                 user: sqlite3.Row = Depends(require_user)) -> QueueCounts:  # noqa: B008
+    web = web_of(request)
+    role = user["role"]
+    n = {state: queue_count(web.project, state=state, role=role, camera=camera)
+         for state in ("pending", "skipped", "needs_label", "decided")}
+    second = len(events_as_queue(web.project, awaiting_second_review(
+        web.project, user_id=user["id"]), role=role, camera=camera))
+    waiting = restricted_waiting(web.project, camera=camera) if may_view_restricted(role) else None
+    return QueueCounts(**n, second_review=second, restricted_waiting=waiting)
+
+
+def _suggestion_models(web: WebApp, event_id: int) -> dict[int, dict]:
+    """The classifier behind each suggestion's run: name, version, mock or not. Nothing else of
+    the run is passed on (its JSON can hold file locations)."""
+    out: dict[int, dict] = {}
+    for r in web.conn.execute(
+            "SELECT DISTINCT r.id, r.classifier_json, r.is_mock FROM event_suggestion s "
+            "JOIN model_run r ON r.id = s.model_run_id WHERE s.event_id=?", (event_id,)):
+        try:
+            info = json.loads(r["classifier_json"]) if r["classifier_json"] else {}
+        except ValueError:
+            info = {}
+        name, version = info.get("name"), info.get("version")
+        out[r["id"]] = {"name": name if isinstance(name, str) else None,
+                        "version": version if isinstance(version, str) else None,
+                        "is_mock": bool(r["is_mock"])}
+    return out
+
+
+def _frames_agree(web: WebApp, frames: list[dict]) -> bool | None:
+    """Whether every photo's best animal box got the same top species. None when fewer than
+    two photos were classified: one photo cannot agree with itself."""
+    tops = []
+    for f in frames:
+        row = web.conn.execute(
+            "SELECT cl.label FROM detection d JOIN classification cl ON cl.detection_id = d.id "
+            "AND cl.rank = 1 WHERE d.frame_id=? AND d.category='animal' "
+            "ORDER BY d.model_run_id DESC, d.conf DESC LIMIT 1", (f["id"],)).fetchone()
+        if row:
+            tops.append(canonical_key(row[0]))
+    return len(set(tops)) == 1 if len(tops) >= 2 else None
+
+
+def _visit(ids: list[int], event_id: int) -> tuple[int | None, int | None]:
+    """'Visit N of M': this event's place among the events waiting in the same list."""
+    if event_id not in ids:
+        return None, None
+    return ids.index(event_id) + 1, len(ids)
+
+
 @router.get("/events/{event_id}")
 def event_detail(event_id: int, request: Request, mode: str = "review",
                  camera: str | None = None,
@@ -190,35 +253,96 @@ def event_detail(event_id: int, request: Request, mode: str = "review",
     frames = _frames(web, event_id)
     blind = not frames
     lang = _lang(user)
+    can_decide = not event_photos_hidden(web.conn, user["role"], event_id)
     if mode == "second_review":
         # Blind: no model suggestions, no first-reviewer labels, not even accepted vs
         # corrected. Next moves forward through the sample and ends (no loop on Skip).
+        ids = _second_review_ids(web, user)
+        number, total = _visit(ids, event_id)
         return {
             "id": e["id"], "priority": e["priority_class"], "camera": e["camera_code"],
             "start_utc": e["start_utc"], "end_utc": e["end_utc"],
             "chips": ["second_review_chip", *_chips(web, e, blind)], "blind": blind,
             "frames": frames, "suggestions": [], "standing": None,
-            "next_event_id": _after(_second_review_ids(web, user), event_id, wrap=False),
-            "mode": "second_review",
+            "next_event_id": _after(ids, event_id, wrap=False),
+            "mode": "second_review", "can_decide": can_decide,
+            "visit_number": number, "visit_total": total, "frames_agree": None,
         }
+    models = _suggestion_models(web, event_id)
     suggestions = [
         {"id": s["id"], "rank": s["rank"], "score": round(float(s["fused_score"]), 4),
-         "label": asdict(label_view(web.conn, s["label"], lang))}
+         "label": asdict(label_view(web.conn, s["label"], lang)),
+         "model": models.get(s["model_run_id"])}
         for s in web.conn.execute(
-            "SELECT id, rank, label, fused_score FROM event_suggestion WHERE event_id=? "
-            "ORDER BY rank", (event_id,))]
+            "SELECT id, rank, label, fused_score, model_run_id FROM event_suggestion "
+            "WHERE event_id=? ORDER BY rank", (event_id,))]
+    pending = queue_ids(web.project, role=user["role"], camera=camera)
+    state = e["review_state"]
+    # Position among the events waiting in the same list; none once the event is decided.
+    waiting = pending if state == "pending" else (
+        queue_ids(web.project, state="skipped", role=user["role"], camera=camera)
+        if state == "skipped" else [])
+    number, total = _visit(waiting, event_id)
     return {
         "id": e["id"], "priority": e["priority_class"], "camera": e["camera_code"],
         "start_utc": e["start_utc"], "end_utc": e["end_utc"],
         "review_state": e["review_state"], "chips": _chips(web, e, blind), "blind": blind,
         "frames": frames, "suggestions": suggestions, "standing": _standing(web, event_id),
-        "next_event_id": _next_event_id(web, user, event_id, camera), "mode": "review",
+        "next_event_id": _after(pending, event_id, wrap=True), "mode": "review",
+        "can_decide": can_decide, "visit_number": number, "visit_total": total,
+        "frames_agree": _frames_agree(web, frames),
     }
+
+
+@router.get("/events/{event_id}/history")
+def event_history(event_id: int, request: Request,
+                  user: sqlite3.Row = Depends(require_user)) -> HistoryOut:  # noqa: B008
+    """Everything done to the event, oldest first. An event waiting for this person's blind
+    second review answers 404: its history would show them the first reviewer's labels."""
+    web = web_of(request)
+    _visible_event(web, user, event_id)
+    if event_id in awaiting_second_review(web.project, user_id=user["id"]):
+        raise HTTPException(status_code=404, detail="event not found")
+    items: list[HistoryItem] = []
+    for a in web.conn.execute(
+            "SELECT ra.id, ra.action, ra.at, ra.note, ra.supersedes_id, u.name AS by, "
+            "EXISTS (SELECT 1 FROM review_action n WHERE n.supersedes_id = ra.id) AS undone "
+            "FROM review_action ra JOIN app_user u ON u.id = ra.user_id "
+            "WHERE ra.event_id=? ORDER BY ra.id", (event_id,)).fetchall():
+        labels = [r[0] for r in web.conn.execute(
+            "SELECT COALESCE(s.scientific_name, eo.free_text_label) FROM event_observation eo "
+            "LEFT JOIN species s ON s.id = eo.species_id WHERE eo.review_action_id=? "
+            "ORDER BY eo.id", (a["id"],))]
+        rejected = [r[0] for r in web.conn.execute(
+            "SELECT COALESCE(s.scientific_name, er.free_text_label) FROM event_rejection er "
+            "LEFT JOIN species s ON s.id = er.species_id WHERE er.review_action_id=? "
+            "ORDER BY er.id", (a["id"],))]
+        marker = a["supersedes_id"] is not None
+        items.append(HistoryItem(
+            id=a["id"], kind="undo" if marker else a["action"], at=a["at"], by=a["by"],
+            labels=labels, rejected=rejected, note=None if marker else a["note"],
+            undone=bool(a["undone"]), undoes_id=a["supersedes_id"]))
+    for r in web.conn.execute(
+            "SELECT sr.id, sr.at, sr.labels_json, sr.agrees, u.name AS by FROM second_review sr "
+            "JOIN app_user u ON u.id = sr.reviewer_id WHERE sr.event_id=? ORDER BY sr.id",
+            (event_id,)).fetchall():
+        items.append(HistoryItem(
+            id=r["id"], kind="second_review", at=r["at"], by=r["by"],
+            labels=list(json.loads(r["labels_json"])), rejected=[], note=None, undone=False,
+            undoes_id=None, agrees=bool(r["agrees"])))
+    items.sort(key=lambda i: i.at)  # stable: same second keeps actions before second reviews
+    return HistoryOut(items=items)
+
+
+NOTE_MAX = 500
 
 
 class DecisionBody(BaseModel):
     kind: str
     labels: list[str] = Field(default_factory=list)
+    # Free text kept with the decision, forever (history is append-only): trimmed, at most 500.
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=NOTE_MAX)] | None = (
+        None)
     wrong_ids: list[int] = Field(default_factory=list)
     counts: dict[str, int] | None = None
     detection_id: int | None = None
@@ -242,7 +366,7 @@ def _error(status: int, message: str) -> JSONResponse:
 def decision(event_id: int, body: DecisionBody, request: Request, camera: str | None = None,
              user: sqlite3.Row = Depends(require_csrf)) -> dict | JSONResponse:  # noqa: B008
     web = web_of(request)
-    _visible_event(web, user, event_id)
+    _visible_event(web, user, event_id, write=True)
     if _changed(web, event_id, body, "expected_action_id"):
         return _error(409, "this event changed since you opened it; it has been reloaded")
     next_id = _next_event_id(web, user, event_id, camera)
@@ -256,6 +380,7 @@ def decision(event_id: int, body: DecisionBody, request: Request, camera: str | 
         action_id = record_review(
             web.project, event_id, action, user_id=user["id"], labels=labels,
             rejected_suggestion_ids=rejected or None, detection_id=body.detection_id,
+            note=body.note or None,
             counts=body.counts if action in ("accept", "correct") else None,
             actor=f"web:{user['name']}")
     except ReviewError as exc:
@@ -271,7 +396,7 @@ class UndoBody(BaseModel):
 def undo(event_id: int, request: Request, body: UndoBody | None = None,
          user: sqlite3.Row = Depends(require_csrf)) -> dict | JSONResponse:  # noqa: B008
     web = web_of(request)
-    _visible_event(web, user, event_id)
+    _visible_event(web, user, event_id, write=True)
     if body is not None and _changed(web, event_id, body, "action_id"):
         return _error(409, "someone changed this event since; nothing was undone")
     try:
@@ -291,7 +416,7 @@ def second_review(event_id: int, body: SecondReviewBody, request: Request,
                   user: sqlite3.Row = Depends(require_csrf),  # noqa: B008
                   ) -> dict | JSONResponse:
     web = web_of(request)
-    _visible_event(web, user, event_id)
+    _visible_event(web, user, event_id, write=True)
     labels = [x.strip() for x in body.labels if x.strip()]
     if not labels:
         return _error(400, "pick at least one species")

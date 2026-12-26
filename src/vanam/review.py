@@ -42,6 +42,7 @@ class QueueItem:
     top_label: str | None
     top_score: float | None
     thumb_frame_id: int | None = None
+    photo_count: int = 0
 
 
 def active_run_id(conn: sqlite3.Connection) -> int | None:
@@ -49,7 +50,7 @@ def active_run_id(conn: sqlite3.Connection) -> int | None:
     return row[0] if row else None
 
 
-QUEUE_STATES = ("pending", "skipped")
+QUEUE_STATES = ("pending", "skipped", "needs_label", "decided")
 
 
 # One definition of "restricted", used per event and inside the batched queue queries:
@@ -65,7 +66,9 @@ _QUEUE_SELECT = """SELECT e.*, c.code AS camera_code,
     (SELECT s.fused_score FROM event_suggestion s WHERE s.event_id = e.id
      ORDER BY s.rank LIMIT 1) AS top_score,
     (SELECT min(f.id) FROM event_capture ec2 JOIN capture c2 ON c2.id = ec2.capture_id
-     JOIN frame f ON f.media_id = c2.media_id WHERE ec2.event_id = e.id) AS thumb_frame_id
+     JOIN frame f ON f.media_id = c2.media_id WHERE ec2.event_id = e.id) AS thumb_frame_id,
+    (SELECT count(DISTINCT f3.id) FROM event_capture ec3 JOIN capture c3 ON c3.id = ec3.capture_id
+     JOIN frame f3 ON f3.media_id = c3.media_id WHERE ec3.event_id = e.id) AS photo_count
     FROM event e LEFT JOIN camera c ON c.id = e.camera_id"""
 
 
@@ -87,9 +90,9 @@ def queue_events(proj: Project, *, state: str = "pending", role: str | None = No
     if state not in QUEUE_STATES:
         raise ReviewError(f"unknown queue state {state!r}")
     rows = proj.conn.execute(
-        f"""{_QUEUE_SELECT} {_queue_where()}
+        f"""{_QUEUE_SELECT} {_queue_where(state)}
             ORDER BY {PRIORITY_ORDER}, e.start_utc IS NULL, e.start_utc, e.id""",
-        _queue_args(proj, state, role, camera)).fetchall()
+        _queue_args(proj, role, camera)).fetchall()
     return [_queue_item(r) for r in rows]
 
 
@@ -100,20 +103,42 @@ def queue_ids(proj: Project, *, state: str = "pending", role: str | None = None,
         raise ReviewError(f"unknown queue state {state!r}")
     return [r[0] for r in proj.conn.execute(
         f"""SELECT e.id FROM event e LEFT JOIN camera c ON c.id = e.camera_id
-            {_queue_where()}
+            {_queue_where(state)}
             ORDER BY {PRIORITY_ORDER}, e.start_utc IS NULL, e.start_utc, e.id""",
-        _queue_args(proj, state, role, camera))]
+        _queue_args(proj, role, camera))]
 
 
-def _queue_where() -> str:
-    return f"""WHERE e.grouping_run_id = ? AND e.review_state = ?
+def _queue_where(state: str) -> str:
+    return f"""WHERE e.grouping_run_id = ? AND {_STATE_SQL[state]}
                  AND (? IS NULL OR c.code = ?) AND (? = 0 OR NOT {RESTRICTED_SQL})"""
 
 
-def _queue_args(proj: Project, state: str, role: str | None, camera: str | None) -> tuple:
+def _queue_args(proj: Project, role: str | None, camera: str | None) -> tuple:
     hide = 0 if may_view_restricted(role) else 1
     # No active run: -1 matches nothing.
-    return (active_run_id(proj.conn) or -1, state, camera, camera, hide)
+    return (active_run_id(proj.conn) or -1, camera, camera, hide)
+
+
+def queue_count(proj: Project, *, state: str = "pending", role: str | None = None,
+                camera: str | None = None) -> int:
+    """How many events queue_ids would list, without building the list."""
+    if state not in QUEUE_STATES:
+        raise ReviewError(f"unknown queue state {state!r}")
+    row = proj.conn.execute(
+        f"SELECT count(*) FROM event e LEFT JOIN camera c ON c.id = e.camera_id "
+        f"{_queue_where(state)}", _queue_args(proj, role, camera)).fetchone()
+    return int(row[0])
+
+
+def restricted_waiting(proj: Project, *, camera: str | None = None) -> int:
+    """Pending events that are restricted (person/vehicle). Only for callers who may view
+    them: a count for anyone else would reveal what the queue hides."""
+    row = proj.conn.execute(
+        f"SELECT count(*) FROM event e LEFT JOIN camera c ON c.id = e.camera_id "
+        f"WHERE e.grouping_run_id = ? AND {_STATE_SQL['pending']} "
+        f"AND (? IS NULL OR c.code = ?) AND {RESTRICTED_SQL}",
+        (active_run_id(proj.conn) or -1, camera, camera)).fetchone()
+    return int(row[0])
 
 
 def events_as_queue(proj: Project, event_ids: list[int], *, role: str | None = None,
@@ -139,7 +164,7 @@ def _queue_item(r: sqlite3.Row) -> QueueItem:
         has_person=bool(r["has_person"]), has_vehicle=bool(r["has_vehicle"]),
         analysis_coverage=r["analysis_coverage"],
         top_label=r["top_label"], top_score=r["top_score"],
-        thumb_frame_id=r["thumb_frame_id"])
+        thumb_frame_id=r["thumb_frame_id"], photo_count=r["photo_count"] or 0)
 
 
 def _latest_action(conn: sqlite3.Connection, event_id: int) -> sqlite3.Row | None:
@@ -166,6 +191,19 @@ def latest_decision(conn: sqlite3.Connection, event_id: int) -> sqlite3.Row | No
     return conn.execute(
         f"SELECT * FROM review_action WHERE id = (SELECT {LATEST_DECISION_ID_SQL} "
         "FROM event e WHERE e.id = ?)", (event_id,)).fetchone()
+
+
+# Each queue state as a condition on the event (`e`). needs_label and decided never overlap:
+# the first is a standing Reject ("can't tell", no species yet), the second any other answer.
+_LATEST_DECISION_ACTION = (
+    f"(SELECT ra2.action FROM review_action ra2 WHERE ra2.id = {LATEST_DECISION_ID_SQL})")
+_STATE_SQL = {
+    "pending": "e.review_state = 'pending'",
+    "skipped": "e.review_state = 'skipped'",
+    "needs_label": f"e.review_state = 'corrected' AND {_LATEST_DECISION_ACTION} = 'reject'",
+    "decided": f"e.review_state IN ('accepted', 'corrected') "
+               f"AND {_LATEST_DECISION_ACTION} IN ('accept', 'correct', 'mark_empty')",
+}
 
 
 def _refresh_state(conn: sqlite3.Connection, event_id: int) -> str:

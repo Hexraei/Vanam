@@ -1178,3 +1178,70 @@ Date: 2026-12-26 (build decision, for the owner to confirm)
   includes the bundle and leaves out node folders, `frontend/`, `demo-data/`, test output and local
   tool folders. Sdist 1.3 MB, wheel 0.65 MB.
 - `demo-data/` is not in the sdist. No test or source file reads it.
+
+## D-130: A decision needs photos the caller may open
+
+Date: 2026-12-26 (build decision, for the owner to confirm)
+
+- Decision, undo, second-review and the two grid routes (decide, undo) answer 404, the same as an
+  id that does not exist, for an event the caller could not see every photo of: restricted
+  person/vehicle events, and events with a photo no real model has checked yet (D-065). Before
+  this the page showed a neutral tile but the server still saved the decision.
+- An event with no photos at all hides nothing (only Skip is possible there anyway). Roles that
+  may view restricted imagery (protection, range_officer, admin) are never refused by this rule.
+- `GET /api/events/{id}` gains `can_decide` (true when the caller could open every photo), in
+  both review and second-review mode. Reading an event is unchanged: only restricted events 404.
+
+## D-131: A note kept with the decision
+
+Date: 2026-12-26 (build decision, for the owner to confirm)
+
+- `POST /api/events/{id}/decision` takes an optional `note`: trimmed, at most 500 characters (more
+  is a 422), blank is stored as nothing. It goes into the existing `review_action.note` column, so
+  there is no migration and the append-only triggers still apply: a note is never edited. The
+  standing decision in the event detail carries it as `standing.note`.
+
+## D-132: Event history
+
+Date: 2026-12-26 (build decision, for the owner to confirm)
+
+- `GET /api/events/{id}/history` lists every action on the event, oldest first: decisions, undo
+  markers (`kind: "undo"`, `undoes_id`) and second reviews. Each has the person's name in the app,
+  time, labels, rejected labels, note, and whether a later undo took it back. No paths, no user id.
+- Same visibility as reading the event (restricted: 404 for rangers). It also answers 404 to a
+  person whose blind second review of that event is still waiting, because the history would show
+  them the first reviewer's labels.
+
+## D-133: Queue states 'needs a label' and 'decided', and counts
+
+Date: 2026-12-26 (build decision, for the owner to confirm)
+
+- `GET /api/queue?state=needs_label` lists events whose standing decision is a Reject (can't tell,
+  no species yet). `state=decided` lists those whose standing decision is accept, correct or mark
+  empty. The two never overlap; skipped and pending are as before.
+- `GET /api/queue/counts[?camera=]` returns `pending`, `skipped`, `needs_label`, `decided`,
+  `second_review` and `restricted_waiting` for the caller's role. `restricted_waiting` (pending
+  person/vehicle events) is null for roles that may not view them: a number would reveal what the
+  queue hides.
+
+## D-134: 'All frames agree'
+
+- Event detail gains `frames_agree`: true when every photo's best animal box got the same top
+  species, false when they differ, null with fewer than two classified photos and in blind second
+  review. It is a model output, not a statement that the species is right.
+
+## D-135: Model name on suggestions
+
+- Each suggestion gains `model: {name, version, is_mock}` taken from the classifier of the run
+  that made it (null fields if the run did not record them). Nothing else of the run is sent.
+
+## D-136: 'Visit N of M'
+
+- Event detail gains `visit_number` and `visit_total`: the event's place among the events waiting
+  in the same list (pending, or skipped for a skipped event; the second-review sample in that
+  mode), for the same role and camera filter. Null once the event is decided or not in the list.
+  Here a "visit" is a detection event, as everywhere else in the app.
+
+## D-137: Photo count on queue rows
+
+- Queue and grid rows gain `photo_count`: the number of distinct photos (frames) in the event.

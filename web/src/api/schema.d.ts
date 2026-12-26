@@ -38,6 +38,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/events/{event_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Event History
+         * @description Everything done to the event, oldest first. An event waiting for this person's blind
+         *     second review answers 404: its history would show them the first reviewer's labels.
+         */
+        get: operations["event_history_api_events__event_id__history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/events/{event_id}/second-review": {
         parameters: {
             query?: never;
@@ -511,6 +532,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/queue/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Queue Counts */
+        get: operations["queue_counts_api_queue_counts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/session": {
         parameters: {
             query?: never;
@@ -746,6 +784,8 @@ export interface components {
             kind: string;
             /** Labels */
             labels?: string[];
+            /** Note */
+            note?: string | null;
             /** Wrong Ids */
             wrong_ids?: number[];
         };
@@ -753,6 +793,37 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** HistoryItem */
+        HistoryItem: {
+            /** Agrees */
+            agrees?: boolean | null;
+            /** At */
+            at: string;
+            /** By */
+            by: string;
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "accept" | "reject" | "correct" | "skip" | "mark_empty" | "restore_from_archive" | "undo" | "second_review";
+            /** Labels */
+            labels: string[];
+            /** Note */
+            note: string | null;
+            /** Rejected */
+            rejected: string[];
+            /** Undoes Id */
+            undoes_id: number | null;
+            /** Undone */
+            undone: boolean;
+        };
+        /** HistoryOut */
+        HistoryOut: {
+            /** Items */
+            items: components["schemas"]["HistoryItem"][];
         };
         /** HomeOut */
         HomeOut: {
@@ -906,6 +977,25 @@ export interface components {
              * @enum {string}
              */
             state: "copy_failed" | "hash_mismatch" | "source_changed" | "source_unreadable" | "skipped_type";
+        };
+        /**
+         * QueueCounts
+         * @description Events by state, for this role (and camera). `restricted_waiting` is null unless the role
+         *     may see restricted events: a number for anyone else would show what the queue hides.
+         */
+        QueueCounts: {
+            /** Decided */
+            decided: number;
+            /** Needs Label */
+            needs_label: number;
+            /** Pending */
+            pending: number;
+            /** Restricted Waiting */
+            restricted_waiting: number | null;
+            /** Second Review */
+            second_review: number;
+            /** Skipped */
+            skipped: number;
         };
         /** RecheckSummary */
         RecheckSummary: {
@@ -1138,6 +1228,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    event_history_api_events__event_id__history_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryOut"];
                 };
             };
             /** @description Validation Error */
@@ -2035,6 +2156,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": string[];
+                };
+            };
+        };
+    };
+    queue_counts_api_queue_counts_get: {
+        parameters: {
+            query?: {
+                camera?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueCounts"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
