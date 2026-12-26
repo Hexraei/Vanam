@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from vanam.batches import EVENT_REPORTABLE_SQL, REPORTABLE_SQL, report_notes
+from vanam.export.csvsafe import safe_cell
 from vanam.export.report import ExportError, _check_not_mock, _latest_grouping_run
 from vanam.project import Project
 from vanam.review import latest_decision
@@ -59,7 +60,7 @@ def _write_table(path: Path, schema: dict, rows: list[dict]) -> None:
         w = csv.DictWriter(f, fieldnames=names, extrasaction="ignore")
         w.writeheader()
         for r in rows:
-            w.writerow({k: ("" if r.get(k) is None else r.get(k)) for k in names})
+            w.writerow({k: ("" if r.get(k) is None else safe_cell(r.get(k))) for k in names})
 
 
 def export_camtrap_dp(project: Project, out_dir: Path) -> CamtrapResult:

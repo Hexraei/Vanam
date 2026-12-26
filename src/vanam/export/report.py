@@ -20,11 +20,22 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from vanam.batches import EVENT_REPORTABLE_SQL, report_notes
+from vanam.export.csvsafe import safe_cell
 from vanam.project import Project
 from vanam.review import latest_decision
 
 FOOTER = ("Counts are detection events grouped by a time gap, not numbers of animals.")
 MULTI = ("Events with more than one confirmed species are counted once per species.")
+
+
+class _SafeWriter:
+    """csv.writer wrapper: every cell goes through safe_cell (formula injection, D-160)."""
+
+    def __init__(self, writer) -> None:
+        self._w = writer
+
+    def writerow(self, row) -> None:
+        self._w.writerow([safe_cell(c) for c in row])
 
 
 class ExportError(Exception):
@@ -168,7 +179,7 @@ def export_report(project: Project, out_dir: Path) -> ReportResult:
     html_path = out_dir / "range_report.html"
 
     with csv_path.open("w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f)
+        w = _SafeWriter(csv.writer(f))
         w.writerow(["camera", "section", "label", "label_source", "event_count"])
         for (cam, section, label, source), n in sorted(counts.items()):
             w.writerow([cam, section, label, source, n])
