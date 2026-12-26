@@ -1,0 +1,226 @@
+{
+ "default": {
+  "cameras": [],
+  "day": null,
+  "events_available": false,
+  "latest_photos": [],
+  "species": [],
+  "totals": {
+   "cameras_registered": 0,
+   "cameras_with_photos": 0,
+   "events": null,
+   "events_time_unknown": null,
+   "species_labels": null
+  },
+  "week": {
+   "days": [
+    {
+     "date": "2026-12-14",
+     "events": null,
+     "weekday": "Mon"
+    },
+    {
+     "date": "2026-12-15",
+     "events": null,
+     "weekday": "Tue"
+    },
+    {
+     "date": "2026-12-16",
+     "events": null,
+     "weekday": "Wed"
+    },
+    {
+     "date": "2026-12-17",
+     "events": null,
+     "weekday": "Thu"
+    },
+    {
+     "date": "2026-12-18",
+     "events": null,
+     "weekday": "Fri"
+    },
+    {
+     "date": "2026-12-19",
+     "events": null,
+     "weekday": "Sat"
+    },
+    {
+     "date": "2026-12-20",
+     "events": null,
+     "weekday": "Sun"
+    }
+   ],
+   "iso_week": "2026-W51",
+   "label": "2026-12-14 to 2026-12-20",
+   "total_events": null
+  }
+ },
+ "week_01": {
+  "cameras": [],
+  "day": null,
+  "events_available": false,
+  "latest_photos": [],
+  "species": [],
+  "totals": {
+   "cameras_registered": 0,
+   "cameras_with_photos": 0,
+   "events": null,
+   "events_time_unknown": null,
+   "species_labels": null
+  },
+  "week": {
+   "days": [
+    {
+     "date": "2025-12-29",
+     "events": null,
+     "weekday": "Mon"
+    },
+    {
+     "date": "2025-12-30",
+     "events": null,
+     "weekday": "Tue"
+    },
+    {
+     "date": "2025-12-31",
+     "events": null,
+     "weekday": "Wed"
+    },
+    {
+     "date": "2026-01-01",
+     "events": null,
+     "weekday": "Thu"
+    },
+    {
+     "date": "2026-01-02",
+     "events": null,
+     "weekday": "Fri"
+    },
+    {
+     "date": "2026-01-03",
+     "events": null,
+     "weekday": "Sat"
+    },
+    {
+     "date": "2026-01-04",
+     "events": null,
+     "weekday": "Sun"
+    }
+   ],
+   "iso_week": "2026-W01",
+   "label": "2025-12-29 to 2026-01-04",
+   "total_events": null
+  }
+ },
+ "week_50": {
+  "cameras": [],
+  "day": null,
+  "events_available": false,
+  "latest_photos": [],
+  "species": [],
+  "totals": {
+   "cameras_registered": 0,
+   "cameras_with_photos": 0,
+   "events": null,
+   "events_time_unknown": null,
+   "species_labels": null
+  },
+  "week": {
+   "days": [
+    {
+     "date": "2026-12-07",
+     "events": null,
+     "weekday": "Mon"
+    },
+    {
+     "date": "2026-12-08",
+     "events": null,
+     "weekday": "Tue"
+    },
+    {
+     "date": "2026-12-09",
+     "events": null,
+     "weekday": "Wed"
+    },
+    {
+     "date": "2026-12-10",
+     "events": null,
+     "weekday": "Thu"
+    },
+    {
+     "date": "2026-12-11",
+     "events": null,
+     "weekday": "Fri"
+    },
+    {
+     "date": "2026-12-12",
+     "events": null,
+     "weekday": "Sat"
+    },
+    {
+     "date": "2026-12-13",
+     "events": null,
+     "weekday": "Sun"
+    }
+   ],
+   "iso_week": "2026-W50",
+   "label": "2026-12-07 to 2026-12-13",
+   "total_events": null
+  }
+ },
+ "week_51": {
+  "cameras": [],
+  "day": null,
+  "events_available": false,
+  "latest_photos": [],
+  "species": [],
+  "totals": {
+   "cameras_registered": 0,
+   "cameras_with_photos": 0,
+   "events": null,
+   "events_time_unknown": null,
+   "species_labels": null
+  },
+  "week": {
+   "days": [
+    {
+     "date": "2026-12-14",
+     "events": null,
+     "weekday": "Mon"
+    },
+    {
+     "date": "2026-12-15",
+     "events": null,
+     "weekday": "Tue"
+    },
+    {
+     "date": "2026-12-16",
+     "events": null,
+     "weekday": "Wed"
+    },
+    {
+     "date": "2026-12-17",
+     "events": null,
+     "weekday": "Thu"
+    },
+    {
+     "date": "2026-12-18",
+     "events": null,
+     "weekday": "Fri"
+    },
+    {
+     "date": "2026-12-19",
+     "events": null,
+     "weekday": "Sat"
+    },
+    {
+     "date": "2026-12-20",
+     "events": null,
+     "weekday": "Sun"
+    }
+   ],
+   "iso_week": "2026-W51",
+   "label": "2026-12-14 to 2026-12-20",
+   "total_events": null
+  }
+ }
+}

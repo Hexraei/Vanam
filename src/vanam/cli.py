@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import getpass
 import json
+import sqlite3
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated
@@ -19,7 +20,7 @@ from vanam.archive.audit_sample import (
     record_result,
 )
 from vanam.archive.policy import ArchiveError, apply_archive, plan_archive, restore_event
-from vanam.backup import backup_media, backup_project, second_copy_status
+from vanam.backup import BackupError, backup_media, backup_project, second_copy_status
 from vanam.batches import BatchError, acknowledge_batch, list_batches
 from vanam.cameras import CameraError, add_camera, assign_batch_camera, list_cameras
 from vanam.config import ConfigError
@@ -52,7 +53,7 @@ from vanam.users import (
     add_user,
     authenticate,
 )
-from vanam.verify import verify
+from vanam.verify import VerifyReport, record_verify_run, verify
 from vanam.video.frames import ExtractResult, FrameError, extract_frames
 
 app = typer.Typer(no_args_is_help=True, add_completion=False,
@@ -180,9 +181,12 @@ def ingest_cmd(
                    "captures were kept.")
 
     if backup_to is not None:
-        rep = backup_media(proj, backup_to, batch_id=result.batch_id, actor=_os_actor())
-        for rel, err in rep.failed:
-            typer.echo(f"BACKUP FAILED {rel}: {err}")
+        try:
+            rep = backup_media(proj, backup_to, batch_id=result.batch_id, actor=_os_actor())
+            for rel, err in rep.failed:
+                typer.echo(f"BACKUP FAILED {rel}: {err}")
+        except (BackupError, OSError) as e:
+            typer.echo(f"BACKUP FAILED: {e}")
     status = second_copy_status(proj.conn, result.batch_id)
     if status.complete:
         typer.echo(f"Verified second copy: {status.verified}/{status.total} files.")
@@ -614,7 +618,12 @@ def verify_cmd(ctx: typer.Context,
                    help="Only check files from these batch ids.")] = None) -> None:
     """Re-hash originals against the database. Problems are reported, never repaired."""
     proj = _open(ctx)
+    started = now_utc()
     report = verify(proj, batch_ids=batch)
+    try:
+        _record_verify(proj, batch, report, started)
+    except sqlite3.Error as e:      # the report itself must still be printed
+        typer.echo(f"WARNING: verification result could not be saved: {e}", err=True)
     for label, items in (("MISSING", report.missing), ("CHANGED", report.changed),
                          ("UNREADABLE", report.unreadable), ("ORPHAN", report.orphans),
                          ("TEMP", report.temps)):
@@ -628,12 +637,29 @@ def verify_cmd(ctx: typer.Context,
     raise typer.Exit(1)
 
 
+def _record_verify(proj: Project, batch: list[int] | None, report: VerifyReport,
+                   started: str) -> None:
+    """Save the result: one row for the whole project, or one per known batch with its counts."""
+    actor = _os_actor()
+    if batch is None:
+        record_verify_run(proj, report, None, started, actor)
+        return
+    known = {r[0] for r in proj.conn.execute("SELECT id FROM import_batch")}
+    for bid in dict.fromkeys(batch):
+        if bid in known:
+            part = report if len(set(batch)) == 1 else verify(proj, batch_ids=[bid])
+            record_verify_run(proj, part, bid, started, actor)
+
+
 @app.command("backup")
 def backup_cmd(ctx: typer.Context,
                to: Annotated[Path, typer.Option("--to", help="Second disk folder.")]) -> None:
     """Hash-verified copy of all originals plus a database snapshot to a second disk."""
     proj = _open(ctx)
-    rep = backup_project(proj, to, actor=_os_actor())
+    try:
+        rep = backup_project(proj, to, actor=_os_actor())
+    except (BackupError, OSError) as e:
+        raise _fail(f"the second copy was not made: {e}") from e
     typer.echo(f"Backup to {rep.target}: {rep.verified} copied and verified, "
                f"{rep.already_verified} already verified, {len(rep.failed)} failed.")
     typer.echo(f"Database snapshot: {rep.db_snapshot}")

@@ -49,6 +49,10 @@ class IngestError(Exception):
     pass
 
 
+class IngestStopped(Exception):
+    """should_stop said so. What was copied is kept; the same card carries on from there."""
+
+
 @dataclass
 class CrossCameraFlag:
     source_relpath: str
@@ -73,11 +77,14 @@ def ingest(project: Project, source: str | Path, camera: str | None = None,
            label: str | None = None, actor: str = "cli", *, record_job: bool = True,
            progress: Callable[[int, int], None] | None = None,
            on_batch: Callable[[int], None] | None = None,
-           expect_batch: int | None = None) -> IngestResult:
+           expect_batch: int | None = None,
+           should_stop: Callable[[], bool] = lambda: False) -> IngestResult:
     """record_job=False when a caller's own job (the web "prepare" job) already tracks this
     run, so no second job row is written. progress(done, total) is called after each file.
     on_batch gets the batch id before the first copy; a caller that repeats a run passes it back as
-    expect_batch, and the import is refused if another card is in the slot by then."""
+    expect_batch, and the import is refused if another card is in the slot by then.
+    should_stop() is asked during the scan and between files; when true, the batch is marked
+    interrupted and IngestStopped is raised."""
     source = Path(source).resolve()
     if not source.is_dir():
         raise IngestError(f"source {source} is not a readable folder")
@@ -97,7 +104,7 @@ def ingest(project: Project, source: str | Path, camera: str | None = None,
         raise IngestError(str(e)) from e
     try:
         return _ingest_locked(project, source, camera_id, label, actor, record_job, progress,
-                              on_batch, expect_batch)
+                              on_batch, expect_batch, should_stop)
     finally:
         lock.release()
 
@@ -106,7 +113,8 @@ def _ingest_locked(project: Project, source: Path, camera_id: int | None, label:
                    actor: str, record_job: bool = True,
                    progress: Callable[[int, int], None] | None = None,
                    on_batch: Callable[[int], None] | None = None,
-                   expect_batch: int | None = None) -> IngestResult:
+                   expect_batch: int | None = None,
+                   should_stop: Callable[[], bool] = lambda: False) -> IngestResult:
     conn = project.conn
     recovery = RecoveryReport()
     mark_stale_batches(project, actor, recovery)
@@ -114,7 +122,11 @@ def _ingest_locked(project: Project, source: Path, camera_id: int | None, label:
 
     # The card is listed before a batch is chosen: only its files can say which card it is.
     source_path, volume = storable(str(source)), volume_identity(source)
-    entries = {e.relpath: e for e in scan(source)}
+    entries = {}
+    for e in scan(source):
+        if should_stop():
+            raise IngestStopped
+        entries[e.relpath] = e
     if expect_batch is not None and not (same_card(conn, expect_batch, entries, volume)
                                          or same_listing(conn, expect_batch, entries, volume)):
         raise IngestError(f"the card in {source_path} is not the one this import started with, or "
@@ -165,6 +177,8 @@ def _ingest_locked(project: Project, source: Path, camera_id: int | None, label:
         total = len(entries)
         done = total - len(todo)
         for row in todo:
+            if should_stop():
+                raise IngestStopped
             if progress is not None:
                 progress(done, total)
             done += 1
@@ -184,7 +198,7 @@ def _ingest_locked(project: Project, source: Path, camera_id: int | None, label:
                 log.warning("a file could not be imported", exc_info=True)
                 _set_state(conn, row["id"], "copy_failed",
                            error=faults.describe(faults.UNEXPECTED, e))
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, IngestStopped):
         with transaction(conn):
             conn.execute("UPDATE import_batch SET status='interrupted' WHERE id=?", (batch_id,))
             if job_id is not None:

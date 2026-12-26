@@ -60,6 +60,15 @@ uv run vanam backup --to F:\vanam-copy
   ```
   Do not list a whole system drive: anyone who can import could then copy any folder on it into
   the project. `vanam ingest` on the command line is not limited by this setting.
+- **Second copies from the web app** go only to folders listed under `[app]` in `vanam.toml`, or to
+  their direct child folders. Use another disk than the project's; Vanam does not check that.
+  Restart `vanam serve` after a change (D-080):
+  ```toml
+  backup_roots = ["F:\\VanamBackup"]
+  ```
+- **Stopping an import** works until the last file is copied. Press Retry, or import the same card
+  again, to carry on. Until then its photos are left out of every count, unless a range officer or
+  admin acknowledges the import (D-081).
 - **A ranger sees an event but its photo will not load:** a real model has not finished checking
   that photo for people (analysis is still running or failed, or the project uses the mock
   models). Range officers, protection and admins can open it (D-065).

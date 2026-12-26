@@ -1,0 +1,734 @@
+{
+ "default": {
+  "cameras": [
+   {
+    "band": "week",
+    "code": "A",
+    "id": 1,
+    "last_photo_local": "2026-12-18T15:30:00+05:30",
+    "lat": 10.0,
+    "lon": 77.0,
+    "name": "Alpha",
+    "time_quality": "exif"
+   },
+   {
+    "band": "week",
+    "code": "B",
+    "id": 2,
+    "last_photo_local": "2026-12-18T08:30:00+05:30",
+    "lat": 10.1,
+    "lon": 77.1,
+    "name": "Beta",
+    "time_quality": "exif"
+   },
+   {
+    "band": "week",
+    "code": "C",
+    "id": 3,
+    "last_photo_local": "2026-12-19T16:30:00+05:30",
+    "lat": null,
+    "lon": null,
+    "name": null,
+    "time_quality": "fs_fallback"
+   },
+   {
+    "band": "none",
+    "code": "EMPTY",
+    "id": 4,
+    "last_photo_local": null,
+    "lat": null,
+    "lon": null,
+    "name": null,
+    "time_quality": null
+   },
+   {
+    "band": "unknown",
+    "code": "NULLONLY",
+    "id": 5,
+    "last_photo_local": null,
+    "lat": null,
+    "lon": null,
+    "name": null,
+    "time_quality": null
+   },
+   {
+    "band": "week",
+    "code": "FUT",
+    "id": 6,
+    "last_photo_local": "2026-12-17T12:30:00+05:30",
+    "lat": null,
+    "lon": null,
+    "name": null,
+    "time_quality": "container"
+   }
+  ],
+  "day": "2026-12-18",
+  "events_available": true,
+  "latest_photos": [
+   {
+    "camera_code": "C",
+    "camera_name": null,
+    "last_photo_local": "2026-12-19T16:30:00+05:30",
+    "time_quality": "fs_fallback"
+   },
+   {
+    "camera_code": "A",
+    "camera_name": "Alpha",
+    "last_photo_local": "2026-12-18T15:30:00+05:30",
+    "time_quality": "exif"
+   },
+   {
+    "camera_code": "B",
+    "camera_name": "Beta",
+    "last_photo_local": "2026-12-18T08:30:00+05:30",
+    "time_quality": "exif"
+   },
+   {
+    "camera_code": "FUT",
+    "camera_name": null,
+    "last_photo_local": "2026-12-17T12:30:00+05:30",
+    "time_quality": "container"
+   }
+  ],
+  "species": [
+   {
+    "events": 2,
+    "label": "Asian Elephant",
+    "last_location": "Alpha",
+    "last_seen_local": "2026-12-18T12:30:00+05:30",
+    "scientific_name": "elephas fixture",
+    "time_quality": "exif"
+   },
+   {
+    "events": 1,
+    "label": "newrun",
+    "last_location": "Alpha",
+    "last_seen_local": "2026-12-18T15:30:00+05:30",
+    "scientific_name": null,
+    "time_quality": "exif"
+   },
+   {
+    "events": 1,
+    "label": "sambar",
+    "last_location": "C",
+    "last_seen_local": "2026-12-18T10:30:00+05:30",
+    "scientific_name": null,
+    "time_quality": "exif"
+   },
+   {
+    "events": 1,
+    "label": "x",
+    "last_location": "Alpha",
+    "last_seen_local": "2026-12-18T13:30:00+05:30",
+    "scientific_name": null,
+    "time_quality": "fs_fallback"
+   },
+   {
+    "events": 1,
+    "label": "y",
+    "last_location": "Alpha",
+    "last_seen_local": "2026-12-18T14:30:00+05:30",
+    "scientific_name": null,
+    "time_quality": "unknown"
+   }
+  ],
+  "totals": {
+   "cameras_registered": 6,
+   "cameras_with_photos": 5,
+   "events": 7,
+   "events_time_unknown": 4,
+   "species_labels": 5
+  },
+  "week": {
+   "days": [
+    {
+     "date": "2026-12-14",
+     "events": 1,
+     "weekday": "Mon"
+    },
+    {
+     "date": "2026-12-15",
+     "events": 1,
+     "weekday": "Tue"
+    },
+    {
+     "date": "2026-12-16",
+     "events": 1,
+     "weekday": "Wed"
+    },
+    {
+     "date": "2026-12-17",
+     "events": 0,
+     "weekday": "Thu"
+    },
+    {
+     "date": "2026-12-18",
+     "events": 7,
+     "weekday": "Fri"
+    },
+    {
+     "date": "2026-12-19",
+     "events": 0,
+     "weekday": "Sat"
+    },
+    {
+     "date": "2026-12-20",
+     "events": 0,
+     "weekday": "Sun"
+    }
+   ],
+   "iso_week": "2026-W51",
+   "label": "2026-12-14 to 2026-12-20",
+   "total_events": 10
+  }
+ },
+ "week_01": {
+  "cameras": [
+   {
+    "band": "week",
+    "code": "A",
+    "id": 1,
+    "last_photo_local": "2026-12-18T15:30:00+05:30",
+    "lat": 10.0,
+    "lon": 77.0,
+    "name": "Alpha",
+    "time_quality": "exif"
+   },
+   {
+    "band": "week",
+    "code": "B",
+    "id": 2,
+    "last_photo_local": "2026-12-18T08:30:00+05:30",
+    "lat": 10.1,
+    "lon": 77.1,
+    "name": "Beta",
+    "time_quality": "exif"
+   },
+   {
+    "band": "week",
+    "code": "C",
+    "id": 3,
+    "last_photo_local": "2026-12-19T16:30:00+05:30",
+    "lat": null,
+    "lon": null,
+    "name": null,
+    "time_quality": "fs_fallback"
+   },
+   {
+    "band": "none",
+    "code": "EMPTY",
+    "id": 4,
+    "last_photo_local": null,
+    "lat": null,
+    "lon": null,
+    "name": null,
+    "time_quality": null
+   },
+   {
+    "band": "unknown",
+    "code": "NULLONLY",
+    "id": 5,
+    "last_photo_local": null,
+    "lat": null,
+    "lon": null,
+    "name": null,
+    "time_quality": null
+   },
+   {
+    "band": "week",
+    "code": "FUT",
+    "id": 6,
+    "last_photo_local": "2026-12-17T12:30:00+05:30",
+    "lat": null,
+    "lon": null,
+    "name": null,
+    "time_quality": "container"
+   }
+  ],
+  "day": "2026-12-18",
+  "events_available": true,
+  "latest_photos": [
+   {
+    "camera_code": "C",
+    "camera_name": null,
+    "last_photo_local": "2026-12-19T16:30:00+05:30",
+    "time_quality": "fs_fallback"
+   },
+   {
+    "camera_code": "A",
+    "camera_name": "Alpha",
+    "last_photo_local": "2026-12-18T15:30:00+05:30",
+    "time_quality": "exif"
+   },
+   {
+    "camera_code": "B",
+    "camera_name": "Beta",
+    "last_photo_local": "2026-12-18T08:30:00+05:30",
+    "time_quality": "exif"
+   },
+   {
+    "camera_code": "FUT",
+    "camera_name": null,
+    "last_photo_local": "2026-12-17T12:30:00+05:30",
+    "time_quality": "container"
+   }
+  ],
+  "species": [
+   {
+    "events": 2,
+    "label": "Asian Elephant",
+    "last_location": "Alpha",
+    "last_seen_local": "2026-12-18T12:30:00+05:30",
+    "scientific_name": "elephas fixture",
+    "time_quality": "exif"
+   },
+   {
+    "events": 1,
+    "label": "newrun",
+    "last_location": "Alpha",
+    "last_seen_local": "2026-12-18T15:30:00+05:30",
+    "scientific_name": null,
+    "time_quality": "exif"
+   },
+   {
+    "events": 1,
+    "label": "sambar",
+    "last_location": "C",
+    "last_seen_local": "2026-12-18T10:30:00+05:30",
+    "scientific_name": null,
+    "time_quality": "exif"
+   },
+   {
+    "events": 1,
+    "label": "x",
+    "last_location": "Alpha",
+    "last_seen_local": "2026-12-18T13:30:00+05:30",
+    "scientific_name": null,
+    "time_quality": "fs_fallback"
+   },
+   {
+    "events": 1,
+    "label": "y",
+    "last_location": "Alpha",
+    "last_seen_local": "2026-12-18T14:30:00+05:30",
+    "scientific_name": null,
+    "time_quality": "unknown"
+   }
+  ],
+  "totals": {
+   "cameras_registered": 6,
+   "cameras_with_photos": 5,
+   "events": 7,
+   "events_time_unknown": 4,
+   "species_labels": 5
+  },
+  "week": {
+   "days": [
+    {
+     "date": "2025-12-29",
+     "events": 0,
+     "weekday": "Mon"
+    },
+    {
+     "date": "2025-12-30",
+     "events": 0,
+     "weekday": "Tue"
+    },
+    {
+     "date": "2025-12-31",
+     "events": 1,
+     "weekday": "Wed"
+    },
+    {
+     "date": "2026-01-01",
+     "events": 0,
+     "weekday": "Thu"
+    },
+    {
+     "date": "2026-01-02",
+     "events": 1,
+     "weekday": "Fri"
+    },
+    {
+     "date": "2026-01-03",
+     "events": 0,
+     "weekday": "Sat"
+    },
+    {
+     "date": "2026-01-04",
+     "events": 0,
+     "weekday": "Sun"
+    }
+   ],
+   "iso_week": "2026-W01",
+   "label": "2025-12-29 to 2026-01-04",
+   "total_events": 2
+  }
+ },
+ "week_50": {
+  "cameras": [
+   {
+    "band": "week",
+    "code": "A",
+    "id": 1,
+    "last_photo_local": "2026-12-18T15:30:00+05:30",
+    "lat": 10.0,
+    "lon": 77.0,
+    "name": "Alpha",
+    "time_quality": "exif"
+   },
+   {
+    "band": "week",
+    "code": "B",
+    "id": 2,
+    "last_photo_local": "2026-12-18T08:30:00+05:30",
+    "lat": 10.1,
+    "lon": 77.1,
+    "name": "Beta",
+    "time_quality": "exif"
+   },
+   {
+    "band": "week",
+    "code": "C",
+    "id": 3,
+    "last_photo_local": "2026-12-19T16:30:00+05:30",
+    "lat": null,
+    "lon": null,
+    "name": null,
+    "time_quality": "fs_fallback"
+   },
+   {
+    "band": "none",
+    "code": "EMPTY",
+    "id": 4,
+    "last_photo_local": null,
+    "lat": null,
+    "lon": null,
+    "name": null,
+    "time_quality": null
+   },
+   {
+    "band": "unknown",
+    "code": "NULLONLY",
+    "id": 5,
+    "last_photo_local": null,
+    "lat": null,
+    "lon": null,
+    "name": null,
+    "time_quality": null
+   },
+   {
+    "band": "week",
+    "code": "FUT",
+    "id": 6,
+    "last_photo_local": "2026-12-17T12:30:00+05:30",
+    "lat": null,
+    "lon": null,
+    "name": null,
+    "time_quality": "container"
+   }
+  ],
+  "day": "2026-12-18",
+  "events_available": true,
+  "latest_photos": [
+   {
+    "camera_code": "C",
+    "camera_name": null,
+    "last_photo_local": "2026-12-19T16:30:00+05:30",
+    "time_quality": "fs_fallback"
+   },
+   {
+    "camera_code": "A",
+    "camera_name": "Alpha",
+    "last_photo_local": "2026-12-18T15:30:00+05:30",
+    "time_quality": "exif"
+   },
+   {
+    "camera_code": "B",
+    "camera_name": "Beta",
+    "last_photo_local": "2026-12-18T08:30:00+05:30",
+    "time_quality": "exif"
+   },
+   {
+    "camera_code": "FUT",
+    "camera_name": null,
+    "last_photo_local": "2026-12-17T12:30:00+05:30",
+    "time_quality": "container"
+   }
+  ],
+  "species": [
+   {
+    "events": 2,
+    "label": "Asian Elephant",
+    "last_location": "Alpha",
+    "last_seen_local": "2026-12-18T12:30:00+05:30",
+    "scientific_name": "elephas fixture",
+    "time_quality": "exif"
+   },
+   {
+    "events": 1,
+    "label": "newrun",
+    "last_location": "Alpha",
+    "last_seen_local": "2026-12-18T15:30:00+05:30",
+    "scientific_name": null,
+    "time_quality": "exif"
+   },
+   {
+    "events": 1,
+    "label": "sambar",
+    "last_location": "C",
+    "last_seen_local": "2026-12-18T10:30:00+05:30",
+    "scientific_name": null,
+    "time_quality": "exif"
+   },
+   {
+    "events": 1,
+    "label": "x",
+    "last_location": "Alpha",
+    "last_seen_local": "2026-12-18T13:30:00+05:30",
+    "scientific_name": null,
+    "time_quality": "fs_fallback"
+   },
+   {
+    "events": 1,
+    "label": "y",
+    "last_location": "Alpha",
+    "last_seen_local": "2026-12-18T14:30:00+05:30",
+    "scientific_name": null,
+    "time_quality": "unknown"
+   }
+  ],
+  "totals": {
+   "cameras_registered": 6,
+   "cameras_with_photos": 5,
+   "events": 7,
+   "events_time_unknown": 4,
+   "species_labels": 5
+  },
+  "week": {
+   "days": [
+    {
+     "date": "2026-12-07",
+     "events": 0,
+     "weekday": "Mon"
+    },
+    {
+     "date": "2026-12-08",
+     "events": 0,
+     "weekday": "Tue"
+    },
+    {
+     "date": "2026-12-09",
+     "events": 0,
+     "weekday": "Wed"
+    },
+    {
+     "date": "2026-12-10",
+     "events": 0,
+     "weekday": "Thu"
+    },
+    {
+     "date": "2026-12-11",
+     "events": 0,
+     "weekday": "Fri"
+    },
+    {
+     "date": "2026-12-12",
+     "events": 0,
+     "weekday": "Sat"
+    },
+    {
+     "date": "2026-12-13",
+     "events": 1,
+     "weekday": "Sun"
+    }
+   ],
+   "iso_week": "2026-W50",
+   "label": "2026-12-07 to 2026-12-13",
+   "total_events": 1
+  }
+ },
+ "week_51": {
+  "cameras": [
+   {
+    "band": "week",
+    "code": "A",
+    "id": 1,
+    "last_photo_local": "2026-12-18T15:30:00+05:30",
+    "lat": 10.0,
+    "lon": 77.0,
+    "name": "Alpha",
+    "time_quality": "exif"
+   },
+   {
+    "band": "week",
+    "code": "B",
+    "id": 2,
+    "last_photo_local": "2026-12-18T08:30:00+05:30",
+    "lat": 10.1,
+    "lon": 77.1,
+    "name": "Beta",
+    "time_quality": "exif"
+   },
+   {
+    "band": "week",
+    "code": "C",
+    "id": 3,
+    "last_photo_local": "2026-12-19T16:30:00+05:30",
+    "lat": null,
+    "lon": null,
+    "name": null,
+    "time_quality": "fs_fallback"
+   },
+   {
+    "band": "none",
+    "code": "EMPTY",
+    "id": 4,
+    "last_photo_local": null,
+    "lat": null,
+    "lon": null,
+    "name": null,
+    "time_quality": null
+   },
+   {
+    "band": "unknown",
+    "code": "NULLONLY",
+    "id": 5,
+    "last_photo_local": null,
+    "lat": null,
+    "lon": null,
+    "name": null,
+    "time_quality": null
+   },
+   {
+    "band": "week",
+    "code": "FUT",
+    "id": 6,
+    "last_photo_local": "2026-12-17T12:30:00+05:30",
+    "lat": null,
+    "lon": null,
+    "name": null,
+    "time_quality": "container"
+   }
+  ],
+  "day": "2026-12-18",
+  "events_available": true,
+  "latest_photos": [
+   {
+    "camera_code": "C",
+    "camera_name": null,
+    "last_photo_local": "2026-12-19T16:30:00+05:30",
+    "time_quality": "fs_fallback"
+   },
+   {
+    "camera_code": "A",
+    "camera_name": "Alpha",
+    "last_photo_local": "2026-12-18T15:30:00+05:30",
+    "time_quality": "exif"
+   },
+   {
+    "camera_code": "B",
+    "camera_name": "Beta",
+    "last_photo_local": "2026-12-18T08:30:00+05:30",
+    "time_quality": "exif"
+   },
+   {
+    "camera_code": "FUT",
+    "camera_name": null,
+    "last_photo_local": "2026-12-17T12:30:00+05:30",
+    "time_quality": "container"
+   }
+  ],
+  "species": [
+   {
+    "events": 2,
+    "label": "Asian Elephant",
+    "last_location": "Alpha",
+    "last_seen_local": "2026-12-18T12:30:00+05:30",
+    "scientific_name": "elephas fixture",
+    "time_quality": "exif"
+   },
+   {
+    "events": 1,
+    "label": "newrun",
+    "last_location": "Alpha",
+    "last_seen_local": "2026-12-18T15:30:00+05:30",
+    "scientific_name": null,
+    "time_quality": "exif"
+   },
+   {
+    "events": 1,
+    "label": "sambar",
+    "last_location": "C",
+    "last_seen_local": "2026-12-18T10:30:00+05:30",
+    "scientific_name": null,
+    "time_quality": "exif"
+   },
+   {
+    "events": 1,
+    "label": "x",
+    "last_location": "Alpha",
+    "last_seen_local": "2026-12-18T13:30:00+05:30",
+    "scientific_name": null,
+    "time_quality": "fs_fallback"
+   },
+   {
+    "events": 1,
+    "label": "y",
+    "last_location": "Alpha",
+    "last_seen_local": "2026-12-18T14:30:00+05:30",
+    "scientific_name": null,
+    "time_quality": "unknown"
+   }
+  ],
+  "totals": {
+   "cameras_registered": 6,
+   "cameras_with_photos": 5,
+   "events": 7,
+   "events_time_unknown": 4,
+   "species_labels": 5
+  },
+  "week": {
+   "days": [
+    {
+     "date": "2026-12-14",
+     "events": 1,
+     "weekday": "Mon"
+    },
+    {
+     "date": "2026-12-15",
+     "events": 1,
+     "weekday": "Tue"
+    },
+    {
+     "date": "2026-12-16",
+     "events": 1,
+     "weekday": "Wed"
+    },
+    {
+     "date": "2026-12-17",
+     "events": 0,
+     "weekday": "Thu"
+    },
+    {
+     "date": "2026-12-18",
+     "events": 7,
+     "weekday": "Fri"
+    },
+    {
+     "date": "2026-12-19",
+     "events": 0,
+     "weekday": "Sat"
+    },
+    {
+     "date": "2026-12-20",
+     "events": 0,
+     "weekday": "Sun"
+    }
+   ],
+   "iso_week": "2026-W51",
+   "label": "2026-12-14 to 2026-12-20",
+   "total_events": 10
+  }
+ }
+}

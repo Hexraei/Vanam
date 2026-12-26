@@ -152,15 +152,20 @@ def _latest_action(conn: sqlite3.Connection, event_id: int) -> sqlite3.Row | Non
            ORDER BY ra.id DESC LIMIT 1""", (event_id,)).fetchone()
 
 
+# The id of the newest standing action that says what the event (`e`) shows, or NULL. Skip only
+# means "later" and a restore only reopens the event, so neither hides an earlier answer (D-074).
+LATEST_DECISION_ID_SQL = """(SELECT ra.id FROM review_action ra
+    WHERE ra.event_id = e.id AND ra.supersedes_id IS NULL
+      AND ra.action IN ('accept', 'correct', 'reject', 'mark_empty') AND NOT EXISTS (
+        SELECT 1 FROM review_action newer WHERE newer.supersedes_id = ra.id)
+    ORDER BY ra.id DESC LIMIT 1)"""
+
+
 def latest_decision(conn: sqlite3.Connection, event_id: int) -> sqlite3.Row | None:
-    """The newest standing action that says what the event shows. Skip only means "later" and a
-    restore only reopens the event, so neither hides an earlier answer (D-074)."""
+    """The row LATEST_DECISION_ID_SQL names."""
     return conn.execute(
-        """SELECT ra.* FROM review_action ra
-           WHERE ra.event_id=? AND ra.supersedes_id IS NULL
-             AND ra.action IN ('accept', 'correct', 'reject', 'mark_empty') AND NOT EXISTS (
-               SELECT 1 FROM review_action newer WHERE newer.supersedes_id = ra.id)
-           ORDER BY ra.id DESC LIMIT 1""", (event_id,)).fetchone()
+        f"SELECT * FROM review_action WHERE id = (SELECT {LATEST_DECISION_ID_SQL} "
+        "FROM event e WHERE e.id = ?)", (event_id,)).fetchone()
 
 
 def _refresh_state(conn: sqlite3.Connection, event_id: int) -> str:
