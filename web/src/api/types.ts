@@ -75,17 +75,22 @@ export interface ImportBody { source: string; camera?: string | null; label?: st
 /** How a species label is shown. `common` and `scientific` are null for a label the project does not know. */
 export interface LabelView { key: string; common: string | null; scientific: string | null; raw: string }
 export type Priority = 'protection' | 'uncertain' | 'normal' | 'low'
-export type QueueState = 'pending' | 'skipped' | 'second_review'
+export type QueueState = 'pending' | 'skipped' | 'needs_label' | 'decided' | 'second_review'
 export type EventChip =
   | 'no_images_yet' | 'time_unknown_chip' | 'clock_fallback' | 'partly_analysed' | 'second_review_chip'
 export interface QueueRow {
   event_id: number; priority: Priority; start_utc: string | null; camera: string | null
   top: LabelView | null; chips: EventChip[]; thumb_frame_id: number | null
+  /** Distinct photos of the event; absent from older servers. */
+  photo_count?: number
 }
 /** `bbox` is [left, top, width, height] in fractions of the photo. */
 export interface Box { detection_id: number; category: string; conf: number; bbox: number[] }
 export interface Frame { id: number; t_offset_s: number | null; boxes: Box[] }
-export interface Suggestion { id: number; rank: number; score: number; label: LabelView }
+/** The classifier behind a suggestion. `name` and `version` are null when the run did not record them. */
+
+export interface SuggestionModel { name: string | null; version: string | null; is_mock: boolean }
+export interface Suggestion { id: number; rank: number; score: number; label: LabelView; model?: SuggestionModel | null }
 export type StandingAction = 'accept' | 'correct' | 'reject' | 'skip' | 'mark_empty' | 'restore_from_archive'
 export interface EventDetail {
   id: number; priority: Priority; camera: string | null
@@ -95,8 +100,15 @@ export interface EventDetail {
   blind: boolean
   mode: 'review' | 'second_review'
   frames: Frame[]; suggestions: Suggestion[]
-  standing: { id: number; action: StandingAction; labels: string[] } | null
+  standing: { id: number; action: StandingAction; labels: string[]; note?: string | null } | null
   next_event_id: number | null
+  /** False: this role cannot open every photo of the event, so a decision would be refused. */
+  can_decide?: boolean
+  /** True: every photo's best box got the same top species. Null: fewer than two photos were classified. */
+  frames_agree?: boolean | null
+  /** The event's place among those waiting in the same list; null once decided. */
+  visit_number?: number | null
+  visit_total?: number | null
 }
 export type DecisionKind = 'confirm' | 'cant_tell' | 'empty' | 'skip'
 export interface DecisionBody {
@@ -119,6 +131,9 @@ export type CameraPoint = Schemas['CameraPoint']
 export type SpeciesRow = Schemas['SpeciesRow']
 export type LatestPhoto = Schemas['LatestPhoto']
 export type Notice = Schemas['Notice']
+export type QueueCounts = Schemas['QueueCounts']
+export type HistoryItem = Schemas['HistoryItem']
+export type HistoryOut = Schemas['HistoryOut']
 /** A folder a second copy may go to. `kind` is always 'folder' for now. */
 export type BackupTarget = Schemas['SourceOut']
 export type SecondCopy = Schemas['SecondCopy']
@@ -333,6 +348,8 @@ export interface GetRoutes {
     query: { state?: QueueState; camera?: string | null; limit?: number; offset?: number }; res: QueueRow[]
   }
   '/api/queue/cameras': { res: string[] }
+  '/api/queue/counts': { query: { camera?: string | null }; res: QueueCounts }
+  '/api/events/{event_id}/history': { params: { event_id: number }; res: HistoryOut }
   '/api/events/{event_id}': {
     params: { event_id: number }; query: { mode?: EventDetail['mode']; camera?: string | null }; res: EventDetail
   }

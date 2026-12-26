@@ -18,9 +18,9 @@ async function signIn(page: Page) {
 // Violations present in the current screens, reported rather than redesigned here. Each is
 // matched by rule id, so any NEW rule failing still fails the test. Remove an entry once fixed.
 const KNOWN: Record<string, string[]> = {
-  home: ['color-contrast', 'label-content-name-mismatch'],
-  import: ['color-contrast', 'label-content-name-mismatch'],
-  review: ['label-content-name-mismatch'],
+  home: ['color-contrast'],
+  import: ['color-contrast'],
+  review: [],
 }
 
 const scan = async (page: Page, screen: keyof typeof KNOWN) =>

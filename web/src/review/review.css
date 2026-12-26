@@ -53,6 +53,18 @@
 .visit__img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .visit__label { display: grid; gap: var(--space-1); min-width: 0; }
 .visit__time { color: var(--color-secondary); }
+.tab__count { font-variant-numeric: tabular-nums; }
+.queue-restricted { margin: var(--space-2) 0 0; }
+.visit__count { display: block; }
+.note { display: grid; gap: var(--space-1); }
+.review-note { display: block; width: 100%; padding: var(--space-2) var(--space-3); resize: vertical; }
+.standing__note { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.history { margin-top: var(--space-4); }
+.history__list { display: grid; gap: var(--space-3); margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+.history__item { display: grid; gap: 2px; padding-bottom: var(--space-3); border-bottom: 1px solid var(--color-border); }
+.history__item p { margin: 0; }
+.history__what { font: 500 16px/24px var(--font-text); }
+.history__note { overflow-wrap: anywhere; white-space: pre-wrap; }
 .queue-more { display: flex; margin: var(--space-5) auto 0; }
 
 /* One event */

@@ -112,6 +112,87 @@ test('"not this", then "Can\'t tell" saves a rejection', async ({ page }) => {
   expect((await detail(page.request, target.event_id)).standing).toBeNull()
 })
 
+test('a note is kept with the decision, shown as standing and in the history, and the event moves to Decided', async ({ page }) => {
+  await openReview(page, 'officer_')
+  const target = (await queue(page.request)).find((r) => r.top !== null)!
+  await openEvent(page, target.event_id)
+  const before = ((await (await page.request.get(`${origin()}/api/events/${target.event_id}/history`)).json()) as { items: unknown[] }).items.length
+  await page.getByRole('textbox', { name: 'Note (optional)' }).fill('  two calves by the water  ')
+  await page.getByRole('button', { name: /Nothing there/ }).click()
+  await leaves(page, target.event_id)
+  expect((await detail(page.request, target.event_id)).standing).toMatchObject({ action: 'mark_empty', note: 'two calves by the water' })
+  await openEvent(page, target.event_id)
+  await expect(page.locator('.standing')).toContainText('Note: two calves by the water')
+  const history = page.getByRole('region', { name: 'History of this detection event' })
+  await expect(history.getByRole('listitem')).toHaveCount(before + 1)
+  await expect(history).toContainText('Note: two calves by the water')
+  // The counts and the Decided list come from the server.
+  const counts = await (await page.request.get(`${origin()}/api/queue/counts`)).json() as { decided: number }
+  expect(counts.decided).toBeGreaterThan(0)
+  await page.goto(`${origin()}/review?state=decided`)
+  await expect(page.getByRole('tab', { name: `Decided ${counts.decided}` })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator(`a.visit[href="/review/${target.event_id}"]`)).toBeVisible()
+  await openEvent(page, target.event_id)
+  await page.locator('.standing').getByRole('button', { name: 'Undo' }).click()
+  await expect(page.locator('.standing')).toHaveCount(0)
+  await expect(history.getByRole('listitem')).toHaveCount(before + 2)
+  await expect(history).toContainText('Took back decision')
+  expect((await detail(page.request, target.event_id)).standing).toBeNull()
+})
+
+test('a "can\'t tell" answer is listed under Needs a label', async ({ page }) => {
+  await openReview(page, 'officer_')
+  const target = (await queue(page.request)).find((r) => r.top !== null)!
+  await openEvent(page, target.event_id)
+  await page.keyboard.press('r')
+  await page.getByRole('button', { name: "Can't tell" }).click()
+  await leaves(page, target.event_id)
+  await page.goto(`${origin()}/review?state=needs_label`)
+  await expect(page.locator(`a.visit[href="/review/${target.event_id}"]`)).toBeVisible()
+  await expect(page.getByRole('tab', { name: /^Needs a label [1-9]/ })).toHaveAttribute('aria-selected', 'true')
+  await openEvent(page, target.event_id)
+  await page.locator('.standing').getByRole('button', { name: 'Undo' }).click()
+  await expect(page.locator('.standing')).toHaveCount(0)
+})
+
+test('the new fields appear only where the server sends them', async ({ page }) => {
+  await openReview(page, 'officer_')
+  const rows = await queue(page.request)
+  expect(rows[0].photo_count).toBeGreaterThan(0)
+  await expect(page.getByText(/^\d+ photos?$/).first()).toBeVisible()
+  const target = rows.find((r) => r.top !== null)!
+  const d = await detail(page.request, target.event_id)
+  await openEvent(page, target.event_id)
+  if (d.visit_number != null) await expect(page.getByText(`Visit ${d.visit_number} of ${d.visit_total}`)).toBeVisible()
+  const model = d.suggestions[0]?.model
+  if (model?.is_mock) await expect(page.getByText(/\(mock model\)|^Mock model$/).first()).toBeVisible()
+  await expect(page.getByText('All frames agree')).toHaveCount(d.frames_agree === true ? 1 : 0)
+  const counts = await (await page.request.get(`${origin()}/api/queue/counts`)).json() as { restricted_waiting: number | null }
+  await page.goto(`${origin()}/review`)
+  await expect(page.getByRole('tab', { name: /^To review \d+/ })).toBeVisible()
+  await expect(page.getByText(/^Waiting for a role that may open restricted photos/)).toHaveCount(counts.restricted_waiting === null ? 0 : 1)
+})
+
+test('a ranger who cannot open every photo is told so and is offered no decision', async ({ page }) => {
+  await openReview(page, 'ranger_')
+  const mine = (await queue(page.request))[0].event_id
+  expect((await detail(page.request, mine)).can_decide).toBe(false)
+  await openEvent(page, mine)
+  await expect(page.getByText(/You cannot judge this detection event/)).toBeVisible()
+  for (const name of [/Accept/, /Nothing there/, /Set aside/, /Choose species|Change species/]) {
+    await expect(page.getByRole('button', { name })).toHaveCount(0)
+  }
+  await expect(page.getByRole('textbox', { name: 'Note (optional)' })).toHaveCount(0)
+  await page.keyboard.press('e')
+  await expect(page).toHaveURL(new RegExp(`/review/${mine}$`))
+  await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toHaveCount(0)
+  const counts = await (await page.request.get(`${origin()}/api/queue/counts`)).json() as { restricted_waiting: number | null }
+  expect(counts.restricted_waiting).toBeNull()
+  await page.goto(`${origin()}/review`)
+  await expect(page.getByRole('tab', { name: /^To review/ })).toBeVisible()
+  await expect(page.getByText(/restricted photos/)).toHaveCount(0)
+})
+
 test('screenshots (visual pass)', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1088 })
   await openReview(page, 'officer_')

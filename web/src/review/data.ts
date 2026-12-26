@@ -29,6 +29,9 @@ const ERRORS: Record<string, CopyKey> = {
   second_review_done: 'review.err_second_review_done', event_unknown: 'review.event_unknown',
   network_error: 'review.err_network',
 }
+/** A decision on an event the caller may not open is refused with 404, the same as an unknown id. */
+export const describeDecisionError = (e: unknown): CopyKey =>
+  e instanceof ApiError && e.status === 404 ? 'review.err_not_available' : describeError(e)
 export const describeError = (e: unknown): CopyKey =>
   (e instanceof ApiError ? ERRORS[e.code] : undefined) ?? 'review.err_unexpected'
 
@@ -44,6 +47,15 @@ export const useSecondReviewWaiting = () => useQuery({
   queryKey: ['queue', 'second_review', 'any'],
   queryFn: () => api.get('/api/queue', { query: { state: 'second_review', limit: 1 } }),
 }).data?.length === 1
+/** Events by state for this role; `restricted_waiting` is null when the role may not know it. */
+export const useQueueCounts = (camera: string | null) => useQuery({
+  queryKey: ['queue', 'counts', camera], queryFn: () => api.get('/api/queue/counts', { query: { camera } }),
+})
+export const useHistory = (id: number, enabled: boolean) => useQuery({
+  queryKey: ['event', id, 'history'], enabled,
+  queryFn: () => api.get('/api/events/{event_id}/history', { params: { event_id: id } }),
+  retry: false,
+})
 export const useQueueCameras = () => useQuery({
   queryKey: ['queue', 'cameras'], queryFn: () => api.get('/api/queue/cameras'),
 })

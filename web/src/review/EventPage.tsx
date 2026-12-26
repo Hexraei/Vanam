@@ -9,12 +9,13 @@ import { t, tCount, type CopyKey } from '../i18n'
 import { useHeadingFocus } from '../import/useHeadingFocus'
 import { BackLink } from './BackLink'
 import {
-  cameraName, describeError, eventPath, queuePath, timeText, useEvent, useRefreshReview, type Mode,
+  cameraName, describeDecisionError, describeError, eventPath, queuePath, timeText, useEvent, useRefreshReview, type Mode,
 } from './data'
 import {
-  acceptable, addSpecies, buildDecision, emptyDraft, removeSpecies, toggleBox, toggleTick, toggleWrong,
+  NOTE_MAX, acceptable, addSpecies, buildDecision, emptyDraft, removeSpecies, toggleBox, toggleTick, toggleWrong,
   type Added, type Draft,
 } from './decision'
+import { History } from './History'
 import { useShortcuts } from './keys'
 import { PhotoStrip } from './PhotoStrip'
 import { PhotoViewer } from './PhotoViewer'
@@ -39,6 +40,7 @@ function Standing({ standing, onUndo, disabled }: {
         {t(`review.standing_${standing.action}`)}
       </p>
       {standing.labels.length > 0 && <p className="standing__labels">{standing.labels.join(', ')}</p>}
+      {standing.note && <p className="t-small standing__note">{t('review.standing_note', { note: standing.note })}</p>}
       <p className="t-small review-muted">{t('review.standing_hint')}</p>
       <button type="button" className="action" disabled={disabled} onClick={onUndo}>
         <kbd aria-hidden="true">U</kbd><span>{t('review.undo')}</span>
@@ -63,6 +65,10 @@ function EventView({ event: e, mode, camera }: { event: EventDetail; mode: Mode;
   const [zoomed, setZoomed] = useState(false)
   const [guide, setGuide] = useState(false)
   const [hint, setHint] = useState(false)
+  const [note, setNote] = useState('')
+  const noteId = useId()
+  /** Only an explicit `false` takes the decision away: a server that does not say it keeps today's page. */
+  const allowed = e.can_decide !== false
   /** `what`: the suggestion just marked "not this", whose question "What is it?" is open. */
   const [picker, setPicker] = useState<{ what: number | null } | null>(null)
   const exit = second ? '/review?state=second_review' : queuePath(camera)
@@ -76,7 +82,7 @@ function EventView({ event: e, mode, camera }: { event: EventDetail; mode: Mode;
           { labels: d.added.map((a) => a.key) }, { params })
         return { next: out.next_event_id, actionId: null }
       }
-      const body = buildDecision(d, kind, e.suggestions, e.standing?.id ?? null)
+      const body = buildDecision(d, kind, e.suggestions, e.standing?.id ?? null, note)
       const out = await api.post('/api/events/{event_id}/decision', body, { params, query: { camera } })
       return { next: out.next_event_id, actionId: out.action_id }
     },
@@ -94,7 +100,7 @@ function EventView({ event: e, mode, camera }: { event: EventDetail; mode: Mode;
     onSettled: () => { busy.current = false; refresh() },
   })
   const pending = save.isPending || undoOwn.isPending
-  const canJudge = !e.blind && !pending
+  const canJudge = allowed && !e.blind && !pending
   const error = save.error ?? undoOwn.error
 
   // A closed picker takes the focus with it: put it back next to where the answer is given.
@@ -123,12 +129,12 @@ function EventView({ event: e, mode, camera }: { event: EventDetail; mode: Mode;
     else setPicker({ what: null })
   }
   function setAside() {
-    if (pending) return
+    if (pending || !allowed) return
     if (second) void navigate(nextPath(e.next_event_id)) // nothing to save: a second review is given or not
     else send('skip')
   }
   function undoStanding() {
-    if (busy.current || pending || second || !e.standing) return
+    if (busy.current || pending || second || !allowed || !e.standing) return
     busy.current = true
     save.reset()
     undoOwn.mutate(e.standing.id)
@@ -188,9 +194,16 @@ function EventView({ event: e, mode, camera }: { event: EventDetail; mode: Mode;
         <bdi>{cameraName(e.camera)}</bdi><span aria-hidden="true">/</span>
         <span>{timeText(e.start_utc)}</span><span aria-hidden="true">/</span>
         <span>{tCount(video ? 'review.frames' : 'review.photos', e.frames.length, { n: formatNumber(e.frames.length) })}</span>
+        {typeof e.visit_number === 'number' && typeof e.visit_total === 'number' && (
+          <><span aria-hidden="true">/</span>
+            <span>{t('review.visit_of', { n: formatNumber(e.visit_number), total: formatNumber(e.visit_total) })}</span></>
+        )}
       </p>
-      {e.chips.length > 0 && (
-        <ul className="chips">{e.chips.map((c) => <li key={c} className="chip">{t(`review.chip_${c}`)}</li>)}</ul>
+      {(e.chips.length > 0 || e.frames_agree === true) && (
+        <ul className="chips">
+          {e.chips.map((c) => <li key={c} className="chip">{t(`review.chip_${c}`)}</li>)}
+          {e.frames_agree === true && <li className="chip">{t('review.frames_agree')}</li>}
+        </ul>
       )}
 
       <div className="station">
@@ -203,7 +216,7 @@ function EventView({ event: e, mode, camera }: { event: EventDetail; mode: Mode;
 
         <div className="station__decision">
           {second ? <p className="t-body review-muted">{t('review.second_intro')}</p> : !e.blind && (
-            <Suggestions suggestions={e.suggestions} draft={draft} marked={marked} disabled={pending}
+            <Suggestions suggestions={e.suggestions} draft={draft} marked={marked} disabled={pending || !allowed}
               onTick={tick} onWrong={notThis} />
           )}
           {draft.added.length > 0 && (
@@ -226,7 +239,7 @@ function EventView({ event: e, mode, camera }: { event: EventDetail; mode: Mode;
           )}
           {draft.detectionId !== undefined && <p className="t-small" role="status">{t('review.box_chosen')}</p>}
           <div role="alert">
-            {error && <p className="review-error">{t(describeError(error))}</p>}
+            {error && <p className="review-error">{t(describeDecisionError(error))}</p>}
             {hint && <p className="review-error">{t('review.tick_first')}</p>}
           </div>
 
@@ -236,7 +249,18 @@ function EventView({ event: e, mode, camera }: { event: EventDetail; mode: Mode;
           ) : (
             <section className="decision" aria-labelledby={`${subId}-d`}>
               <h2 className="review-section" id={`${subId}-d`}>{t(second ? 'review.second_title' : 'review.decision_title')}</h2>
-              {e.standing && <Standing standing={e.standing} onUndo={undoStanding} disabled={pending} />}
+              {e.standing && <Standing standing={e.standing} onUndo={undoStanding} disabled={pending || !allowed} />}
+              {!allowed ? <p className="t-body review-muted" role="status">{t('review.cannot_decide')}</p> : (<>
+              {!second && (
+                <div className="note">
+                  <label className="t-small" htmlFor={noteId}>{t('review.note_label')}</label>
+                  <textarea id={noteId} className="review-input review-note" rows={2} maxLength={NOTE_MAX} value={note}
+                    aria-describedby={`${noteId}-hint`} disabled={pending} onChange={(ev) => setNote(ev.target.value)} />
+                  <span id={`${noteId}-hint`} className="t-small review-muted">
+                    {t('review.note_hint', { max: formatNumber(NOTE_MAX) })}
+                  </span>
+                </div>
+              )}
               <div className="decision__actions" ref={decisions}>
                 <button type="button" className="action action--primary" disabled={!canJudge} onClick={accept}>
                   <kbd aria-hidden="true">A</kbd><span>{t(second ? 'review.save_second' : 'review.accept')}</span>
@@ -254,10 +278,13 @@ function EventView({ event: e, mode, camera }: { event: EventDetail; mode: Mode;
                   <kbd aria-hidden="true">S</kbd><span>{t(second ? 'review.next_one' : 'review.set_aside')}</span>
                 </button>
               </div>
+              </>)}
             </section>
           )}
         </div>
       </div>
+
+      <History eventId={e.id} enabled={!second} />
 
       <div className="review-foot">
         {e.frames.length > 1 && <span className="t-small review-muted"><kbd>←</kbd> <kbd>→</kbd> {t('review.keys_browse')}</span>}

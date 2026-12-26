@@ -56,10 +56,16 @@ export function acceptable(d: Draft, suggestions: readonly Suggestion[]): Draft 
   return only && !d.wrong.has(only.id) ? { ...d, ticked: new Set([only.id]) } : null
 }
 
-/** Only suggestions actively marked "not this" are sent as wrong; untouched ones mean nothing. */
+export const NOTE_MAX = 500
+
+/**
+ * Only suggestions actively marked "not this" are sent as wrong; untouched ones mean nothing.
+ * The note is kept with the decision, trimmed; blank is left out.
+ */
 export function buildDecision(d: Draft, kind: DecisionKind, suggestions: readonly Suggestion[],
-  standingId: number | null): DecisionBody {
-  const base = { kind, expected_action_id: standingId }
+  standingId: number | null, note = ''): DecisionBody {
+  const text = note.trim().slice(0, NOTE_MAX)
+  const base = { kind, expected_action_id: standingId, ...(text === '' ? {} : { note: text }) }
   if (kind === 'skip' || kind === 'empty') return { ...base, labels: [], wrong_ids: [] }
   const wrong_ids = suggestions.filter((s) => d.wrong.has(s.id)).map((s) => s.id)
   if (kind === 'cant_tell') return { ...base, labels: [], wrong_ids }

@@ -3,7 +3,7 @@
 // loosened, the unused directive makes tsc fail.
 import { api } from './client'
 import type { paths as Server } from './schema'
-import type { FileRoutes, GetRoutes, HomeOut, LoginOut, Notice, PostRoutes } from './types'
+import type { FileRoutes, GetRoutes, HistoryOut, HomeOut, LoginOut, Notice, PostRoutes, QueueCounts } from './types'
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
 /** `exactly<Want>()(value, true)` compiles only when the value's type is exactly Want. */
@@ -31,6 +31,9 @@ export function table() {
   // Ours are narrower here (a fixed list of kinds), so: no unknown field, and every value is allowed.
   isTrue<Fits<'/api/events/{event_id}/decision'>>()
   isTrue<Fits<'/api/events/{event_id}/second-review'>>()
+  // The note is sent with a decision: both sides know the field and its type.
+  isTrue<Equal<NonNullable<OurBody<'/api/events/{event_id}/decision'>['note']>, string>>()
+  isTrue<Equal<NonNullable<ServerBody<'/api/events/{event_id}/decision'>['note']>, string>>()
   isTrue<Fits<'/api/triage/decide'>>()
   isTrue<Fits<'/api/triage/undo'>>()
   isTrue<Equal<OurBody<'/api/model-checks/candidates/{candidate_id}/activate'>,
@@ -46,6 +49,8 @@ export async function responses() {
   const home = await api.get('/api/home')
   exactly<HomeOut>()(home, true)
   exactly<Notice[]>()(await api.get('/api/notices'), true)
+  exactly<QueueCounts>()(await api.get('/api/queue/counts'), true)
+  exactly<HistoryOut>()(await api.get('/api/events/{event_id}/history', { params: { event_id: 1 } }), true)
   exactly<LoginOut>()(await api.post('/api/login', { name: 'a', password: 'b' }), true)
   exactly<undefined>()(await api.post('/api/logout'), true)
   // @ts-expect-error a field the response does not have

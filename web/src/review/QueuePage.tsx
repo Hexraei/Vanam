@@ -3,9 +3,9 @@ import { Link, useSearchParams } from 'react-router-dom'
 import type { Priority, QueueRow, QueueState } from '../api/types'
 import { useSessionRefresh } from '../auth/SessionProvider'
 import { formatNumber } from '../home/format'
-import { t } from '../i18n'
+import { t, tCount } from '../i18n'
 import {
-  cameraName, eventPath, labelName, timeText, useGridSummary, useQueue, useQueueCameras, useSecondReviewWaiting,
+  cameraName, eventPath, labelName, timeText, useGridSummary, useQueue, useQueueCameras, useQueueCounts, useSecondReviewWaiting,
 } from './data'
 import { useShortcuts } from './keys'
 import { Photo } from './Photo'
@@ -13,7 +13,7 @@ import { LabelText } from './Suggestions'
 import { useUndo } from './undo'
 
 const PRIORITIES: Priority[] = ['protection', 'uncertain', 'normal', 'low']
-const STATES: QueueState[] = ['pending', 'skipped', 'second_review']
+const STATES: QueueState[] = ['pending', 'skipped', 'needs_label', 'decided', 'second_review']
 const isState = (v: string | null): v is QueueState => (STATES as (string | null)[]).includes(v)
 
 function Row({ row, to }: { row: QueueRow; to: string }) {
@@ -24,6 +24,11 @@ function Row({ row, to }: { row: QueueRow; to: string }) {
         <span className="visit__photo"><Photo frameId={row.thumb_frame_id} thumb small className="visit__img" /></span>
         <span className="visit__label">
           <span className="label">{row.top ? <LabelText label={row.top} /> : t('review.no_suggestion')}</span>
+          {typeof row.photo_count === 'number' && (
+            <span className="t-small review-muted visit__count">
+              {tCount('review.photos', row.photo_count, { n: formatNumber(row.photo_count) })}
+            </span>
+          )}
           {row.chips.length > 0 && (
             <span className="chips">{row.chips.map((c) => <span key={c} className="chip">{t(`review.chip_${c}`)}</span>)}</span>
           )}
@@ -68,6 +73,7 @@ export function QueuePage() {
   const queue = useQueue(state, camera)
   const cameras = useQueueCameras().data ?? []
   const secondWaiting = useSecondReviewWaiting()
+  const counts = useQueueCounts(camera).data
   const tabList = useRef<HTMLDivElement>(null)
   useSessionRefresh(queue.dataUpdatedAt, state)
   useShortcuts((key) => (key === 'u' || key === 'ctrl+z') && undo.undoLast())
@@ -104,6 +110,7 @@ export function QueuePage() {
             <button key={s} type="button" role="tab" id={`${id}-${s}`} aria-selected={s === state}
               aria-controls={`${id}-panel`} tabIndex={s === state ? 0 : -1} className="tab" onClick={() => show({ state: s })}>
               {t(`review.tab_${s}`)}
+              {counts && <>{' '}<span className="tab__count">{formatNumber(counts[s])}</span></>}
             </button>
           ))}
         </div>
@@ -117,6 +124,12 @@ export function QueuePage() {
         </label>
         {first && <Link className="btn review-btn" to={pathOf(first)}>{t('review.start')}</Link>}
       </div>
+
+      {counts && counts.restricted_waiting !== null && (
+        <p className="t-small review-muted queue-restricted">
+          {t('review.restricted_waiting', { n: formatNumber(counts.restricted_waiting) })}
+        </p>
+      )}
 
       {state === 'pending' && <Grids />}
 

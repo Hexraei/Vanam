@@ -26,6 +26,15 @@ describe('drafts', () => {
     expect(buildDecision(d, 'cant_tell', [a, b], null).wrong_ids).toEqual([2])
   })
 
+  it('sends a trimmed note with every kind, at most 500 characters, and nothing when it is blank', () => {
+    for (const kind of ['confirm', 'cant_tell', 'empty', 'skip'] as const) {
+      expect(buildDecision(emptyDraft, kind, [a], null, '  by the water  ')).toMatchObject({ kind, note: 'by the water' })
+    }
+    expect(buildDecision(emptyDraft, 'skip', [a], null, ' \n ')).not.toHaveProperty('note')
+    expect(buildDecision(emptyDraft, 'skip', [a], null)).not.toHaveProperty('note')
+    expect(buildDecision(emptyDraft, 'skip', [a], null, 'x'.repeat(600)).note).toHaveLength(500)
+  })
+
   it('a chosen box ties exactly one species', () => {
     let d = toggleBox(toggleTick(toggleTick(emptyDraft, 1), 2), 77)
     expect(d.ticked.size).toBe(0)
