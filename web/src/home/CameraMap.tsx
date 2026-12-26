@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState, type KeyboardEvent } from 'react'
 import { t, type CopyKey } from '../i18n'
 import type { Band, CameraPoint } from './data'
 import { formatStamp, isTrueTime } from './format'
@@ -69,11 +69,62 @@ function Backdrop() {
   )
 }
 
+type Pt = { x: number; y: number }
+const DIRS: Record<string, (dx: number, dy: number) => readonly [number, number]> = {
+  ArrowRight: (dx, dy) => [dx, dy],
+  ArrowLeft: (dx, dy) => [-dx, dy],
+  ArrowDown: (dx, dy) => [dy, dx],
+  ArrowUp: (dx, dy) => [-dy, dx],
+}
+
+/** The nearest marker in the arrow's direction; off-axis drift costs double. */
+function neighbour(from: number, pts: Array<readonly [number, Pt]>, key: string): number | null {
+  const here = pts.find(([id]) => id === from)?.[1]
+  if (!here) return null
+  // Markers on the very same spot cannot be told apart by direction: step through them in order.
+  const i = pts.findIndex(([id]) => id === from)
+  const step = key === 'ArrowRight' || key === 'ArrowDown' ? 1 : -1
+  const twin = pts[i + step]
+  if (twin && Math.abs(twin[1].x - here.x) < 0.001 && Math.abs(twin[1].y - here.y) < 0.001) return twin[0]
+  let best: number | null = null
+  let cost = Infinity
+  for (const [id, p] of pts) {
+    if (id === from) continue
+    const [along, cross] = DIRS[key](p.x - here.x, p.y - here.y)
+    if (along <= 0.001) continue
+    const c = along + 2 * Math.abs(cross)
+    if (c < cost) { cost = c; best = id }
+  }
+  return best
+}
+
 export function CameraMap({ cameras }: { cameras: CameraPoint[] }) {
   const [active, setActive] = useState<number | null>(null)
+  const [roving, setRoving] = useState<number | null>(null)
+  const svgRef = useRef<SVGSVGElement>(null)
   const plotted = cameras.filter(isPlottable)
   const unplotted = cameras.filter((c) => !isPlottable(c))
   const pos = fitCameras(plotted, W, H, PAD)
+  // Reading order (top row first, then left to right): the order Home/End walk.
+  const ordered = plotted.map((c) => [c.id, pos.get(c.id)!] as const)
+    .sort((a, b) => a[1].y - b[1].y || a[1].x - b[1].x || a[0] - b[0])
+  const stop = ordered.some(([id]) => id === roving) ? roving : (ordered[0]?.[0] ?? null)
+  const go = (id: number) => {
+    setRoving(id)
+    svgRef.current?.querySelector<SVGElement>(`[data-cam="${id}"]`)?.focus()
+  }
+  const onKeyDown = (e: KeyboardEvent<SVGSVGElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || stop === null) return
+    let next: number | null | undefined
+    if (e.key in DIRS) next = neighbour(stop, ordered.map(([id, p]) => [id, p] as const), e.key)
+    else if (e.key === 'Home') next = ordered[0][0]
+    else if (e.key === 'End') next = ordered[ordered.length - 1][0]
+    else if (e.key === 'Enter' || e.key === ' ') { setActive(stop); e.preventDefault(); return }
+    else if (e.key === 'Escape') { (document.activeElement as HTMLElement | null)?.blur(); return }
+    else return
+    e.preventDefault()
+    if (next != null) go(next)
+  }
   const on = plotted.find((c) => c.id === active)
   const at = on ? pos.get(on.id) : undefined
   return (
@@ -86,16 +137,16 @@ export function CameraMap({ cameras }: { cameras: CameraPoint[] }) {
       ) : (
         <>
           <svg className="map__svg" viewBox={`0 0 ${W} ${H}`} role="group"
-            aria-label={t('home.camera_map_title')}>
+            ref={svgRef} onKeyDown={onKeyDown} aria-label={t('home.camera_map_title')}>
             <Backdrop />
             {plotted.map((c, i) => {
               const p = pos.get(c.id)!
               return (
                 <g key={c.id} className={`map__marker map__marker--${c.band}`}
                   transform={`translate(${p.x.toFixed(2)} ${p.y.toFixed(2)})`}
-                  tabIndex={0} role="img" aria-label={describe(c)} data-order={Math.min(i, 9)}
+                  tabIndex={c.id === stop ? 0 : -1} data-cam={c.id} role="img" aria-label={describe(c)} data-order={Math.min(i, 9)}
                   onMouseEnter={() => setActive(c.id)} onMouseLeave={() => setActive(null)}
-                  onFocus={() => setActive(c.id)} onBlur={() => setActive(null)}>
+                  onFocus={() => { setActive(c.id); setRoving(c.id) }} onBlur={() => setActive(null)}>
                   <circle className="map__ring" r="14" />
                   <BandGlyph band={c.band} />
                 </g>
