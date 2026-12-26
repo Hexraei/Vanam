@@ -264,6 +264,7 @@ const API_ERROR: Record<string, CopyKey> = {
   import_running: 'import.err_import_running',
   nothing_running: 'import.err_nothing_running',
   not_stoppable: 'import.err_nothing_running',
+  not_yours: 'import.err_not_yours',
   not_acknowledgeable: 'import.err_not_acknowledgeable',
   nothing_to_retry: 'import.err_nothing_to_retry',
   unknown_source: 'import.err_unknown_source',

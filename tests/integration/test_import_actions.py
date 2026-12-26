@@ -660,3 +660,21 @@ def test_the_background_worker_runs_the_new_jobs(env):
             done.wait(0.2)
         assert status(client, batch)["second_copy"]["verified"] > 0
     assert Path(second / "originals").is_dir()
+
+
+# --- who may stop --------------------------------------------------------------------------
+
+@pytest.mark.parametrize("starter,stopper,allowed", [
+    ("oviya", "rani", False),      # a ranger cannot stop an officer's import
+    ("rani", "rani", True),        # her own import
+    ("rani", "oviya", True),       # an officer may stop anyone's
+    ("rani", "asha", True)])
+def test_only_the_starter_or_an_officer_may_stop(env, starter, stopper, allowed):
+    project, client, card, _ = env
+    job = start(client, card, sign_in(client, starter))
+    resp = client.post("/api/import/stop", headers=sign_in(client, stopper))
+    if allowed:
+        assert resp.status_code == 202, resp.text
+    else:
+        refused(resp, "not_yours", 403)
+        assert one(project, "SELECT state FROM job WHERE id=?", job) == "queued"

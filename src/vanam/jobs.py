@@ -59,7 +59,7 @@ class JobError(Exception):
 
 class ActionError(JobError):
     """A refused stop, second copy or re-check. code: nothing_running | not_stoppable |
-    import_running | not_found"""
+    import_running | not_found | not_yours"""
 
     def __init__(self, code: str) -> None:
         super().__init__(code)
@@ -148,8 +148,14 @@ def retry_job(project: Project, job_id: int, *, actor: str) -> None:
         raise JobError("this card is already being imported") from e
 
 
-def request_stop(project: Project, *, user_id: int) -> tuple[int, int | None]:
+STOP_ANY_ROLES = ("range_officer", "admin")
+
+
+def request_stop(project: Project, *, user_id: int,
+                 role: str | None = None) -> tuple[int, int | None]:
     """Stop the running import, or cancel the oldest waiting one. Returns (job_id, batch_id).
+    Only the person who started it, a range officer or an admin may stop it (D-162); a caller
+    that passes no role is the CLI or a test, which is trusted.
     Decided in one transaction with the copy step's own end, so a stop is honoured or refused,
     never accepted and forgotten. Asking twice changes nothing."""
     conn = project.conn
@@ -161,6 +167,9 @@ def request_stop(project: Project, *, user_id: int) -> tuple[int, int | None]:
             raise ActionError("nothing_running")
         if job["kind"] != "prepare" or not _copying(job):
             raise ActionError("not_stoppable")
+        if (role is not None and role not in STOP_ANY_ROLES
+                and job["created_by"] != user_id):
+            raise ActionError("not_yours")
         conn.execute("UPDATE job SET stop_requested_at=coalesce(stop_requested_at, ?), "
                      "stop_requested_by=coalesce(stop_requested_by, ?) WHERE id=?",
                      (now_utc(), user_id, job["id"]))

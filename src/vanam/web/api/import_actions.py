@@ -32,6 +32,7 @@ router = APIRouter()
 REFUSALS = {
     "nothing_running": (409, "nothing is being imported"),
     "not_stoppable": (409, "the photos are already copied; this step runs to its end"),
+    "not_yours": (403, "only the person who started this import, or a range officer, can stop it"),
     "import_running": (409, "this import is still being worked on; try again when it is done"),
     "not_found": (404, "no such import"),
     "unknown_source": (422, "that second-copy folder is not available"),
@@ -75,12 +76,13 @@ def batch_status(batch_id: int, request: Request,
     return status or _refused("not_found")
 
 
-@router.post("/import/stop", status_code=202, response_model=StartedOut, responses=refusals(409))
+@router.post("/import/stop", status_code=202, response_model=StartedOut, responses=refusals(403, 409))
 def stop(request: Request,
          user: sqlite3.Row = Depends(require_importer_csrf),  # noqa: B008
          ) -> StartedOut | JSONResponse:
     try:
-        job_id, batch_id = request_stop(web_of(request).project, user_id=user["id"])
+        job_id, batch_id = request_stop(web_of(request).project, user_id=user["id"],
+                                       role=user["role"])
     except ActionError as e:
         return _refused(e.code)
     return StartedOut(kind="import", batch_id=batch_id, job_id=job_id)
