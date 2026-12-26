@@ -33,6 +33,9 @@ export function table() {
   isTrue<Fits<'/api/events/{event_id}/second-review'>>()
   isTrue<Fits<'/api/triage/decide'>>()
   isTrue<Fits<'/api/triage/undo'>>()
+  isTrue<Equal<OurBody<'/api/model-checks/candidates/{candidate_id}/activate'>,
+    ServerBody<'/api/model-checks/candidates/{candidate_id}/activate'>>>()
+  isTrue<Equal<OurBody<'/api/model-checks/rollback'>, ServerBody<'/api/model-checks/rollback'>>>()
 }
 
 export async function responses() {

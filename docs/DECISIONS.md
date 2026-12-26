@@ -1109,3 +1109,32 @@ Date: 2026-12-26 (Claude, ported from the slice 1 line; owner approved the missi
 - The unfinished-import notice counts partial and interrupted imports, since both are left out of
   every count until somebody finishes or acknowledges them.
 - Polled routes (notices, import status) do not keep a session alive.
+## D-110: Model checks page shows records only, with their limits
+
+Date: 2026-12-26 (build decision, for the owner to confirm)
+
+- `GET /api/model-checks` (`range_officer`, `admin`) reports what the CLI already recorded. It
+  computes nothing, writes nothing and returns no paths, predictions or event ids.
+- A comparison is shown as "N of M test events match the reviewers' labels" with its test set,
+  size, date, 95% interval and the targets given for it. The page always says that nothing is
+  validated on field data (G8 not passed), and says so when two intervals overlap.
+- Differences from Figma: the word "accuracy" is not used; bars run from 0 to 100%, not from 90%;
+  the "decisions prepared for training" photos are left out because Vanam keeps no such record;
+  "Training isolation: Passed" became "Not checked", because Vanam cannot see what a delivered
+  model was trained on.
+- Settings that are not in `vanam.toml` are shown as "Not configured". Mock models and mock
+  timings are labelled as fake. The licence note repeats D-068 and gives no legal conclusion.
+
+## D-111: Only an admin switches models in the web app
+
+Date: 2026-12-26 (build decision, for the owner to confirm)
+
+- `POST /api/model-checks/candidates/{id}/activate` and `POST /api/model-checks/rollback` call the
+  existing `activate()` and `rollback()`. Both need the admin role, the session token and a second
+  confirmation on the page. The request names the comparison, or the active model, that the admin
+  was looking at, and is refused if that has changed.
+- **Stricter than the CLI:** the CLI also lets a range officer do this, and accepts an older passed
+  comparison when a newer one failed. The web app does neither.
+- Registering, predicting, comparing, licence review and calibration stay in the CLI.
+- **Known limits:** the package is loaded while other requests wait. As with the CLI, activation
+  does not compare the package with the registered hash; that is checked when analysis runs.

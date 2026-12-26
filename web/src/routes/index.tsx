@@ -7,6 +7,9 @@ import { EventPage } from '../review/EventPage'
 import { GridPage } from '../review/GridPage'
 import { QueuePage } from '../review/QueuePage'
 import { ReviewLayout } from '../review/ReviewLayout'
+import { ActiveView } from '../model-checks/ActiveView'
+import { ModelChecksPage } from '../model-checks/ModelChecksPage'
+import { ReleaseView } from '../model-checks/ReleaseView'
 import { Login } from './Login'
 import { NotBuilt } from './NotBuilt'
 import { RequireAuth } from './RequireAuth'
@@ -16,7 +19,6 @@ const NOT_BUILT: ReadonlyArray<readonly [string, CopyKey]> = [
   ['/visits', 'nav.visits'],
   ['/archive', 'nav.archive'],
   ['/reports', 'nav.reports'],
-  ['/model-checks', 'nav.model_checks'],
   ['/history', 'nav.detection_history'],
   ['/cameras', 'nav.camera_traps'],
   ['/field-guide', 'nav.field_guide'],
@@ -48,6 +50,9 @@ export function AppRoutes() {
             <Route key={path} path={path} element={<NotBuilt titleKey={key} />} />
           ))}
           <Route path="/invite" element={<InviteRoute />} />
+          <Route path="/model-checks" element={<ModelChecksPage />} />
+          <Route path="/model-checks/active" element={<ActiveView />} />
+          <Route path="/model-checks/candidates/:id" element={<ReleaseView />} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

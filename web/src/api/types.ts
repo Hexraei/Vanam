@@ -151,6 +151,66 @@ export interface SecondCopy {
 export interface RecheckSummary { at: string; checked: number; problems: number }
 export interface StartedOut { kind: 'import' | 'backup' | 'recheck'; batch_id: number | null; job_id: number | null }
 
+// --- Model checks ---
+export type ModelRole = 'detector' | 'classifier'
+export interface ModelName { id: number; name: string; version: string }
+export interface ModelInUse {
+  role: ModelRole
+  /** 'registered': switched on in the registry; the rest is what vanam.toml names. */
+  kind: 'mock' | 'stock' | 'package' | 'registered' | 'unknown'
+  candidate: ModelName | null
+  previous: ModelName | null
+  activated_at: string | null
+  activated_by: string | null
+  /** Stock models only: whether a place for the weights is set. */
+  weights_configured: boolean | null
+  last_run: { name: string; version: string | null; is_mock: boolean; at: string | null } | null
+}
+export interface ComparisonResult {
+  events: number; matched: number; ci95: [number, number]
+  labelled_events: number; labelled_events_missed: number
+}
+export interface ModelComparison {
+  id: number; at: string | null; test_set: string
+  passed: boolean; withdrawn: boolean; trusted: boolean
+  baseline: ModelName | null
+  targets: { min_match: number; max_drop: number }
+  baseline_result: ComparisonResult
+  candidate_result: ComparisonResult
+  per_label: Array<{ label: string; found: number; missed: number; extra: number }>
+}
+export interface CandidateModel extends ModelName {
+  role: ModelRole; active: boolean; licence_reviewed: boolean; registered_at: string | null
+  evaluation: ModelComparison | null
+  /** Why it cannot be activated now; empty when an admin may try. */
+  blockers: string[]
+}
+export type Calibration = { state: 'none' | 'unreadable' } | {
+  state: 'ok'; limit: number; model: string; version: string; approved_by: string; approved_at: string | null
+  sample_size: number; sample_misses: number; ci95: [number, number] | null
+}
+export interface TimingRecord {
+  at: string | null; is_mock: boolean; images: number; crops: number; platform: string
+  load_seconds: number; detect_seconds: number; classify_seconds: number
+  detect_errors: number; classify_errors: number; detector: string; classifier: string
+}
+export interface ModelChecksOut {
+  in_use: ModelInUse[]
+  test_events: number
+  candidates: CandidateModel[]
+  calibration: Calibration
+  benchmarks: TimingRecord[]
+  benchmarks_unreadable: number
+  /** null: not set in vanam.toml. Shown as "Not configured", never filled in. */
+  settings: {
+    event_gap_seconds: number | null; split_buffer_hours: number | null
+    split_test_frozen: number | null; split_calibration: number | null
+    classify_min_conf: number | null; archive_empty_max_conf: number | null
+    placeholders_accepted: boolean
+  }
+}
+export interface ActiveModelOut { role: ModelRole; active_candidate_id: number }
+
 // --- The routes the app calls ---------------------------------------------------------------
 
 export interface GetRoutes {
@@ -172,6 +232,7 @@ export interface GetRoutes {
   }
   '/api/home': { query: { week?: string | null }; res: HomeOut }
   '/api/notices': { res: Notice[] }
+  '/api/model-checks': { res: ModelChecksOut }
 }
 export interface PostRoutes {
   '/api/login': { body: LoginBody; res: LoginOut }
@@ -195,6 +256,10 @@ export interface PostRoutes {
   '/api/import/batches/{batch_id}/recheck': { params: { batch_id: number }; res: StartedOut }
   '/api/import/batches/{batch_id}/backup': { params: { batch_id: number }; body: { backup_id: string }; res: StartedOut }
   '/api/import/batches/{batch_id}/acknowledge': { params: { batch_id: number }; body: { reason: string }; res: unknown }
+  '/api/model-checks/candidates/{candidate_id}/activate': {
+    params: { candidate_id: number }; body: { evaluation_id: number }; res: ActiveModelOut
+  }
+  '/api/model-checks/rollback': { body: { role: ModelRole; active_candidate_id: number }; res: ActiveModelOut }
 }
 /** TODO-B: remove a path here once schema.d.ts has it; the type test then checks it like the rest. */
 export type PendingRoute =
