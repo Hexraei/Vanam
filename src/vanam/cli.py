@@ -22,9 +22,8 @@ from vanam.archive.policy import ArchiveError, apply_archive, plan_archive, rest
 from vanam.backup import backup_media, backup_project, second_copy_status
 from vanam.batches import BatchError, acknowledge_batch, list_batches
 from vanam.cameras import CameraError, add_camera, assign_batch_camera, list_cameras
-from vanam.db.repo import transaction
-
 from vanam.config import ConfigError
+from vanam.db.repo import transaction
 from vanam.events.fusion import FusionError, fuse_events
 from vanam.events.grouping import GroupError, group_events
 from vanam.ingest.run import DONE_STATES, IngestError, ingest
