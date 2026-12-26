@@ -44,8 +44,8 @@ describe('session', () => {
       'POST /api/logout': () => new Response(null, { status: 204 }),
     })
     const user = userEvent.setup()
-    const { queryClient } = renderApp(['/', '/visits'], 1)
-    await screen.findByRole('heading', { name: t('nav.visits') })
+    const { queryClient } = renderApp(['/', '/cameras'], 1)
+    await screen.findByRole('heading', { name: t('nav.camera_traps') })
     await user.click(screen.getByRole('button', { name: t('toolbar.sign_out') }))
     await screen.findByRole('heading', { name: t('login.title') })
     expect(b.paths()).toContain('/api/logout')
@@ -65,8 +65,8 @@ describe('session', () => {
       'POST /api/logout': post as () => Response,
     })
     const user = userEvent.setup()
-    const { queryClient } = renderApp(['/visits'])
-    await screen.findByRole('heading', { name: t('nav.visits') })
+    const { queryClient } = renderApp(['/cameras'])
+    await screen.findByRole('heading', { name: t('nav.camera_traps') })
     await user.click(screen.getByRole('button', { name: t('toolbar.sign_out') }))
     await screen.findByRole('heading', { name: t('login.title') })
     await waitFor(() => expect(queryClient.getQueryCache().getAll()).toHaveLength(0))
@@ -78,8 +78,8 @@ describe('session', () => {
       'GET /api/imports': () => SIGNED_OUT(),
       'GET /api/imports/cards': () => SIGNED_OUT(),
     })
-    renderApp(['/visits'])
-    await screen.findByRole('heading', { name: t('nav.visits') })
+    renderApp(['/cameras'])
+    await screen.findByRole('heading', { name: t('nav.camera_traps') })
     await act(async () => {
       await Promise.all([api.get('/api/imports').catch(() => 0), api.get('/api/imports/cards').catch(() => 0)])
     })
@@ -156,8 +156,8 @@ describe('session token', () => {
       'POST /api/logout': (init) => { sent = tokenOf(init); return new Response(null, { status: 204 }) },
     })
     const user = userEvent.setup()
-    renderApp(['/visits'])
-    await screen.findByRole('heading', { name: t('nav.visits') })
+    renderApp(['/cameras'])
+    await screen.findByRole('heading', { name: t('nav.camera_traps') })
     await user.click(screen.getByRole('button', { name: t('toolbar.sign_out') }))
     await screen.findByRole('heading', { name: t('login.title') })
     expect(sent).toBe(TOKEN)
@@ -177,8 +177,8 @@ describe('sign-out that does not reach the server', () => {
       'POST /api/login': () => json(200, LOGIN),
     })
     const user = userEvent.setup()
-    renderApp(['/visits'])
-    await screen.findByRole('heading', { name: t('nav.visits') })
+    renderApp(['/cameras'])
+    await screen.findByRole('heading', { name: t('nav.camera_traps') })
     await user.click(screen.getByRole('button', { name: t('toolbar.sign_out') }))
     expect(await screen.findByText(t('login.sign_out_failed'))).toBeVisible()
     expect(getToken()).toBeNull()
@@ -194,8 +194,8 @@ describe('sign-out that does not reach the server', () => {
       'POST /api/logout': () => SIGNED_OUT(),
     })
     const user = userEvent.setup()
-    renderApp(['/visits'])
-    await screen.findByRole('heading', { name: t('nav.visits') })
+    renderApp(['/cameras'])
+    await screen.findByRole('heading', { name: t('nav.camera_traps') })
     await user.click(screen.getByRole('button', { name: t('toolbar.sign_out') }))
     await screen.findByRole('heading', { name: t('login.title') })
     expect(screen.queryByText(t('login.sign_out_failed'))).toBeNull()
@@ -208,8 +208,8 @@ describe('a session that ends on the server', () => {
   async function signedIn(status: () => Response) {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const b = mockBackend({ 'GET /api/status': status })
-    const app = renderApp(['/visits'])
-    await screen.findByRole('heading', { name: t('nav.visits') })
+    const app = renderApp(['/cameras'])
+    await screen.findByRole('heading', { name: t('nav.camera_traps') })
     await act(async () => { await vi.advanceTimersByTimeAsync(10) })
     return { b, ...app }
   }
@@ -268,8 +268,8 @@ describe('a token that was replaced by a sign-in in another tab', () => {
     mockBackend({
       'GET /api/status': () => json(200, SESSION), 'POST /api/import/stop': () => refusal(403, 'forbidden'),
     })
-    renderApp(['/visits'])
-    await screen.findByRole('heading', { name: t('nav.visits') })
+    renderApp(['/cameras'])
+    await screen.findByRole('heading', { name: t('nav.camera_traps') })
     await act(async () => { await api.post('/api/import/stop').catch(() => 0) })
     expect(await screen.findByText(t('session.ended'))).toBeInTheDocument()
     expect(getToken()).toBeNull()

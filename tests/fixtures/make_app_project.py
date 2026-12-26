@@ -30,6 +30,9 @@ USERS = {
 # TEST-ONLY cards of good pictures (name -> how many). One card per browser test, so that every
 # test imports a card nobody has imported before.
 CARDS = {"card-verify": 6, "card-locked": 8, "card-tabs": 400, "card-expiry": 400}
+# Copied but not prepared: the photo times (seconds) of the card for the Visits page.
+VISITS_LABEL = "visits-card"
+VISITS_TIMES = (0, 4, 8, 300, 305, 900, 1500, 1503, 1506, 2400)
 # A card with damaged files, copies and files that are no photos.
 MIXED_CARD = "card-mixed"
 
@@ -50,6 +53,17 @@ def _clean_card(root: Path, seed: int, n_images: int) -> None:
     for i in range(n_images):
         (folder / f"IMG_{i + 1:04d}.JPG").write_bytes(
             jpeg_bytes(seed * 1000 + i, when=start + timedelta(seconds=40 * i)))
+
+
+def _visits_card(root: Path) -> None:
+    from fixtures.make_fixtures import jpeg_bytes
+
+    folder = root / "DCIM" / "100MEDIA"
+    folder.mkdir(parents=True)
+    start = datetime(2026, 3, 2, 6, 0, 0)
+    for i, seconds in enumerate(VISITS_TIMES):
+        (folder / f"IMG_{i + 1:04d}.JPG").write_bytes(
+            jpeg_bytes(70_000 + i, when=start + timedelta(seconds=seconds), size=(640, 480)))
 
 
 def _configure(root: Path, cards: Path | None) -> None:
@@ -88,6 +102,8 @@ def build(root: Path, cards: Path | None = None) -> None:
         with tempfile.TemporaryDirectory(prefix="vanam-first-card-") as tmp:
             _clean_card(Path(tmp) / "card", 60, 2)
             ingest(project, Path(tmp) / "card", camera="CAM-01", actor="e2e")
+            _visits_card(Path(tmp) / "visits")
+            ingest(project, Path(tmp) / "visits", camera="CAM-01", label=VISITS_LABEL, actor="e2e")
         analyze(project, actor="e2e")
     finally:
         project.close()

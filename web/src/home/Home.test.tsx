@@ -279,8 +279,8 @@ describe('session facts follow Home', () => {
 
   it('shows it after opening the notices, on any page', async () => {
     const { state, b } = withSession()
-    renderApp(['/visits'])
-    await screen.findByRole('heading', { name: t('nav.visits') })
+    renderApp(['/cameras'])
+    await screen.findByRole('heading', { name: t('nav.camera_traps') })
     await settled(b)
     state.mock = true
     await userEvent.click(screen.getByRole('button', { name: new RegExp(t('toolbar.notices')) }))
@@ -587,8 +587,8 @@ describe('numeric and time robustness', () => {
 describe('toolbar and other routes', () => {
   it('NotBuilt routes never call /api/home', async () => {
     const b = mockBackend({ 'GET /api/status': () => json(200, SESSION) })
-    renderApp(['/visits'])
-    await screen.findByRole('heading', { name: t('nav.visits') })
+    renderApp(['/cameras'])
+    await screen.findByRole('heading', { name: t('nav.camera_traps') })
     await settled(b)
     expect(new Set(b.paths())).toEqual(new Set(['/api/status', '/api/notices']))
     expect(screen.queryByText(/cameras have photos/)).toBeNull()

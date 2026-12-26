@@ -207,6 +207,30 @@ uv run vanam extract-frames     # needs ffmpeg/ffprobe on PATH; resumes across r
 uv run vanam group              # needs events.event_gap_seconds; prints the gap used
 ```
 
+### Visits page: settings it needs
+
+"Prepare visits" starts only when each of these has a value in `vanam.toml`. The page names the
+missing ones. Restart `vanam serve` after changing the file.
+
+| Setting | Used for |
+|---|---|
+| `events.event_gap_seconds` | the gap that starts a new visit; commented out in the template |
+| `acceptance.placeholder_thresholds_accepted` | must be `true` while the limits are placeholders |
+| `model.classify_min_conf` | the lowest detection score that counts |
+| `fusion.protection_conf` | the score at which a person or vehicle restricts a visit |
+| `fusion.suggest_min_score` | the lowest combined score that becomes a suggestion |
+
+Videos also need `video.frame_interval_seconds`, and ffmpeg and ffprobe on PATH. Without them,
+photos are still prepared and the page says how many videos were not checked.
+
+Limits:
+
+- A changed gap applies to new files only. Run `vanam group` to regroup earlier visits.
+- One run reads at most 50 videos. Press "Prepare visits" again for the rest.
+- A visit with photos and a video that already has a suggestion, a person or vehicle flag, or a
+  review is not combined again when the video is read later.
+- Visits prepared with the mock models are not redone when a real model is installed.
+
 ## Triage and audit
 
 ```

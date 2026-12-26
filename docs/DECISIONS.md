@@ -1055,3 +1055,46 @@ Date: 2026-12-26 (owner decision, Navin)
   stock-model extra have been reviewed.
 - This is a process gate only. It records no legal conclusion about those licences or about what
   distribution would require.
+
+## D-080: The Visits page shows main's detection events; four thin routes, no new detection code
+
+Date: 2026-12-26
+
+- A "visit" on screen is an `event` of the active grouping run. The page is a view of what the
+  import job already produces: no new grouping or fusion rule, table, migration or worker.
+- Routes, all in `src/vanam/web/api/visits.py`: `GET /api/visits/batches`, `GET /api/visits`,
+  `GET /api/visits/{event_id}` and `POST /api/visits/batches/{batch_id}/prepare`.
+- Differences from the slice 2 draft spec (written against the older app): visits with a person or
+  vehicle are left out for rangers instead of shown without photos, photos come straight from
+  `/api/frames/...`, and the import job does the work.
+- Differences from Figma: "Detect animals" and "Identify species" are links named after the page
+  they open, because both models have already run by then. The species-area switch is a line of
+  text, because the area is a setting in `vanam.toml`. Totals count visits, never animals. An
+  import picker and the date of each visit were added.
+
+## D-081: "Prepare visits" runs the import's own job again
+
+Date: 2026-12-26
+
+- It queues the `prepare` job for files that are already copied. The copy step counts as done, so
+  the card is not needed. An import made with the command line has no job and gets one.
+- Roles: the same as for importing (D-066). `protection` may look but not prepare.
+- It refuses, with a reason, when the import is being worked on, its copy did not finish, there is
+  nothing left to do, or a setting is missing. Missing settings are named; none has a default.
+- Without ffmpeg or `video.frame_interval_seconds`, photos are prepared and the page says how many
+  videos were not checked. An unread video is "not checked", never "no animal detected".
+- A visit fused before its video could be read is fused again only if it is still pending and has
+  no review action, suggestion, or person or vehicle flag. No review is ever overwritten.
+
+## D-082: What a ranger's Visits page may give away
+
+Date: 2026-12-26
+
+- Visits with a person or vehicle are absent from the list, totals and numbering, so no gap in the
+  numbers shows. Asking for one gives the same 404 as an id that does not exist.
+- A static sentence tells every ranger that some visits may not be listed for their role. It is
+  shown whether or not anything is hidden.
+- A photo no real model has checked is a neutral tile that does not give the reason. Its boxes are
+  not sent, and the page never requests it.
+- A person or vehicle box below the protection limit does not hide a visit, but is not sent to a
+  ranger either.

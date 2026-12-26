@@ -7,9 +7,9 @@ import { Login } from './Login'
 import { NotBuilt } from './NotBuilt'
 import { RequireAuth } from './RequireAuth'
 import { Shell } from '../shell/Shell'
+import { VisitsPage } from '../visits/VisitsPage'
 
 const NOT_BUILT: ReadonlyArray<readonly [string, CopyKey]> = [
-  ['/visits', 'nav.visits'],
   ['/review', 'nav.ranger_review'],
   ['/archive', 'nav.archive'],
   ['/reports', 'nav.reports'],
@@ -38,6 +38,7 @@ export function AppRoutes() {
           {NOT_BUILT.map(([path, key]) => (
             <Route key={path} path={path} element={<NotBuilt titleKey={key} />} />
           ))}
+          <Route path="/visits" element={<VisitsPage />} />
           <Route path="/invite" element={<InviteRoute />} />
         </Route>
       </Route>

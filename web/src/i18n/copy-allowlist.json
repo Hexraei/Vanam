@@ -2,6 +2,12 @@
   "_comment": "Keys whose copy may contain a banned word. Each entry needs a written reason.",
   "allow": {
     "home.species_caption": "Caption tells the reader the Species number counts labels, not individual animals; it prevents a headcount reading.",
-    "home.col_animal": "Column heading copied from the Figma species table; each row is a species label, not a count of animals."
+    "home.col_animal": "Column heading copied from the Figma species table; each row is a species label, not a count of animals.",
+    "visits.found_animal": "Says what the detector marked in one visit; it carries no number.",
+    "visits.no_animal": "Says that nothing was detected in one visit and that it still needs review; it carries no number.",
+    "visits.card_animal": "Category name of one detection box, copied from the Figma card; the number is the visit's number.",
+    "visits.summary_no_animal_one": "The number counts visits, not animals; it tells the reader they still need review.",
+    "visits.summary_no_animal_other": "The number counts visits, not animals; it tells the reader they still need review.",
+    "visits.summary_animal": "Replaces Figma's '2 animals': the number is named as a count of visits."
   }
 }
