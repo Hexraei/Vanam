@@ -185,9 +185,9 @@ function Grid({ kind, label }: { kind: TriageKind; label: string | null }) {
       </div>
       {rows.length > 0 && (
         <p className="t-small review-muted grid-keys">
-          <span><kbd>← → ↑ ↓</kbd> {t('grid.keys_move')}</span>
-          <span><kbd>Space</kbd> {t('grid.separate')}</span>
-          <span><kbd>Enter</kbd> {t('grid.keys_save')}</span>
+          <span><kbd>{t('grid.key_arrows')}</kbd> {t('grid.keys_move')}</span>
+          <span><kbd>{t('grid.key_space')}</kbd> {t('grid.separate')}</span>
+          <span><kbd>{t('grid.key_enter')}</kbd> {t('grid.keys_save')}</span>
         </p>
       )}
 

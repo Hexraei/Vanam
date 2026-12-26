@@ -276,8 +276,14 @@ def event_detail(event_id: int, request: Request, mode: str = "review",
             "mode": "second_review", "can_decide": can_decide,
             "visit_number": number, "visit_total": total, "frames_agree": None,
         }
-    models = _suggestion_models(web, event_id)
-    suggestions = [
+    # The same blindness without mode=second_review: whoever owes this event a blind second
+    # review is not shown the machine's labels or the first reviewer's answer (D-162).
+    blind_second = web.conn.execute(
+        "SELECT 1 FROM second_review_assignment WHERE event_id=?", (event_id,)
+    ).fetchone() is not None and event_id in awaiting_second_review(
+        web.project, user_id=user["id"])
+    models = {} if blind_second else _suggestion_models(web, event_id)
+    suggestions = [] if blind_second else [
         {"id": s["id"], "rank": s["rank"], "score": round(float(s["fused_score"]), 4),
          "label": asdict(label_view(web.conn, s["label"], lang)),
          "model": models.get(s["model_run_id"])}
@@ -295,7 +301,8 @@ def event_detail(event_id: int, request: Request, mode: str = "review",
         "id": e["id"], "priority": e["priority_class"], "camera": e["camera_code"],
         "start_utc": e["start_utc"], "end_utc": e["end_utc"],
         "review_state": e["review_state"], "chips": _chips(web, e, blind), "blind": blind,
-        "frames": frames, "suggestions": suggestions, "standing": _standing(web, event_id),
+        "frames": frames, "suggestions": suggestions,
+        "standing": None if blind_second else _standing(web, event_id),
         "next_event_id": _after(pending, event_id, wrap=True), "mode": "review",
         "can_decide": can_decide, "visit_number": number, "visit_total": total,
         "frames_agree": _frames_agree(web, frames),

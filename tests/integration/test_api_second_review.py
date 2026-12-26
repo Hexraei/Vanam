@@ -99,3 +99,15 @@ def test_second_review_restricted_404_for_ranger(sampled):
     assert client.get(f"/api/events/{prot}?mode=second_review").status_code == 404
     assert client.post(f"/api/events/{prot}/second-review", headers=h,
                        json={"labels": ["x"]}).status_code == 404
+
+
+def test_review_mode_is_blind_too_for_whoever_owes_the_second_review(sampled):
+    """The blindness is the server's, not the page's: mode=review on an assigned event gives the
+    second reviewer no suggestions and no first-reviewer answer; the first reviewer still sees both."""
+    _, client, normal, _, _ = sampled
+    login(client, "perumal")
+    body = client.get(f"/api/events/{normal}?mode=review").json()
+    assert body["suggestions"] == [] and body["standing"] is None
+    login(client, "rani")
+    own = client.get(f"/api/events/{normal}?mode=review").json()
+    assert own["standing"] is not None

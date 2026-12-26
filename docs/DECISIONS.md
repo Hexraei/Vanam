@@ -1289,6 +1289,16 @@ Date: 2026-12-26
 - A person or vehicle box below the protection limit does not hide a visit, but is not sent to a
   ranger either.
 
+
+## D-083: Visit pages count visits and files, never animals
+
+Date: 2026-12-26
+
+- This number was cited by `src/vanam/web/api/visits.py` (D-080 to D-083) but had no entry. It
+  records the rule that file already states: every count on the Visits page is of visits (events of
+  the active grouping run) or files, never of animals. The Visits page shows no per-species total.
+- Nothing in the code changed for this entry.
+
 ## D-090: A manual archive is an event state, written with main's own archive tables
 
 Date: 2026-12-26 (Archive screen; choices by Claude within the scope the owner approved)
@@ -1420,3 +1430,36 @@ Date: 2026-12-26
 - `weights_only=True` could not be tried here (the weights and torch are not installed in this
   environment). The checkpoint is a full training archive, so `weights_only=False` stays, and is
   only reached for bytes whose hash matches. Revisit when the weights can be tested.
+
+## D-162: What a browser may be told, and who may stop an import
+
+Date: 2026-12-27
+
+- Older import routes (`/api/imports*`) return one fixed sentence in `error`, never the exception
+  text. A problem file keeps only its short code (`hash_mismatch`, `disk_full`) or one of two fixed
+  sentences. A ranger gets the folder name of `source`, not its absolute path; range officers,
+  protection and admins keep the full path. The text is still stored for the log.
+- `GET /api/imports/cards` and `/api/import/backup-targets` still send absolute folders to every
+  importer: the Import page's picker shows them and the card path is the value posted to start an
+  import. Left as is, by decision.
+- Triage decide answers a hidden event and a nonexistent id with the same "not found".
+- `GET /api/events/{id}` sends a ranger no person or vehicle box (same rule as visits). When mode is
+  `review`, a person who owes the event a blind second review gets no suggestions and no standing
+  answer, as in `second_review` mode.
+- Uploads refuse Windows device names (NUL, CON, COM1...), a colon and `< > " | ? *` with a 400, and
+  remove their staging folder when anything fails or the request is cancelled.
+- Free text typed by a person is limited: 200 characters per decision label (50 labels), triage
+  label, camera and import label; 422 above that. Notes stay at the stricter 500 set earlier.
+- A locked account gets the same sign-in answer as a wrong password. The lock and the audit entry
+  stay.
+- Stopping an import needs the person who started it, or a range officer or admin: 403 `not_yours`.
+
+## D-163: Report downloads keep the session token
+
+Date: 2026-12-27
+
+- `GET /api/reports/{id}/files/{name}` needs the session cookie and the `X-Vanam-Token` header (the
+  rule of a write route), unlike other GETs, so a bare link or a page that merely embeds the URL
+  cannot fetch a report. The web client's `api.download` sends the token. A plain `<a href>` to a
+  report file will answer 403: do not add one.
+- Report ids and file names come from fixed patterns; nothing a request says reaches a path.
