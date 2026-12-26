@@ -4,6 +4,9 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     strategy:
@@ -12,38 +15,76 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         with:
           python-version: "3.11"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - name: Install ffmpeg (exercises the real ffprobe path)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: uv sync --locked
-      - run: uv run ruff check src tests scripts
-      - run: uv run mypy src
-      - run: uv run pytest -rs
-      - uses: actions/setup-node@v7.1.0
+      - run: uv sync --locked --python 3.11
+      - name: Web checks
+        working-directory: web
+        shell: bash  # stop at the first failing command on Windows too
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm test
+          npm run gen:api
+      - name: Generated API types are up to date
+        run: git diff --exit-code web/src/api/schema.d.ts
+      - name: Build the web bundle
+        working-directory: web
+        run: npm run build
+      - name: Release check (bundle present before uv build)
+        if: hashFiles('scripts/check_bundle.py') != ''
+        run: uv run --python 3.11 python scripts/check_bundle.py
+      - name: Build the packages
+        run: uv build --python 3.11
+      - name: Release check (package contents and size)
+        if: hashFiles('scripts/check_dist.py') != ''
+        run: uv run --python 3.11 python scripts/check_dist.py
+      - run: uv run --python 3.11 ruff check src tests scripts
+      - run: uv run --python 3.11 mypy src
+      - run: uv run --python 3.11 pytest -rs
+      - name: Offline end-to-end (Ubuntu only)
+        if: runner.os == 'Linux'
+        working-directory: web
+        run: |
+          npx playwright install --with-deps chromium
+          npm run e2e
+      - name: Upload Playwright report on failure
+        if: failure() && runner.os == 'Linux'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          node-version: 24
+          name: playwright-report
+          path: |
+            web/playwright-report
+            web/test-results
+
+  # REMOVE: the legacy frontend/ job below is kept only until web/ replaces it
+  # (see docs/DECISIONS.md D-067). Delete this whole job together with frontend/.
+  frontend-legacy:
+    if: hashFiles('frontend/package-lock.json') != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm --prefix frontend ci
       - run: npm --prefix frontend run check
       - run: npm --prefix frontend test -- --run
       - run: npm --prefix frontend run build
-      - name: Install Playwright browser
-        working-directory: frontend
-        run: npx playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
-      # End-to-end on both: the field laptops run Windows, where path, lock and SQLite
-      # behaviour differ from Linux.
-      - name: Playwright end-to-end
-        working-directory: frontend
-        run: npm run e2e
-      - name: Keep the Playwright report on failure
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: playwright-report-${{ matrix.os }}
-          path: frontend/playwright-report
-          if-no-files-found: ignore

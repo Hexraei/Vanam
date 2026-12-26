@@ -41,11 +41,22 @@ First actions: create the repo layout (section 9), the SQLite schema (section 6)
 - Operational risk named in the deck: SD cards travel by hand to a single hard disk, so one damaged card or failed disk can erase a season.
 - Frame-sampling of video can miss brief appearances.
 
-**Who uses it:** forest staff (range officers, rangers, protection staff) on department machines, often with poor or no network. Tamil and English users first.
+**Who uses it:** forest staff (range officers, rangers, protection staff) on department machines, often with poor or no network. English users first. Tamil is **OUT OF SCOPE FOR NOW** (owner decision 2026-12-26; it was [DECIDED] in the deck, now deferred).
 
 **Who the competition is (deck slide 5), so we don't reinvent:** CaTRAT (NTCA, WII, IIIT-D), Wildlife Insights (cloud, photos only per the deck), AddaxAI (free offline desktop, MIT), HabiDATA (offline Indian app). AddaxAI and HabiDATA already do offline AI review. **Vanam is not "the first offline tool".** The deck's proposed focus is: ingest and archival integrity, calibrated and audited review, and ranger-facing UX (vernacular, protection-first triage, range-office reports). These are candidate differentiators to test, not proven gaps.
 
 **Current status:** proposal and deck only. No prototype, field test or accuracy results. No forest-department conversation is established in the material supplied (the deck's notes say none has happened yet). Impact numbers in the deck are illustrative arithmetic.
+
+---
+
+**Product line and owner rulings (2026-12-26, [DECIDED] by the owner):**
+- One product line: the main backend plus the Figma web app (`web/`) as the only UI. The web app is an overlay on the existing backend; it does not add a second backend. The older `frontend/` is being retired.
+- Figma is the only design source.
+- Rangers may import (see D-066).
+- Range officers may see photos of people (see D-065).
+- `U` means Undo.
+- Tamil is out of scope for now (see the Tamil lines in this file and D-044).
+- No installer is distributed before a licence review of the AGPL/GPL packages in the optional stock-model extra (D-068).
 
 ---
 
@@ -63,7 +74,7 @@ First actions: create the repo layout (section 9), the SQLite schema (section 6)
 
 ### 2.2 Ranger-facing design commitments (slide 8; the deck says these are proposed, not shipped)
 - Accept / Correct / Skip. Doubtful, low-confidence cases queue first. Human label always wins. Corrections logged.
-- **Tamil and English** names in the UI; scientific names stay attached for reports.
+- English names in the UI; scientific names stay attached for reports. **Tamil: OUT OF SCOPE FOR NOW** (owner decision 2026-12-26; previously [DECIDED] from the deck). Do not build or ship Tamil text until the owner reopens it.
 - **Protection first:** human and vehicle detections surface at the top for protection staff.
 - **One-click range report:** detection-event counts per camera using a stated time-gap rule (value to be set with the division, [UNKNOWN]). **Not animal census numbers.** Never label an event count as a population or individual-animal count.
 
@@ -83,7 +94,7 @@ First actions: create the repo layout (section 9), the SQLite schema (section 6)
 ### 2.5 Roadmap in the deck
 - Phase 0 Validate (2 weeks): benchmark accuracy, miss rates, speed on real division data and hardware; stakeholder interviews.
 - Phase 1 Pipeline (3 to 4 weeks): checksummed ingest, dedupe, clock offsets, event grouping, detection, naming, video frame fusion.
-- Phase 2 Ranger app (4 to 6 weeks): offline review app, calibrated queues, Tamil + English, guardrails, one-click reports.
+- Phase 2 Ranger app (4 to 6 weeks): offline review app, calibrated queues, English (Tamil out of scope for now), guardrails, one-click reports.
 - Phase 3 Learn: gated model updates, toward an Indian video-native model.
 
 ---

@@ -1032,3 +1032,26 @@ Date: 2026-12-26 (Navin: rangers may import; the rest Claude, owner-approved)
 - **Known gap:** the copy step itself still follows links it finds inside an allowed folder
   (`ingest/scan.py`), so a prepared card or folder can pull in files from elsewhere on the
   computer. To be fixed in the ingest code.
+
+## D-067: One product line, Figma web app as the only UI; Tamil out of scope for now
+
+Date: 2026-12-26 (owner decisions, Navin)
+
+- One product line: the main backend plus the Figma web app (`web/`). The web app is an overlay on
+  the existing backend and adds no new backend code. The older `frontend/` is kept only until the
+  web app replaces it, then removed.
+- Figma is the only design source.
+- Rangers may import (already recorded in D-066).
+- Range officers may see photos of people (see D-065).
+- `U` means Undo in the review keyboard map.
+- Tamil is out of scope for now. This replaces the earlier [DECIDED] Tamil requirement in
+  `docs/CONTEXT.md`; D-044 (no Tamil text shipped) stays true and is now a deferral, not a gap.
+
+## D-068: No installer before a licence review
+
+Date: 2026-12-26 (owner decision, Navin)
+
+- No installer is distributed before the licences of the AGPL/GPL packages in the optional
+  stock-model extra have been reviewed.
+- This is a process gate only. It records no legal conclusion about those licences or about what
+  distribution would require.

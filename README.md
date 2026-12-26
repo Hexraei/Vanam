@@ -6,6 +6,10 @@ what matters. Insert an SD card, get a review-ready worklist.
 > **Status: proposal and early code.** Nothing here is field-tested or validated. Vanam makes no
 > claim about accuracy, speed, time saved or adoption by any forest department.
 
+## One product line
+
+Vanam is one product line: the Python backend in `src/vanam` plus the Figma-designed web app in `web/` as the only UI (the older `frontend/` is being retired). Run it with `uv run --python 3.11 vanam serve`, which serves the review app on `127.0.0.1`. The web app must be built once first (`npm --prefix web ci && npm --prefix web run build`, Node 24, builder only).
+
 ## Implemented on the M4 feature branch (not field validated)
 
 - `vanam init`: creates a project folder with config, a SQLite database and storage folders.
