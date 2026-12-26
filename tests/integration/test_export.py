@@ -327,7 +327,23 @@ def test_event_shared_with_a_partial_import_is_left_out(exportenv, tmp_path):
 def test_archive_stats_leave_out_partial_imports(two_batches, tmp_path):
     two_batches.conn.execute("UPDATE event SET review_state='archived_auto'")
     text = export_report(two_batches, tmp_path / "r").csv_path.read_text(encoding="utf-8")
-    assert "auto-archived events,,,,1" in text
+    assert "detection events archived automatically,,,,1" in text
+    assert "detection events archived by a person,,,,0" in text
+
+
+def test_manual_archives_are_reported_apart_from_automatic_ones(two_batches, tmp_path):
+    from vanam.db.repo import audit
+
+    conn = two_batches.conn
+    conn.execute("UPDATE event SET review_state='archived_auto'")
+    ids = [r[0] for r in conn.execute("SELECT id FROM event ORDER BY id")]
+    audit(conn, "web:x", "manual_archive", "event", ids[0], before={}, after={"user_id": 1})
+    text = export_report(two_batches, tmp_path / "r").csv_path.read_text(encoding="utf-8")
+    assert "detection events archived by a person,,,,1" in text
+    assert "detection events archived automatically,,,,0" in text
+    audit(conn, "cli", "auto_archive", "event", ids[0], after={})  # archived again, by rule
+    text = export_report(two_batches, tmp_path / "r2").csv_path.read_text(encoding="utf-8")
+    assert "detection events archived by a person,,,,0" in text
 
 
 def test_camtrap_leaves_out_partial_imports(two_batches, tmp_path):

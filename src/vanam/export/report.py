@@ -141,9 +141,18 @@ def export_report(project: Project, out_dir: Path) -> ReportResult:
             "marked empty by a reviewer and are counted as empty: event "
             + ", ".join(str(i) for i in empty_but_flagged))
 
-    archived = conn.execute(
+    # Both kinds share the state 'archived_auto' (D-090); the latest archive entry in the
+    # audit log tells a person's archive from an automatic one. No entry counts as automatic.
+    archived_manual = conn.execute(
+        "SELECT count(*) AS n FROM event e WHERE e.review_state='archived_auto' "
+        f"AND {EVENT_REPORTABLE_SQL} AND (SELECT l.action FROM audit_log l "
+        "WHERE l.entity='event' AND l.entity_id=e.id "
+        "AND l.action IN ('manual_archive', 'auto_archive') "
+        "ORDER BY l.id DESC LIMIT 1) = 'manual_archive'").fetchone()["n"]
+    archived_total = conn.execute(
         "SELECT count(*) AS n FROM event e WHERE e.review_state='archived_auto' "
         f"AND {EVENT_REPORTABLE_SQL}").fetchone()["n"]
+    archived = archived_total - archived_manual
     restores = conn.execute(
         "SELECT count(*) AS n FROM review_action ra JOIN event e ON e.id=ra.event_id "
         f"WHERE ra.action='restore_from_archive' AND {EVENT_REPORTABLE_SQL}").fetchone()["n"]
@@ -165,7 +174,8 @@ def export_report(project: Project, out_dir: Path) -> ReportResult:
             w.writerow([cam, section, label, source, n])
         w.writerow([])
         w.writerow(["archive stats", "", "", "", ""])
-        w.writerow(["auto-archived events", "", "", "", archived])
+        w.writerow(["detection events archived automatically", "", "", "", archived])
+        w.writerow(["detection events archived by a person", "", "", "", archived_manual])
         w.writerow(["restores from archive", "", "", "", restores])
         w.writerow([])
         w.writerow(["provenance", "", "", "", ""])
@@ -210,7 +220,8 @@ no person or vehicle images are included in any routine export.</p>
 {rows_html}
 </table>
 <h2>Archive stats</h2>
-<p>auto-archived events: {archived}; restores from archive: {restores}</p>
+<p>detection events archived automatically: {archived};
+detection events archived by a person: {archived_manual}; restores from archive: {restores}</p>
 <h2>Provenance</h2>
 <ul>{prov_html}</ul>
 {check_html}

@@ -1138,3 +1138,43 @@ Date: 2026-12-26 (build decision, for the owner to confirm)
 - Registering, predicting, comparing, licence review and calibration stay in the CLI.
 - **Known limits:** the package is loaded while other requests wait. As with the CLI, activation
   does not compare the package with the registered hash; that is checked when analysis runs.
+
+## D-140: The release checks are real CI steps
+
+Date: 2026-12-26 (build decision, for the owner to confirm)
+
+- `scripts/check_bundle.py` (before `uv build`) fails when `src/vanam/web/static/index.html` is
+  missing, or when a built text file mentions `figma.com` or loads an external http(s) asset (CSS
+  `url()`, `@import`, `src`, `href`). `scripts/check_dist.py` (after `uv build`) checks both packages
+  for the same, for the bundle itself, for anything from `node_modules/` or `frontend/`, and for the
+  sdist size. Both are taken from `slice1-import`, moved to this line's folder, and tested in
+  `tests/unit/test_release_checks.py`.
+- The `hashFiles` guards on the two CI steps are removed: a missing script now fails the build.
+- **Known limit:** the scan is by text pattern, so a URL built at run time in JavaScript is not seen.
+
+## D-141: The range report separates archives by a person from automatic ones
+
+- The two kinds share the event state `archived_auto` (D-090). The report tells them apart by the
+  latest `manual_archive` or `auto_archive` entry in `audit_log` for the event. An archived event
+  with no such entry counts as automatic, as before.
+- The archive stats now read "detection events archived automatically" and "detection events
+  archived by a person" (CSV and HTML). Neither says anything about animals: they are events.
+- Both kinds stay out of the species counts, as before.
+
+## D-142: The import list carries a second-copy summary
+
+- Each job in `GET /api/imports` has `second_copy: {state, verified, total}`, with `state` `none`
+  (nothing verified, or no batch yet), `partial` or `complete`. It uses the same count as the
+  single-import view (`second_copy_status`: files by content, verified copies still present), so the
+  History screen needs no call per import.
+- Additive: the one-import view, its reasons and the target name are unchanged. The list route now
+  has a response model, so `web/src/api/schema.d.ts` types the list.
+
+## D-143: The packages now contain the web bundle
+
+- The first real run of `check_dist.py` found that the wheel had no web app: `uv build` builds the
+  wheel from the sdist, and the sdist left out the git-ignored `src/vanam/web/static`. It also held
+  `web/node_modules` and the old `frontend/` (65 MB). `pyproject.toml` now has an sdist target that
+  includes the bundle and leaves out node folders, `frontend/`, `demo-data/`, test output and local
+  tool folders. Sdist 1.3 MB, wheel 0.65 MB.
+- `demo-data/` is not in the sdist. No test or source file reads it.
