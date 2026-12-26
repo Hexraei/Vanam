@@ -32,8 +32,9 @@ async function ready(port: number, child: ChildProcess, log: () => string): Prom
   while (Date.now() < until) {
     if (child.exitCode !== null) throw new Error(`vanam serve exited early:\n${log()}`)
     try {
-      const r = await fetch(`http://127.0.0.1:${port}/api/health`)
-      if (r.ok) return
+      // Any answer will do: 401 means the server is up and asks for a sign-in.
+      const r = await fetch(`http://127.0.0.1:${port}/api/session`)
+      if (r.status === 401) return
     } catch { /* not up yet */ }
     await new Promise((r) => setTimeout(r, 250))
   }
@@ -45,11 +46,10 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   const base = mkdtempSync(join(tmpdir(), 'vanam e2e '))
   const dir = join(base, 'project')
   const cards = join(base, 'cards')
-  const backups = join(base, 'backups')
-  const creds = buildFixture(dir, cards, backups)
+  const creds = buildFixture(dir, cards)
   const port = await freePort()
   let out = ''
-  const child = spawn('uv', ['run', 'vanam', '-p', dir, 'serve', '--no-browser', '--port', String(port)],
+  const child = spawn('uv', ['run', '--python', '3.11', 'vanam', '-p', dir, 'serve', '--port', String(port)],
     { cwd: repo, detached: !win, stdio: ['ignore', 'pipe', 'pipe'] })
   child.stdout?.on('data', (d) => { out += d })
   child.stderr?.on('data', (d) => { out += d })
