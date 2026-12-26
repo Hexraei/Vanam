@@ -70,18 +70,35 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   }
   try {
     const cards = join(base, 'cards')
-    const creds = buildFixture(join(base, 'project'), cards)
-    servers.push(await serve(join(base, 'project')))
-    process.env.E2E_PORT = String(servers[0].port)
+    // Both fixtures are built (and both servers started) at once: they share nothing.
+    const [app, review] = await Promise.all([
+      (async () => {
+        const creds = buildFixture(join(base, 'project'), cards)
+        const server = await serve(join(base, 'project'))
+        servers.push(server)
+        return { creds, server }
+      })(),
+      (async () => {
+        const creds = buildReviewFixture(join(base, 'review project'))
+        const server = await serve(join(base, 'review project'))
+        servers.push(server)
+        return { creds, server }
+      })(),
+    ])
+    const { creds } = app
+    process.env.E2E_PORT = String(app.server.port)
     process.env.E2E_USER = creds.username
     process.env.E2E_PASSWORD = creds.password
+    process.env.E2E_RANGER_USER = creds.ranger_username
+    process.env.E2E_RANGER_PASSWORD = creds.ranger_password
+    process.env.E2E_OFFICER_USER = creds.officer_username
+    process.env.E2E_OFFICER_PASSWORD = creds.officer_password
     process.env.E2E_PROTECTION_USER = creds.protection_username
     process.env.E2E_PROTECTION_PASSWORD = creds.protection_password
     process.env.E2E_CARDS = cards
     // The review specs change decisions, so they get a project of their own.
-    process.env.E2E_REVIEW_CREDS = JSON.stringify(buildReviewFixture(join(base, 'review project')))
-    servers.push(await serve(join(base, 'review project')))
-    process.env.E2E_REVIEW_PORT = String(servers[1].port)
+    process.env.E2E_REVIEW_CREDS = JSON.stringify(review.creds)
+    process.env.E2E_REVIEW_PORT = String(review.server.port)
   } catch (e) {
     await teardown()
     throw e
