@@ -106,6 +106,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Home */
+        get: operations["home_api_home_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/i18n/{lang}": {
         parameters: {
             query?: never;
@@ -117,6 +134,108 @@ export interface paths {
         get: operations["i18n_api_i18n__lang__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/import/backup-targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Backup Targets */
+        get: operations["backup_targets_api_import_backup_targets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/import/batches/{batch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Batch Status */
+        get: operations["batch_status_api_import_batches__batch_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/import/batches/{batch_id}/acknowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Acknowledge */
+        post: operations["acknowledge_api_import_batches__batch_id__acknowledge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/import/batches/{batch_id}/backup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Second Copy */
+        post: operations["second_copy_api_import_batches__batch_id__backup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/import/batches/{batch_id}/recheck": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recheck */
+        post: operations["recheck_api_import_batches__batch_id__recheck_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/import/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop */
+        post: operations["stop_api_import_stop_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -276,6 +395,23 @@ export interface paths {
          * @description Public: lets the login page show the mock-output strip too.
          */
         get: operations["mock_api_mock_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Notices */
+        get: operations["notices_api_notices_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -468,6 +604,16 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AckIn */
+        AckIn: {
+            /** Reason */
+            reason: string;
+        };
+        /** BackupIn */
+        BackupIn: {
+            /** Backup Id */
+            backup_id: string;
+        };
         /** Body_upload_import_api_imports_upload_post */
         Body_upload_import_api_imports_upload_post: {
             /** Camera */
@@ -476,6 +622,47 @@ export interface components {
             files: string[];
             /** Label */
             label?: string | null;
+        };
+        /** CameraPoint */
+        CameraPoint: {
+            /**
+             * Band
+             * @enum {string}
+             */
+            band: "day" | "week" | "older" | "unknown" | "none";
+            /** Code */
+            code: string;
+            /** Id */
+            id: number;
+            /** Last Photo Local */
+            last_photo_local: string | null;
+            /** Lat */
+            lat: number | null;
+            /** Lon */
+            lon: number | null;
+            /** Name */
+            name: string | null;
+            /** Time Quality */
+            time_quality: string | null;
+        };
+        /** CrossCamera */
+        CrossCamera: {
+            /** Camera */
+            camera: string;
+            /** Relpath */
+            relpath: string;
+        };
+        /** DayOut */
+        DayOut: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Events */
+            events: number | null;
+            /** Weekday */
+            weekday: string;
         };
         /** DecideBody */
         DecideBody: {
@@ -508,6 +695,21 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HomeOut */
+        HomeOut: {
+            /** Cameras */
+            cameras: components["schemas"]["CameraPoint"][];
+            /** Day */
+            day: string | null;
+            /** Events Available */
+            events_available: boolean;
+            /** Latest Photos */
+            latest_photos: components["schemas"]["LatestPhoto"][];
+            /** Species */
+            species: components["schemas"]["SpeciesRow"][];
+            totals: components["schemas"]["Totals"];
+            week: components["schemas"]["WeekOut"];
+        };
         /** ImportBody */
         ImportBody: {
             /** Camera */
@@ -517,6 +719,63 @@ export interface components {
             /** Source */
             source: string;
         };
+        /** ImportStatus */
+        ImportStatus: {
+            /** Batch Id */
+            batch_id: number | null;
+            /** Camera */
+            camera: string | null;
+            /** Can Stop */
+            can_stop?: boolean | null;
+            /** Counts By State */
+            counts_by_state: {
+                [key: string]: number;
+            };
+            /** Cross Camera */
+            cross_camera: components["schemas"]["CrossCamera"][];
+            /** Current File */
+            current_file: string | null;
+            /** Done */
+            done: number;
+            /** Empty */
+            empty: boolean;
+            /** Finished At */
+            finished_at: string | null;
+            /** Found So Far */
+            found_so_far: number;
+            /** Kind */
+            kind: ("import" | "backup" | "recheck") | null;
+            /** Last Error Code */
+            last_error_code: string | null;
+            /** Needs Acknowledgement */
+            needs_acknowledgement: boolean;
+            /** Phase */
+            phase: ("scanning" | "copying" | "second_copy" | "checking" | "done") | null;
+            /** Problems */
+            problems: components["schemas"]["Problem"][];
+            /** Problems Total */
+            problems_total: number;
+            recheck: components["schemas"]["RecheckSummary"] | null;
+            /** Scanning */
+            scanning: boolean;
+            second_copy: components["schemas"]["SecondCopy"];
+            /** Source Id */
+            source_id?: string | null;
+            /** Source Label */
+            source_label: string | null;
+            /** Started At */
+            started_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "none" | "running" | "complete" | "partial" | "interrupted" | "failed";
+            /** Stopping */
+            stopping: boolean;
+            time_quality: components["schemas"]["TimeQualitySummary"];
+            /** Total */
+            total: number;
+        };
         /** LangBody */
         LangBody: {
             /**
@@ -525,6 +784,17 @@ export interface components {
              */
             lang: "en" | "ta";
         };
+        /** LatestPhoto */
+        LatestPhoto: {
+            /** Camera Code */
+            camera_code: string;
+            /** Camera Name */
+            camera_name: string | null;
+            /** Last Photo Local */
+            last_photo_local: string;
+            /** Time Quality */
+            time_quality: string;
+        };
         /** LoginBody */
         LoginBody: {
             /** Name */
@@ -532,10 +802,128 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** Notice */
+        Notice: {
+            /** Count */
+            count: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "partial_batch" | "mock_run" | "no_verified_copy" | "verify_problems";
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "warning" | "info";
+        };
+        /** Problem */
+        Problem: {
+            /** Code */
+            code: string;
+            /** Relpath */
+            relpath: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "copy_failed" | "hash_mismatch" | "source_changed" | "source_unreadable" | "skipped_type";
+        };
+        /** RecheckSummary */
+        RecheckSummary: {
+            /** At */
+            at: string;
+            /** Checked */
+            checked: number;
+            /** Problems */
+            problems: number;
+        };
+        /**
+         * Refusal
+         * @description A refused request: `detail` as on every other route, and a fixed `code` to act on.
+         */
+        Refusal: {
+            /** Code */
+            code: string;
+            /** Detail */
+            detail: string;
+        };
+        /** SecondCopy */
+        SecondCopy: {
+            /** Skipped Reason */
+            skipped_reason: string | null;
+            /** Target Label */
+            target_label: string | null;
+            /** Total */
+            total: number;
+            /** Verified */
+            verified: number;
+        };
         /** SecondReviewBody */
         SecondReviewBody: {
             /** Labels */
             labels?: string[];
+        };
+        /** SourceOut */
+        SourceOut: {
+            /** Display Path */
+            display_path: string;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "removable" | "folder";
+            /** Label */
+            label: string;
+        };
+        /** SpeciesRow */
+        SpeciesRow: {
+            /** Events */
+            events: number;
+            /** Label */
+            label: string;
+            /** Last Location */
+            last_location: string | null;
+            /** Last Seen Local */
+            last_seen_local: string | null;
+            /** Scientific Name */
+            scientific_name: string | null;
+            /** Time Quality */
+            time_quality: string;
+        };
+        /** StartedOut */
+        StartedOut: {
+            /** Batch Id */
+            batch_id: number | null;
+            /** Job Id */
+            job_id: number | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "import" | "backup" | "recheck";
+        };
+        /** TimeQualitySummary */
+        TimeQualitySummary: {
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+        };
+        /** Totals */
+        Totals: {
+            /** Cameras Registered */
+            cameras_registered: number;
+            /** Cameras With Photos */
+            cameras_with_photos: number;
+            /** Events */
+            events: number | null;
+            /** Events Time Unknown */
+            events_time_unknown: number | null;
+            /** Species Labels */
+            species_labels: number | null;
         };
         /** UndoItem */
         UndoItem: {
@@ -556,6 +944,17 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** WeekOut */
+        WeekOut: {
+            /** Days */
+            days: components["schemas"]["DayOut"][];
+            /** Iso Week */
+            iso_week: string;
+            /** Label */
+            label: string;
+            /** Total Events */
+            total_events: number | null;
         };
         /** UndoBody */
         vanam__web__api__review__UndoBody: {
@@ -781,6 +1180,37 @@ export interface operations {
             };
         };
     };
+    home_api_home_get: {
+        parameters: {
+            query?: {
+                week?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeOut"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
     i18n_api_i18n__lang__get: {
         parameters: {
             query?: never;
@@ -810,6 +1240,250 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backup_targets_api_import_backup_targets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceOut"][];
+                };
+            };
+        };
+    };
+    batch_status_api_import_batches__batch_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportStatus"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    acknowledge_api_import_batches__batch_id__acknowledge_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AckIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportStatus"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    second_copy_api_import_batches__batch_id__backup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackupIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartedOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recheck_api_import_batches__batch_id__recheck_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartedOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_api_import_stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartedOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
                 };
             };
         };
@@ -1094,6 +1768,26 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    notices_api_notices_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Notice"][];
                 };
             };
         };

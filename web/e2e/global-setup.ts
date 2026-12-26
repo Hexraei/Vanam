@@ -69,6 +69,11 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   process.env.E2E_PASSWORD = creds.password
   process.env.E2E_PROTECTION_USER = creds.protection_username
   process.env.E2E_PROTECTION_PASSWORD = creds.protection_password
+  process.env.E2E_RANGER_USER = creds.ranger_username
+  process.env.E2E_RANGER_PASSWORD = creds.ranger_password
+  process.env.E2E_OFFICER_USER = creds.officer_username
+  process.env.E2E_OFFICER_PASSWORD = creds.officer_password
   process.env.E2E_CARDS = cards
+  process.env.E2E_BACKUP_ROOT = join(base, 'backup-root')
   return teardown
 }

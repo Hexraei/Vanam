@@ -1,6 +1,8 @@
-// What the server answers. Its routes return plain dicts, so the generated schema.d.ts knows the
-// paths and the request bodies but not the responses; those are written by hand here, next to the
-// table of routes the app uses. client.typetest.ts checks the table against schema.d.ts.
+// What the server answers. The older routes (login, status, imports) return plain dicts, so the
+// generated schema.d.ts has no response for them and they are written by hand here. Home, notices
+// and the import actions have response models: their types below come from schema.d.ts itself.
+// client.typetest.ts checks the table of routes against schema.d.ts.
+import type { components } from './schema'
 
 export type Role = 'ranger' | 'range_officer' | 'protection' | 'admin'
 export interface User { id: number; name: string; role: Role }
@@ -36,7 +38,7 @@ export interface ImportSummary {
 export interface ImportProblem { file: string; state: string; error: string }
 export interface ImportJob {
   id: number
-  /** 'cancelled' is allowed by the database; TODO-B: the result of Stop. */
+  /** 'cancelled' is what Stop leaves behind. */
   state: 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
   source: string
   camera: string | null
@@ -51,12 +53,12 @@ export interface ImportJob {
   summary: ImportSummary | null
   problems: ImportProblem[]
   can_retry: boolean
-  // TODO-B: optional fields that go with the stop, second copy, re-check and acknowledge routes.
-  // While the server does not send one, the page says so or leaves the matter out; it never guesses.
+  // Not sent by /api/imports: filled in from GET /api/import/batches/{id} (see mergeStatus in
+  // import/data.ts). While that is missing, the page says so or leaves the matter out.
   can_stop?: boolean
   stopping?: boolean
   needs_acknowledgement?: boolean
-  second_copy?: SecondCopy | null
+  second_copy?: SecondCopy
   recheck?: RecheckSummary | null
   /** A second copy or a re-check of this import that is running now. */
   activity?: 'backup' | 'recheck' | null
@@ -65,51 +67,24 @@ export interface Card { path: string; label: string }
 export interface CardsOut {
   import_enabled: boolean
   cards: Card[]
-  /** TODO-B: the disks a second copy may go to. */
-  backup_targets?: BackupTarget[]
 }
 export interface ImportBody { source: string; camera?: string | null; label?: string | null }
 
-// --- TODO-B: routes that main does not have yet. The shapes are the ones the app already used. ---
+// --- From the generated schema ---------------------------------------------------------------
 
-export interface CameraPoint {
-  id: number; code: string; name: string | null; lat: number | null; lon: number | null
-  band: 'day' | 'week' | 'older' | 'unknown' | 'none'
-  last_photo_local: string | null; time_quality: string | null
-}
-export interface SpeciesRow {
-  label: string; scientific_name: string | null; events: number; last_location: string | null
-  last_seen_local: string | null; time_quality: string
-}
-export interface LatestPhoto {
-  camera_code: string; camera_name: string | null; last_photo_local: string; time_quality: string
-}
-export interface HomeOut {
-  day: string | null
-  events_available: boolean
-  totals: {
-    events: number | null; events_time_unknown: number | null; species_labels: number | null
-    cameras_with_photos: number; cameras_registered: number
-  }
-  species: SpeciesRow[]
-  week: {
-    iso_week: string; label: string; total_events: number | null
-    days: Array<{ date: string; weekday: string; events: number | null }>
-  }
-  cameras: CameraPoint[]
-  latest_photos: LatestPhoto[]
-}
-export interface Notice {
-  kind: 'partial_batch' | 'mock_run' | 'no_verified_copy' | 'verify_problems'
-  severity: 'warning' | 'info'
-  count: number
-}
-export interface BackupTarget { id: string; label: string; display_path: string; kind: 'removable' | 'folder' }
-export interface SecondCopy {
-  verified: number; total: number; target_label: string | null; skipped_reason: string | null
-}
-export interface RecheckSummary { at: string; checked: number; problems: number }
-export interface StartedOut { kind: 'import' | 'backup' | 'recheck'; batch_id: number | null; job_id: number | null }
+type Schemas = components['schemas']
+export type HomeOut = Schemas['HomeOut']
+export type CameraPoint = Schemas['CameraPoint']
+export type SpeciesRow = Schemas['SpeciesRow']
+export type LatestPhoto = Schemas['LatestPhoto']
+export type Notice = Schemas['Notice']
+/** A folder a second copy may go to. `kind` is always 'folder' for now. */
+export type BackupTarget = Schemas['SourceOut']
+export type SecondCopy = Schemas['SecondCopy']
+export type RecheckSummary = Schemas['RecheckSummary']
+export type StartedOut = Schemas['StartedOut']
+/** One import as the batch route sees it: progress, second copy, re-check, what is needed next. */
+export type ImportStatus = Schemas['ImportStatus']
 
 // --- The routes the app calls ---------------------------------------------------------------
 
@@ -120,6 +95,8 @@ export interface GetRoutes {
   '/api/imports/{job_id}': { params: { job_id: number }; res: ImportJob }
   '/api/home': { query: { week?: string | null }; res: HomeOut }
   '/api/notices': { res: Notice[] }
+  '/api/import/backup-targets': { res: BackupTarget[] }
+  '/api/import/batches/{batch_id}': { params: { batch_id: number }; res: ImportStatus }
 }
 export interface PostRoutes {
   '/api/login': { body: LoginBody; res: LoginOut }
@@ -129,9 +106,5 @@ export interface PostRoutes {
   '/api/import/stop': { res: StartedOut }
   '/api/import/batches/{batch_id}/recheck': { params: { batch_id: number }; res: StartedOut }
   '/api/import/batches/{batch_id}/backup': { params: { batch_id: number }; body: { backup_id: string }; res: StartedOut }
-  '/api/import/batches/{batch_id}/acknowledge': { params: { batch_id: number }; body: { reason: string }; res: unknown }
+  '/api/import/batches/{batch_id}/acknowledge': { params: { batch_id: number }; body: { reason: string }; res: ImportStatus }
 }
-/** TODO-B: remove a path here once schema.d.ts has it; the type test then checks it like the rest. */
-export type PendingRoute =
-  | '/api/home' | '/api/notices' | '/api/import/stop' | '/api/import/batches/{batch_id}/recheck'
-  | '/api/import/batches/{batch_id}/backup' | '/api/import/batches/{batch_id}/acknowledge'

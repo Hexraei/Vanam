@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { ApiError, api, isSessionLost } from '../api/client'
-import type { ImportBody, ImportJob, ImportStep, Role, StepName } from '../api/types'
+import type { ImportBody, ImportJob, ImportStatus, ImportStep, Role, StepName } from '../api/types'
 import type { CopyKey } from '../i18n'
 
 // --- who may do what (the server checks again; this only decides what to show) ---
@@ -15,6 +15,7 @@ export const importKeys = {
   cards: ['import', 'cards'] as const,
   jobs: ['import', 'jobs'] as const,
   job: (id: number) => ['import', 'job', id] as const,
+  targets: ['import', 'targets'] as const,
 }
 
 export const isActive = (j: ImportJob): boolean => j.state === 'queued' || j.state === 'running'
@@ -33,6 +34,42 @@ export function useJobs(enabled = true) {
   })
 }
 
+/** The disks a second copy may go to: folders under the project's own backup settings. */
+export function useBackupTargets(enabled = true) {
+  return useQuery({
+    queryKey: importKeys.targets, queryFn: () => api.get('/api/import/backup-targets'), staleTime: 0, enabled,
+  })
+}
+
+/**
+ * What /api/imports does not say about a job (can it be stopped, is there a second copy, was it
+ * re-checked, must it be acknowledged, is something running on it) comes from the batch route.
+ */
+export function mergeStatus(job: ImportJob, s: ImportStatus): ImportJob {
+  const working = s.status === 'running' && (s.kind === 'backup' || s.kind === 'recheck')
+  return {
+    ...job,
+    can_stop: s.can_stop === true,
+    stopping: s.stopping,
+    needs_acknowledgement: s.needs_acknowledgement,
+    second_copy: s.second_copy,
+    recheck: s.recheck,
+    activity: working ? s.kind as 'backup' | 'recheck' : null,
+  }
+}
+
+/** The job, with its batch's status when it has one. A status that cannot be read leaves the job as it is. */
+async function loadJob(id: number): Promise<ImportJob> {
+  const job = await api.get('/api/imports/{job_id}', { params: { job_id: id } })
+  if (job.batch_id === null) return job
+  try {
+    return mergeStatus(job, await api.get('/api/import/batches/{batch_id}', { params: { batch_id: job.batch_id } }))
+  } catch (e) {
+    if (isSessionLost(e)) throw e
+    return job
+  }
+}
+
 /** Puts a job the server just sent where the page looks for it. */
 export function rememberJob(queryClient: QueryClient, job: ImportJob): void {
   queryClient.setQueryData<ImportJob>(importKeys.job(job.id), job)
@@ -46,7 +83,7 @@ export function useJob(id: number | null) {
   const query = useQuery({
     queryKey: importKeys.job(id ?? -1),
     enabled: id !== null,
-    queryFn: () => api.get('/api/imports/{job_id}', { params: { job_id: id as number } }),
+    queryFn: () => loadJob(id as number),
     staleTime: 0,
     refetchInterval: (q) => (!isSessionLost(q.state.error) && isMoving(q.state.data) ? POLL_MS : false),
   })
@@ -151,9 +188,8 @@ export const OUTCOME_KEY: Record<Outcome, CopyKey> = {
 export const stepOf = (j: ImportJob, name: StepName): ImportStep =>
   j.steps.find((s) => s.name === name) ?? { name, state: 'pending' }
 
-/** Stop is offered when the server says so; while it does not say, only during the copy. */
-export const canStop = (j: ImportJob): boolean =>
-  j.can_stop ?? (j.state === 'running' && stepOf(j, 'copy').state === 'running')
+/** Stop is offered only when the server says it can be stopped. */
+export const canStop = (j: ImportJob): boolean => j.can_stop === true
 
 /** Unknown counts as "yes": a partial import is never treated as reviewed without proof. */
 export const needsAcknowledgement = (j: ImportJob): boolean =>
@@ -226,7 +262,6 @@ export function describeFailure(j: ImportJob): CopyKey {
 
 const API_ERROR: Record<string, CopyKey> = {
   import_running: 'import.err_import_running',
-  project_busy: 'import.err_project_busy',
   nothing_running: 'import.err_nothing_running',
   not_stoppable: 'import.err_nothing_running',
   not_acknowledgeable: 'import.err_not_acknowledgeable',
@@ -235,6 +270,7 @@ const API_ERROR: Record<string, CopyKey> = {
   outside_allowed_roots: 'import.err_outside_allowed_roots',
   import_off: 'import.err_import_off',
   overlaps_source: 'import.err_overlaps_source',
+  overlaps_project: 'import.err_overlaps_project',
   forbidden: 'import.err_forbidden',
   not_found: 'import.err_not_found',
   network_error: 'import.err_network',
@@ -251,10 +287,10 @@ export function describeApiError(e: unknown): CopyKey {
 
 const SECOND_REASON: Record<string, CopyKey> = {
   target_gone: 'import.second_reason_target_gone',
-  project_busy: 'import.second_reason_project_busy',
   target_overlaps: 'import.second_reason_target_overlaps',
   target_link: 'import.second_reason_target_link',
   target_full: 'import.second_reason_target_full',
+  copy_failed: 'import.second_reason_copy_failed',
   stopped: 'import.second_reason_stopped',
 }
 /** Plain sentence for why a second copy was not made; null when none was asked for or nothing to say. */

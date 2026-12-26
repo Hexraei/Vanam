@@ -3,15 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import { act, renderHook } from '@testing-library/react'
 import { ApiError } from '../api/client'
+import type { ImportJob } from '../api/types'
 import { t } from '../i18n'
 import { createQueryClient } from '../queryClient'
 import { SIGNED_OUT, json, mockBackend } from '../test/harness'
 import {
   canAcknowledge, canImport, canStop, describeApiError, describeFailure, describeProblem, headlineFor,
-  needsAcknowledgement, outcomeOf, percent, problemsTotal, stateLabel, useAcknowledge, useBackup, useJob,
+  mergeStatus, needsAcknowledgement, outcomeOf, percent, problemsTotal, stateLabel, useAcknowledge, useBackup, useJob,
   useRecheck, useRetryImport, useStartImport, useStopImport,
 } from './data'
-import { COMPLETE, FAILED, PARTIAL, QUEUED, RUNNING, job, steps, summary } from './fixtures'
+import { COMPLETE, FAILED, PARTIAL, QUEUED, RUNNING, job, statusFor, steps, summary } from './fixtures'
 import { everyCopyMatches } from './VerifiedView'
 
 const wrapper = (qc: QueryClient) => ({ children }: { children: ReactNode }) =>
@@ -58,12 +59,23 @@ describe('what a job says', () => {
     expect(needsAcknowledgement(COMPLETE)).toBe(false)
   })
 
-  it('offers Stop during the copy, unless the server says otherwise', () => {
+  it('offers Stop only when the server says the import can be stopped', () => {
     expect(canStop(RUNNING)).toBe(true)
     expect(canStop({ ...RUNNING, can_stop: false })).toBe(false)
-    expect(canStop(job({ ...RUNNING, steps: steps(['done', 'running']) }))).toBe(false)
+    expect(canStop(job({ ...RUNNING, can_stop: undefined }))).toBe(false)
     expect(canStop(QUEUED)).toBe(false)
-    expect(canStop({ ...QUEUED, can_stop: true })).toBe(true)
+  })
+
+  it('takes what /api/imports lacks from the batch status', () => {
+    const sc = { verified: 3, total: 4, target_label: 'Backup', skipped_reason: null }
+    const s = { ...statusFor(COMPLETE), second_copy: sc, needs_acknowledgement: true, can_stop: false }
+    expect(mergeStatus(COMPLETE, s)).toMatchObject({
+      second_copy: sc, needs_acknowledgement: true, can_stop: false, stopping: false, recheck: null, activity: null,
+    })
+    expect(mergeStatus(COMPLETE, { ...s, status: 'running', kind: 'backup' }).activity).toBe('backup')
+    expect(mergeStatus(COMPLETE, { ...s, status: 'running', kind: 'recheck' }).activity).toBe('recheck')
+    expect(mergeStatus(RUNNING, { ...s, status: 'running', kind: 'import', stopping: true }))
+      .toMatchObject({ activity: null, stopping: true })
   })
 
   it('counts problems from the summary when the list was cut', () => {
@@ -119,10 +131,15 @@ describe('useJob polling', () => {
   beforeEach(() => { vi.useFakeTimers({ toFake: ['setInterval', 'setTimeout', 'clearInterval', 'clearTimeout'] }) })
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
   const start = async (answer: () => Response) => {
-    const b = mockBackend({ 'GET /api/imports/5': answer })
+    // A job with a batch also asks the batch route, as the real page does; calls() counts the job route.
+    let last = QUEUED
+    const b = mockBackend({
+      'GET /api/imports/5': () => { const r = answer(); void r.clone().json().then((j: ImportJob) => { last = j }); return r },
+      'GET /api/import/batches/15': () => json(200, statusFor(last)),
+    })
     const { result } = renderHook(() => useJob(5), { wrapper: wrapper(createQueryClient()) })
     await act(() => vi.advanceTimersByTimeAsync(10))
-    return { result, calls: () => b.paths().length }
+    return { result, calls: () => b.paths().filter((p) => p === '/api/imports/5').length }
   }
 
   it('asks every second while queued or running and stops at the end', async () => {

@@ -28,14 +28,18 @@ function codeForText(text: string): string {
   return TEXT_CODES.find(([start]) => text.startsWith(start))?.[1] ?? 'http_error'
 }
 
-/** Three error bodies exist: {error: {code, message}}, {error: "text"} and {detail: "text" | [...]}. */
+/**
+ * Four error bodies exist: {error: {code, message}}, {error: "text"}, {detail: "text" | [...]} and
+ * {detail: "text", code: "fixed_code"}, the refusals of the import actions. A code wins over text.
+ */
 async function toApiError(res: Response): Promise<ApiError> {
-  const body = await res.json().catch(() => null) as { error?: unknown; detail?: unknown } | null
+  const body = await res.json().catch(() => null) as { error?: unknown; detail?: unknown; code?: unknown } | null
   const err = body?.error as { code?: unknown; message?: unknown } | string | null | undefined
   if (err && typeof err === 'object' && typeof err.code === 'string' && typeof err.message === 'string') {
     return new ApiError(res.status, err.code, err.message)
   }
   const text = typeof err === 'string' ? err : body?.detail
+  if (typeof text === 'string' && typeof body?.code === 'string') return new ApiError(res.status, body.code, text)
   if (typeof text === 'string') return new ApiError(res.status, codeForText(text), text)
   return new ApiError(res.status, 'http_error', `Request failed (${res.status})`)
 }

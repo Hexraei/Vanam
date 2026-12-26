@@ -27,6 +27,8 @@ export function json(status: number, body?: unknown): Response {
 export function apiError(status: number, code: string, message = 'x'): Response {
   return json(status, { error: { code, message } })
 }
+/** The import actions' refusal: a fixed sentence under `detail` and a fixed `code`. */
+export const coded = (status: number, code: string, detail = 'x'): Response => json(status, { detail, code })
 /** Main's usual refusal: a sentence under `detail`. */
 export const refusal = (status: number, detail: string): Response => json(status, { detail })
 export const SIGNED_OUT = () => refusal(401, 'log in required')

@@ -182,3 +182,13 @@ describe('api client', () => {
     expect(cb).not.toHaveBeenCalled()
   })
 })
+
+describe('refusals with a fixed code', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  it('use the code, not the sentence', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(
+      JSON.stringify({ detail: 'the photos are already copied; this step runs to its end', code: 'not_stoppable' }),
+      { status: 409, headers: { 'Content-Type': 'application/json' } })))
+    await expect(api.post('/api/import/stop')).rejects.toMatchObject({ status: 409, code: 'not_stoppable' })
+  })
+})

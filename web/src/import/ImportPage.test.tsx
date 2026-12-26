@@ -3,8 +3,8 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ImportJob } from '../api/types'
 import { t } from '../i18n'
-import { LOGIN, SESSION, SIGNED_OUT, apiError, json, refusal, renderApp } from '../test/harness'
-import { CARDS, COMPLETE, DISK, FAILED, PARTIAL, QUEUED, RUNNING, job, steps, summary } from './fixtures'
+import { LOGIN, SESSION, SIGNED_OUT, coded, json, refusal, renderApp } from '../test/harness'
+import { COMPLETE, DISK, FAILED, PARTIAL, QUEUED, RUNNING, job, steps, summary } from './fixtures'
 import { bodyOf, importBackend, posts } from './testutil'
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
@@ -37,7 +37,7 @@ describe('an import that is going on', () => {
   })
 
   it('after the copy step it says the later steps go on and offers no Stop', async () => {
-    importBackend({ jobs: [job({ ...RUNNING, steps: steps(['problem', 'skipped', 'running'], { done: 120, total: 120, problems: 1 }) })] })
+    importBackend({ jobs: [job({ ...RUNNING, can_stop: false, steps: steps(['problem', 'skipped', 'running'], { done: 120, total: 120, problems: 1 }) })] })
     renderApp(['/import'])
     expect(await screen.findByRole('heading', { name: t('import.preparing_title') })).toBeInTheDocument()
     expect(screen.getByText(t('import.copy_ended'))).toBeInTheDocument()
@@ -73,7 +73,7 @@ describe('an import that is going on', () => {
   })
 
   it.each(['nothing_running', 'not_stoppable'])('a Stop that came too late (%s) shows no error', async (code) => {
-    const b = importBackend({ jobs: [RUNNING], extra: { 'POST /api/import/stop': () => apiError(409, code) } })
+    const b = importBackend({ jobs: [RUNNING], extra: { 'POST /api/import/stop': () => coded(409, code) } })
     const user = userEvent.setup()
     renderApp(['/import'])
     await user.click(await screen.findByRole('button', { name: t('import.stop') }))
@@ -280,12 +280,12 @@ describe('the result of one import', () => {
     return { b, ...renderApp([`/import/jobs/${j.id}`]) }
   }
 
-  it('claims a match for a clean import, never "safe", and does not guess about a second copy', async () => {
+  it('claims a match for a clean import, never "safe", and says there is no verified second copy', async () => {
     open(COMPLETE)
     expect(await screen.findByRole('heading', { name: t('import.verified_title') })).toBeInTheDocument()
     expect(screen.getByText('120 files were copied and checked against the original.')).toBeInTheDocument()
-    expect(screen.getByText(t('import.second_unknown'))).toBeInTheDocument()
-    expect(screen.queryByText(t('import.no_second_copy'))).toBeNull()
+    expect(screen.getByText(t('import.no_second_copy'))).toBeInTheDocument()
+    expect(screen.queryByText(t('import.second_unknown'))).toBeNull()
     expect(document.body.textContent).not.toMatch(/\bsafe\b/i)
   })
 
@@ -326,7 +326,7 @@ describe('the result of one import', () => {
     expect(screen.queryByLabelText(t('import.backup_pick'))).toBeNull()
     a.unmount()
     const { b } = open(COMPLETE, {
-      cards: { ...CARDS, backup_targets: [DISK] },
+      targets: [DISK],
       extra: { 'POST /api/import/batches/15/backup': () => json(202, { kind: 'backup', batch_id: 15, job_id: 9 }) },
     })
     const user = userEvent.setup()

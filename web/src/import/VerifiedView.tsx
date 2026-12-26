@@ -4,7 +4,7 @@ import { formatNumber, formatStamp, toLocal } from '../home/format'
 import { t, tCount } from '../i18n'
 import { Counts } from './Counts'
 import {
-  describeApiError, isEmptyImport, outcomeOf, problemsTotal, useBackup, useCards, useRecheck,
+  describeApiError, isEmptyImport, outcomeOf, problemsTotal, useBackup, useBackupTargets, useRecheck,
 } from './data'
 import { ProblemList } from './ProblemList'
 import { RetryCard } from './RetryCard'
@@ -27,7 +27,6 @@ export function VerifiedView({ job, onAnother, onStarted }: {
   job: ImportJob; onAnother(): void; onStarted(job: ImportJob): void
 }) {
   const heading = useHeadingFocus<HTMLHeadingElement>()
-  const cards = useCards()
   const recheck = useRecheck()
   const backup = useBackup()
   const [target, setTarget] = useState('')
@@ -41,8 +40,8 @@ export function VerifiedView({ job, onAnother, onStarted }: {
     : tCount('import.verified_body', copied, { n: formatNumber(copied) })
   const sc = job.second_copy
   const batchId = empty ? null : job.batch_id
-  const targets = cards.data?.backup_targets ?? []
   const needsSecond = !sc || sc.total === 0 || sc.verified < sc.total
+  const targets = useBackupTargets(batchId !== null && needsSecond).data ?? []
   const error = recheck.error ?? backup.error
   const r = job.recheck
   const busy = Boolean(job.activity)
