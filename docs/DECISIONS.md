@@ -59,7 +59,7 @@ original and uses that mtime for `fs_fallback`.
   audited.
 - At placement, an existing destination with wrong content is also quarantined.
 
-**D-009 Resume identity.** Rerunning `vanam ingest` with the same resolved source path resumes the
+**D-009 Resume identity (narrowed by D-070: the path alone is not enough).** Rerunning `vanam ingest` with the same resolved source path resumes the
 newest `interrupted` or `partial` batch that has not been acknowledged. Files already
 `copied_verified`, `duplicate` or `skipped_type` are skipped; everything else is retried. If the
 same card appears under a different drive letter, a new batch starts and D-003 dedupe prevents
@@ -834,3 +834,61 @@ Date: 2026-12-11 (Claude, for Navin's review)
 - Cost if wrong: one crop that finds the true species very unlikely pulls it down hard
   (that is the point of a product, and also its risk with a bad crop). The laptop run
   compares it against fuse_v1 on the same bursts before anyone turns it on.
+
+## D-070: An import resumes only the same card
+(D-059 to D-061 are used by open pull requests and D-062 onward by the web security branch.)
+- Before, resume matched on the source path. Windows reuses drive letters and cameras reuse file
+  names, so a second card could join the first card's unfinished batch: files with a "done" name
+  were never copied, and the batch still ended `complete`, under the first card's camera.
+- Now the card is listed first. A batch is resumed only when every finished file is still there
+  with its recorded size and modification time, and at least one photo or video matches (files
+  Vanam skips can be alike on every card). Otherwise a new batch starts, with only the camera given
+  for it; the old batch stays unfinished until its own card returns or someone acknowledges it.
+- A batch that recorded no file at all proves nothing. It is reused only when the camera asked for
+  is the one it already has.
+- A web import job now records its batch before the first copy. If it is repeated after a crash or
+  by Retry and another card is in the slot, it fails with a plain reason, because the job carries
+  the first card's camera and label.
+- Cost: a card whose finished files changed or went missing gets a new batch. Nothing is lost;
+  known content becomes `duplicate`. Not covered: two cards whose finished files agree in name, size
+  and time. The volume serial number is not stored (it would need a migration).
+
+## D-071: A bad file or folder is a problem, never a stop and never a skip
+- An unreadable folder was filed as `skipped_type`, so the batch was `complete`. Read errors are now
+  checked before the file type: it is `source_unreadable` and the batch is `partial`.
+- Any error in one file marks that file (`copy_failed`, or a more exact state) and the import goes
+  on. `ingest_file.error` holds a fixed code and at most the exception's type name, never its text,
+  which can contain paths: `source_unreadable`, `folder_unreadable`, `copy_failed`, `disk_full`,
+  `original_missing`, `original_changed`, `unexpected`.
+- Names that are not valid Unicode are stored escaped (`\udcff`); the file is opened by its real name.
+- Reading a capture time never raises. An oversized image header, a year with no UTC equivalent or
+  an impossible file time becomes the usual fallback with its lower time quality.
+
+## D-072: "Already in the project" needs the stored original
+- A re-imported file whose content is known is a `duplicate` only if its stored original exists with
+  the recorded size. Otherwise it is `copy_failed` with `original_missing` or `original_changed`,
+  and the batch is `partial`. Resume makes the same check on files finished earlier.
+- This is not a re-hash: a changed original of the same size is still found only by `vanam verify`.
+  Vanam does not repair the original by itself, in line with `verify`.
+
+## D-073: Decisions are saved in real transactions
+- The connection is in autocommit mode, where `with conn:` opens no transaction. A failure in the
+  middle of a save left a decision without its audit row or event state. Every such block outside
+  `src/vanam/web/` now uses `transaction()`, and a test refuses new ones. History stays append-only.
+
+## D-074: Reports use the latest human decision
+- The latest standing accept, correct, reject or mark-empty decides. The machine label is used only
+  for events nobody has decided. Marked empty: counted under "events marked empty". Rejected with no
+  replacement: "events with no label" (human), not the next machine guess.
+- Skip means "later", so it does not hide an earlier answer. An undone decision does not count.
+- A person or vehicle event that a reviewer marked empty is counted as empty, and the checklist names
+  it so an officer can look again.
+- Camtrap DP: marked empty is one human `blank` observation, and suggestions marked wrong are not
+  exported. Accepted events still carry the machine rows next to the human ones, as before.
+
+## D-075: Unfinished imports stay out of reports until acknowledged
+- The rule was documented but not implemented. The range report and Camtrap DP now count only imports
+  that are `complete` or acknowledged. An event with any photo from another import is left out
+  whole, because its label may rest on that photo.
+- The checklist (now also in the CSV) names each import left out, with its number of events, and each
+  acknowledged one that is counted although files are missing.
