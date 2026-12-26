@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from vanam.web.api import auth, imports, media, meta, review, species, triage
+from vanam.web.api import auth, imports, media, meta, model_checks, review, species, triage
 
 
 def build_api() -> APIRouter:
@@ -16,4 +16,5 @@ def build_api() -> APIRouter:
     router.include_router(species.router)
     router.include_router(triage.router)
     router.include_router(imports.router)
+    router.include_router(model_checks.router)
     return router
