@@ -26,7 +26,7 @@ function render() {
 
 async function start() {
   // Hosted demo only: the flag is a build-time constant, so the real build drops this branch and the mock API.
-  if (import.meta.env.VITE_DEMO === '1') (await import('./demo/mockApi')).installMockApi()
+  if (import.meta.env.VITE_DEMO === '1') (await import('./hostdemo/mockApi')).installMockApi()
   render()
 }
 

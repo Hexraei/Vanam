@@ -8,7 +8,7 @@ const out = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'public-demo'
 const COUNT = 30
 const W = 640
 const H = 400
-// Must match subjectBox() in src/demo/frames.ts.
+// Must match subjectBox() in src/hostdemo/frames.ts.
 const box = (n) => [0.14 + ((n * 7) % 5) * 0.08, 0.22 + ((n * 3) % 4) * 0.07, 0.34, 0.4]
 
 mkdirSync(out, { recursive: true })

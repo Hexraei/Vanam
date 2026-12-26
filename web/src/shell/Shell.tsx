@@ -1,5 +1,5 @@
 import { Outlet } from 'react-router-dom'
-import { DemoBanner } from '../demo/DemoBanner'
+import { DemoBanner } from '../hostdemo/DemoBanner'
 import { t } from '../i18n'
 import { MockBanner } from './MockBanner'
 import { Sidebar } from './Sidebar'
