@@ -31,13 +31,17 @@ def test_login_wrong_password_403_with_message(webenv):
     assert "vanam_session" not in resp.cookies
 
 
-def test_lockout_after_five_failures_is_reported(webenv):
+def test_lockout_after_five_failures_holds_and_is_not_announced(webenv):
     _, client = webenv
     for _ in range(5):
         api_login(client, password="wrong-password")
+    bad = api_login(client, password="wrong-password")
     resp = api_login(client, password="rani-password-1")
-    assert resp.status_code == 403
-    assert "locked" in resp.json()["error"].lower()
+    assert resp.status_code == 403                      # the lock itself still holds
+    assert "vanam_session" not in resp.cookies
+    # ... but it is worded like a wrong password, so names cannot be probed (D-162)
+    assert resp.json() == bad.json() == api_login(client, name="nobody").json()
+    assert "locked" not in resp.json()["error"].lower()
 
 
 def test_logout_requires_token_header(webenv):

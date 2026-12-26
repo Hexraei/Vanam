@@ -8,11 +8,14 @@ from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from vanam.users import AuthError, authenticate
+from vanam.users import AccountLocked, AuthError, authenticate
 from vanam.web.api.deps import require_csrf, require_user_passive, user_json, web_of
 from vanam.web.session import SESSION_COOKIE
 
 router = APIRouter()
+
+
+BAD_LOGIN = "invalid user name or password"
 
 
 class LoginBody(BaseModel):
@@ -25,6 +28,8 @@ def login(body: LoginBody, request: Request) -> Response:
     web = web_of(request)
     try:
         user = authenticate(web.project, body.name.strip(), body.password)
+    except AccountLocked:  # same words as a wrong password: no way to probe which names exist
+        return JSONResponse({"error": BAD_LOGIN}, status_code=403)
     except AuthError as exc:
         return JSONResponse({"error": str(exc)}, status_code=403)
     web.sessions.end(request.cookies.get(SESSION_COOKIE))  # the one this sign-in replaces

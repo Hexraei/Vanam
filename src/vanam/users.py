@@ -28,6 +28,10 @@ class AuthError(Exception):
     pass
 
 
+class AccountLocked(AuthError):
+    """Too many failed sign-ins. The web answers it like a wrong password (D-162)."""
+
+
 def user_id_by_name(conn: sqlite3.Connection, name: str) -> int:
     """Resolve a user name to its id, or raise UserError."""
     row = conn.execute("SELECT id FROM app_user WHERE name=?", (name,)).fetchone()
@@ -86,7 +90,7 @@ def authenticate(project: Project, name: str, password: str) -> User:
         raise AuthError("invalid user name or password")
     now = datetime.now(UTC)
     if row["locked_until"] and datetime.fromisoformat(row["locked_until"]) > now:
-        raise AuthError(f"account is locked until {row['locked_until']}")
+        raise AccountLocked(f"account is locked until {row['locked_until']}")
     if not check_password(password, row["password_hash"]):
         failures = row["failed_attempts"] + 1
         locked = (now + LOCKOUT).isoformat(timespec="seconds") \
