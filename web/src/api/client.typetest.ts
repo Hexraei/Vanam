@@ -3,7 +3,7 @@
 // loosened, the unused directive makes tsc fail.
 import { api } from './client'
 import type { paths as Server } from './schema'
-import type { GetRoutes, HomeOut, LoginOut, Notice, PendingRoute, PostRoutes } from './types'
+import type { FileRoutes, GetRoutes, HomeOut, LoginOut, Notice, PendingRoute, PostRoutes } from './types'
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
 /** `exactly<Want>()(value, true)` compiles only when the value's type is exactly Want. */
@@ -23,9 +23,11 @@ export function table() {
   isTrue<[Exclude<keyof PostRoutes, ServerWith<'post'> | PendingRoute>] extends [never] ? true : false>()
   // A route the server has must not stay on the pending list.
   isTrue<[Extract<PendingRoute, keyof Server>] extends [never] ? true : false>()
+  isTrue<[Exclude<keyof FileRoutes, ServerWith<'get'>>] extends [never] ? true : false>()
   // Same fields, same types, for the routes that take a body.
   isTrue<Equal<Required<OurBody<'/api/login'>>, Required<ServerBody<'/api/login'>>>>()
   isTrue<Equal<Required<OurBody<'/api/imports'>>, Required<ServerBody<'/api/imports'>>>>()
+  isTrue<Equal<Required<OurBody<'/api/reports'>>, Required<ServerBody<'/api/reports'>>>>()
 }
 
 export async function responses() {

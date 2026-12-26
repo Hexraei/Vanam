@@ -111,6 +111,29 @@ export interface SecondCopy {
 export interface RecheckSummary { at: string; checked: number; problems: number }
 export interface StartedOut { kind: 'import' | 'backup' | 'recheck'; batch_id: number | null; job_id: number | null }
 
+// --- Reports ---
+export type ReportKind = 'range' | 'camtrap'
+/** One line of the range report. `count` is a number of detection events. */
+export interface ReportRow { camera: string; section: string; label: string; source: string; count: number }
+interface ReportCommon { checklist: string[]; valid: boolean }
+export interface RangeSummary extends ReportCommon {
+  kind: 'range'
+  rows: ReportRow[]
+  archived: number; restored: number; gap_seconds: number
+  models: Array<{ run: number; models: string; mock: boolean }>
+}
+export interface CamtrapSummary extends ReportCommon {
+  kind: 'camtrap'
+  /** Rows in each table. */
+  tables: { deployments: number; media: number; observations: number }
+  validation_errors: string[]
+}
+export type ReportSummary = RangeSummary | CamtrapSummary
+export interface ReportFile { name: string; size: number }
+interface SavedFields { id: string; created_at: string; by: string; files: ReportFile[] }
+export type SavedReport = ReportSummary & SavedFields
+export interface ReportListItem extends SavedFields { kind: ReportKind; valid: boolean; checklist_count: number }
+
 // --- The routes the app calls ---------------------------------------------------------------
 
 export interface GetRoutes {
@@ -120,6 +143,9 @@ export interface GetRoutes {
   '/api/imports/{job_id}': { params: { job_id: number }; res: ImportJob }
   '/api/home': { query: { week?: string | null }; res: HomeOut }
   '/api/notices': { res: Notice[] }
+  '/api/reports': { res: { reports: ReportListItem[] } }
+  '/api/reports/preview': { query: { kind?: ReportKind }; res: ReportSummary }
+  '/api/reports/{report_id}': { params: { report_id: string }; res: SavedReport }
 }
 export interface PostRoutes {
   '/api/login': { body: LoginBody; res: LoginOut }
@@ -130,6 +156,11 @@ export interface PostRoutes {
   '/api/import/batches/{batch_id}/recheck': { params: { batch_id: number }; res: StartedOut }
   '/api/import/batches/{batch_id}/backup': { params: { batch_id: number }; body: { backup_id: string }; res: StartedOut }
   '/api/import/batches/{batch_id}/acknowledge': { params: { batch_id: number }; body: { reason: string }; res: unknown }
+  '/api/reports': { body: { kind: ReportKind }; res: SavedReport }
+}
+/** GET routes that answer with a file, not JSON. */
+export interface FileRoutes {
+  '/api/reports/{report_id}/files/{name}': { params: { report_id: string; name: string } }
 }
 /** TODO-B: remove a path here once schema.d.ts has it; the type test then checks it like the rest. */
 export type PendingRoute =

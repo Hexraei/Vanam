@@ -7,7 +7,7 @@ import { buildFixture, repo } from './fixture'
 
 const win = process.platform === 'win32'
 
-function freePort(): Promise<number> {
+export function freePort(): Promise<number> {
   return new Promise((ok, fail) => {
     const s = createServer()
     s.once('error', fail)
@@ -19,7 +19,7 @@ function freePort(): Promise<number> {
 }
 
 /** Stops only the process we started, and its children. */
-function killTree(child: ChildProcess): void {
+export function killTree(child: ChildProcess): void {
   if (child.pid === undefined || child.exitCode !== null) return
   if (win) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
   else {
@@ -27,7 +27,7 @@ function killTree(child: ChildProcess): void {
   }
 }
 
-async function ready(port: number, child: ChildProcess, log: () => string): Promise<void> {
+export async function ready(port: number, child: ChildProcess, log: () => string): Promise<void> {
   const until = Date.now() + 60_000
   while (Date.now() < until) {
     if (child.exitCode !== null) throw new Error(`vanam serve exited early:\n${log()}`)

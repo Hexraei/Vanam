@@ -6,13 +6,13 @@ import { ImportPage } from '../import/ImportPage'
 import { Login } from './Login'
 import { NotBuilt } from './NotBuilt'
 import { RequireAuth } from './RequireAuth'
+import { ReportsPage } from '../reports/ReportsPage'
 import { Shell } from '../shell/Shell'
 
 const NOT_BUILT: ReadonlyArray<readonly [string, CopyKey]> = [
   ['/visits', 'nav.visits'],
   ['/review', 'nav.ranger_review'],
   ['/archive', 'nav.archive'],
-  ['/reports', 'nav.reports'],
   ['/model-checks', 'nav.model_checks'],
   ['/history', 'nav.detection_history'],
   ['/cameras', 'nav.camera_traps'],
@@ -35,6 +35,9 @@ export function AppRoutes() {
           <Route path="/import" element={<ImportPage />} />
           <Route path="/import/settings" element={<ImportPage />} />
           <Route path="/import/jobs/:id" element={<ImportPage />} />
+          <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/reports/camtrap" element={<ReportsPage />} />
+          <Route path="/reports/saved/:id" element={<ReportsPage />} />
           {NOT_BUILT.map(([path, key]) => (
             <Route key={path} path={path} element={<NotBuilt titleKey={key} />} />
           ))}

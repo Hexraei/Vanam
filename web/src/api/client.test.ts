@@ -182,3 +182,20 @@ describe('api client', () => {
     expect(cb).not.toHaveBeenCalled()
   })
 })
+
+describe('file downloads', () => {
+  it('send the token, and lose the session like any other call', async () => {
+    setToken('tok')
+    const fn = vi.fn(async () => new Response('x', { headers: { 'Content-Disposition': 'attachment; filename="r.csv"' } }))
+    vi.stubGlobal('fetch', fn)
+    const params = { report_id: 'r/1', name: 'a.csv' }
+    const got = await api.download('/api/reports/{report_id}/files/{name}', { params })
+    expect(got.name).toBe('r.csv')
+    expect(await got.blob.text()).toBe('x')
+    expect(sentToken(fn as never)).toBe('tok')
+    expect((fn.mock.calls as unknown as string[][])[0][0]).toBe('/api/reports/r%2F1/files/a.csv')
+    mockFetch(401, {})
+    await api.download('/api/reports/{report_id}/files/{name}', { params }).catch(() => 0)
+    expect(getToken()).toBeNull()
+  })
+})
