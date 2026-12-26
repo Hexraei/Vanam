@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import sys
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,7 +37,9 @@ def build(workdir: Path):  # noqa: ANN202 - returns (Project, second card root)
         "placeholder_thresholds_accepted = false",
         "placeholder_thresholds_accepted = true"), encoding="utf-8")
     project = open_project(root)
-    project.config = load_config(root)
+    # Placeholder session limits; the second card is imported from inside workdir.
+    project.config = replace(load_config(root), session_idle_minutes=30, session_max_hours=12,
+                             import_roots=(workdir,))
     add_camera(project, "CAM-01", "Demo camera")
     card = build_card(workdir / "card", seed=1)
     ingest(project, card.root, camera="CAM-01", actor="e2e")

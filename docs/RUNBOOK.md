@@ -44,6 +44,14 @@ uv run vanam backup --to F:\vanam-copy
   session_max_hours = 12
   ```
   Restarting `vanam serve` signs everybody out.
+- **The web app says importing a folder is turned off, or that a folder is not allowed:** list the
+  folders cards may come from under `[app]` in `vanam.toml`, then restart `vanam serve` (D-066).
+  Use the card reader's drive letter to import straight from cards:
+  ```
+  import_roots = ["E:\\", "D:\\CameraCards"]
+  ```
+  Do not list a whole system drive: anyone who can import could then copy any folder on it into
+  the project. `vanam ingest` on the command line is not limited by this setting.
 - **A ranger sees an event but its photo will not load:** a real model has not finished checking
   that photo for people (analysis is still running or failed, or the project uses the mock
   models). Range officers, protection and admins can open it (D-065).

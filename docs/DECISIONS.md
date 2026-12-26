@@ -901,3 +901,24 @@ Date: 2026-12-26 (Navin: range officers may see photos of people; the rest Claud
 - Limits: this relies on the detector and on `fusion.protection_conf`; a person the detector
   misses is not restricted. An event whose photos are not all checked still appears in the
   ranger's queue; only the photos are refused.
+
+## D-066: Web imports come only from configured folders; rangers may import
+
+Date: 2026-12-26 (Navin: rangers may import; the rest Claude, owner-approved)
+
+- `[app] import_roots` lists the folders (absolute paths) the web app may import from, subfolders
+  included. Before, any typed path was accepted, for example `C:\Windows\Web`. Links are followed
+  before the check, so a link inside a root cannot lead out of it. A retry is checked again.
+- **No list means folder import is off**, with a message that names the setting. Existing projects
+  must set it to keep importing from the web app. Upload from the browser and `vanam ingest` are
+  not affected.
+- A path outside the roots gets the same 403 whether or not it exists, and a network path is
+  refused without being opened.
+- Card detection now looks only in the import roots. It used to look on every drive letter; that
+  was never a check for removable drives, so detected drives are not allowed automatically.
+- Roles that may import: `ranger`, `range_officer`, `admin`. `protection` still may not.
+- A ranger's view of an import has no `protection_events`, and its event totals count only events
+  that ranger may see. Otherwise the total minus their own queue would give the number away.
+- **Known gap:** the copy step itself still follows links it finds inside an allowed folder
+  (`ingest/scan.py`), so a prepared card or folder can pull in files from elsewhere on the
+  computer. To be fixed in the ingest code.

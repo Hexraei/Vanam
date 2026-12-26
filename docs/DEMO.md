@@ -60,6 +60,7 @@ placeholder_thresholds_accepted = true
 [app]
 session_idle_minutes = 30
 session_max_hours = 12
+import_roots = ["E:\\", "C:\\path\\to\\vanam\\demo-data"]   # folders cards may come from
 ```
 
 (Paths may also be copied into the project as `weights\...` relative entries.)
@@ -87,7 +88,7 @@ Two honest ways, both on the Cards screen:
 1. **Upload from this device:** Choose files, pick the photos/videos, set the camera,
    "Upload and prepare". Use this when the files are only on the laptop.
 2. **Card path:** insert the SD card, pick it under Detected cards (or type its path,
-   e.g. `E:\`), "Import and prepare". Use this to show the real ranger flow.
+   e.g. `E:\`; it must be inside one of the `import_roots`), "Import and prepare". Use this to show the real ranger flow.
 
 Then watch the step rail, open the summary, and work the review queue. Importing the
 same card twice is safe: files already in the project are reported as duplicates.

@@ -131,6 +131,10 @@ reuse_window_seconds = 10
 # starts. For development only, 30 and 12 are placeholders; they are not validated values.
 # session_idle_minutes = 30
 # session_max_hours = 12
+# Folders the web app may import cards from: absolute paths, subfolders included. Absent or
+# empty means importing a folder from the web app is off. List a card reader's drive to import
+# straight from cards. The line below is an EXAMPLE, not a default.
+# import_roots = ["E:\\\\", "D:\\\\CameraCards"]
 """
 
 
@@ -180,6 +184,7 @@ class Config:
     fusion_abstain_below: float | None = None
     session_idle_minutes: int | None = None
     session_max_hours: int | None = None
+    import_roots: tuple[Path, ...] = ()
 
     def kind_for(self, path: str | Path) -> str | None:
         """'image', 'video', or None for unsupported file types."""
@@ -351,6 +356,11 @@ def load_config(root: str | Path) -> Config:
             raise ConfigError(f"app.{key} must be a whole number of 1 or more")
         return value
 
+    roots = web.get("import_roots", [])
+    if not isinstance(roots, list) or not all(
+            isinstance(r, str) and "\0" not in r and Path(r).is_absolute() for r in roots):
+        raise ConfigError("app.import_roots must be a list of absolute folder paths")
+
     def _exts(key: str) -> frozenset[str]:
         values = ingest.get(key, [])
         return frozenset(v.lower() if v.startswith(".") else "." + v.lower() for v in values)
@@ -398,4 +408,5 @@ def load_config(root: str | Path) -> Config:
         fusion_abstain_below=None if abstain_below is None else float(abstain_below),
         session_idle_minutes=_positive("session_idle_minutes"),
         session_max_hours=_positive("session_max_hours"),
+        import_roots=tuple(Path(r) for r in roots),
     )

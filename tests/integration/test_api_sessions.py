@@ -69,7 +69,7 @@ def test_idle_session_ends_and_activity_extends_it(webenv, clock):
     assert client.get("/api/queue").status_code == 401
 
 
-@pytest.mark.parametrize("path", ["/api/status", "/api/session"])
+@pytest.mark.parametrize("path", ["/api/status", "/api/session", "/api/imports"])
 def test_background_polling_does_not_keep_a_session_alive(webenv, clock, path):
     _, client = webenv
     sign_in(client)
