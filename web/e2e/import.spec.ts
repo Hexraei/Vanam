@@ -1,0 +1,203 @@
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { join } from 'node:path'
+import { test, expect, type Page } from '@playwright/test'
+import { repo } from './fixture'
+import { mockPending } from './pending'
+
+// Offline end-to-end checks of the Import flow against the REAL `vanam serve`, its import worker,
+// the mock models and the TEST-ONLY cards of tests/fixtures/make_app_project.py. Each test imports
+// a card of its own, so the order of the tests does not matter. TODO-B marks what is still mocked.
+
+const port = () => process.env.E2E_PORT as string
+const origin = () => `http://127.0.0.1:${port()}`
+const shots = 'e2e/screenshots'
+
+interface Watch { failed: string[]; errors: string[] }
+
+function watch(page: Page): Watch {
+  const w: Watch = { failed: [], errors: [] }
+  page.on('requestfailed', (r) => w.failed.push(`${r.url()} ${r.failure()?.errorText ?? ''}`))
+  page.on('console', (m) => { if (m.type() === 'error') w.errors.push(m.text()) })
+  page.on('pageerror', (e) => w.errors.push(String(e)))
+  return w
+}
+
+function expectClean(w: Watch) {
+  expect(w.failed).toEqual([])
+  expect(w.errors).toEqual([])
+}
+
+async function signIn(page: Page, name = process.env.E2E_USER as string,
+  pw = process.env.E2E_PASSWORD as string) {
+  await mockPending(page)
+  await page.goto(`${origin()}/`)
+  await page.getByLabel('Username').fill(name)
+  await page.getByLabel('Password').fill(pw)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('link', { name: 'Import SD card', exact: true })).toBeVisible()
+}
+
+async function openImport(page: Page, name?: string, pw?: string) {
+  await signIn(page, name, pw)
+  await page.getByRole('link', { name: 'Import SD card', exact: true }).click()
+}
+
+async function shot(page: Page, name: string) {
+  await page.screenshot({ path: `${shots}/import-${name}.png`, animations: 'disabled' })
+}
+
+/** Chooses the card folder called `card` and starts the import. */
+async function startImport(page: Page, card: string) {
+  // The page opens on the newest import when that one needs attention: close it first.
+  const start = page.getByRole('button', { name: 'Start import' })
+  const close = page.getByRole('button', { name: 'Close' })
+  await expect(start.or(close)).toBeVisible({ timeout: 60_000 })
+  if (await close.isVisible()) await close.click()
+  await page.getByRole('radio', { name: new RegExp(`${card}\\b`) }).check()
+  await page.getByLabel('Camera').selectOption('CAM-01')
+  await start.click()
+}
+
+const going = (page: Page) => page.getByRole('heading', { name: /Copying files|Preparing the photos|Import is waiting/ })
+const matches = (page: Page) => page.getByRole('heading', { name: 'Every copy matches' })
+const progress = (page: Page) => page.getByText(/^[\d,]+ of [\d,]+ files looked at$/)
+
+/** Holds `file` open in another process until `release()`; only this process tree is stopped. */
+async function holdLocked(file: string) {
+  const child: ChildProcess = spawn('uv', ['run', '--python', '3.11', 'python', join('web', 'e2e', 'hold_lock.py'), file],
+    { cwd: repo, stdio: ['pipe', 'pipe', 'pipe'] })
+  let out = ''
+  child.stdout?.on('data', (d) => { out += d })
+  child.stderr?.on('data', (d) => { out += d })
+  const until = Date.now() + 30_000
+  while (!out.includes('locked')) {
+    if (child.exitCode !== null || Date.now() > until) throw new Error(`could not lock the file:\n${out}`)
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  return () => {
+    child.stdin?.end()
+    if (child.pid !== undefined && child.exitCode === null) {
+      if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+      else child.kill('SIGTERM')
+    }
+  }
+}
+
+test.describe('import', () => {
+  test.use({ viewport: { width: 1366, height: 768 } })
+
+  test('imports a card and claims a match, but nothing about a second copy it does not know', async ({ page }) => {
+    const w = watch(page)
+    await openImport(page)
+    await expect(page.getByRole('heading', { name: 'Import SD card' })).toBeVisible()
+    await expect(page.getByRole('radio', { name: /card-verify\b/ })).toBeVisible()
+    await expect(page.locator('.import input[type=text]')).toHaveCount(1) // the label; no path is typed
+    await shot(page, '1-start')
+    await startImport(page, 'card-verify')
+    await expect(matches(page)).toBeVisible({ timeout: 60_000 })
+    await shot(page, '2-verified')
+    await expect(page.getByText('6 files were copied and checked against the original.')).toBeVisible()
+    await expect(page.getByText('Whether there is a second copy is not shown here yet.')).toBeVisible()
+    await expect(page.getByText(/second copy: |accura|fast|saving|\bsafe\b/i)).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Import another card' }).click()
+    await page.getByRole('link', { name: /^Open the import from/ }).first().click()
+    await expect(page).toHaveURL(/\/import\/jobs\/\d+$/)
+    await expect(matches(page)).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    expectClean(w)
+  })
+
+  test('a card with damaged files, copies and other files gets an honest result', async ({ page }) => {
+    const w = watch(page)
+    await openImport(page)
+    await startImport(page, 'card-mixed')
+    await expect(page.getByRole('heading', { name: 'Copy finished, with files that need a look' })).toBeVisible({ timeout: 60_000 })
+    await expect(page.getByText('IMG_9001.JPG')).toBeVisible()
+    await expect(page.getByText(/could not be opened for analysis/).first()).toBeVisible()
+    await expect(page.getByText(/Left out \(not a photo or video, or a link\): 2/)).toBeVisible()
+    await expect(matches(page)).toHaveCount(0)
+    await shot(page, '3-mixed')
+    expectClean(w)
+  })
+
+  test('shows progress while importing, in a second window too', async ({ page, browser }) => {
+    test.setTimeout(240_000)
+    const w = watch(page)
+    await openImport(page)
+    await startImport(page, 'card-tabs')
+    await expect(page.getByRole('heading', { name: 'Copying files' })).toBeVisible()
+    await expect(progress(page)).toBeVisible()
+    // The bar really fills: the visible part is as wide as the number says (within the animation).
+    await expect.poll(async () => page.locator('.import-progress').evaluate((el) =>
+      el.firstElementChild!.getBoundingClientRect().width / el.getBoundingClientRect().width),
+    { timeout: 20_000 }).toBeGreaterThan(0.1)
+    await shot(page, '4-copying')
+
+    // Its own cookie jar: signing in again in the SAME browser profile would end this session.
+    const other = await browser.newContext({ viewport: { width: 1366, height: 768 } })
+    const tab = await other.newPage()
+    const w2 = watch(tab)
+    await openImport(tab)
+    await expect(going(tab)).toBeVisible()
+    await expect(matches(page)).toBeVisible({ timeout: 180_000 })
+    await expect(matches(tab)).toBeVisible({ timeout: 30_000 })
+    expectClean(w)
+    expectClean(w2)
+    await other.close()
+  })
+
+  test('a file that cannot be read needs attention, and Retry import finishes it', async ({ page }) => {
+    test.setTimeout(120_000)
+    const w = watch(page)
+    const locked = join(process.env.E2E_CARDS as string, 'card-locked', 'DCIM', '100MEDIA', 'IMG_0003.JPG')
+    const release = await holdLocked(locked)
+    try {
+      await openImport(page)
+      await startImport(page, 'card-locked')
+      await expect(page.getByRole('heading', { name: /IMG_0003\.JPG could not be (read from the card|copied)/ }))
+        .toBeVisible({ timeout: 60_000 })
+      await expect(matches(page)).toHaveCount(0)
+      await shot(page, '5-attention')
+    } finally {
+      release()
+    }
+    await page.getByRole('button', { name: 'Retry import' }).click()
+    // The same import goes on: its result covers the seven files copied before and the eighth.
+    await expect(matches(page)).toBeVisible({ timeout: 60_000 })
+    await expect(page.getByText('8 files were copied and checked against the original.')).toBeVisible()
+    await shot(page, '6-retried')
+    expectClean(w)
+  })
+
+  test('a session that ends during the import asks for a sign-in and the import carries on', async ({ page, context }) => {
+    test.setTimeout(240_000)
+    const w = watch(page)
+    await openImport(page)
+    await startImport(page, 'card-expiry')
+    await expect(going(page)).toBeVisible()
+    await context.clearCookies()
+    await expect(page.getByText('Your session ended. Sign in again.')).toBeVisible({ timeout: 30_000 })
+    await shot(page, '7-session-ended')
+    await page.getByLabel('Username').fill(process.env.E2E_USER as string)
+    await page.getByLabel('Password').fill(process.env.E2E_PASSWORD as string)
+    await page.getByRole('button', { name: 'Sign in' }).click()
+    await page.getByRole('link', { name: 'Import SD card', exact: true }).click()
+    await expect(matches(page)).toBeVisible({ timeout: 180_000 })
+    // The only errors allowed are the 401s that ended the session.
+    expect(w.failed).toEqual([])
+    expect(w.errors.filter((e) => !/401|Unauthorized/.test(e))).toEqual([])
+  })
+
+  test('a protection user is told why there is no import, and no import data is asked for', async ({ page }) => {
+    const w = watch(page)
+    const asked: string[] = []
+    page.on('request', (r) => { if (r.url().includes('/api/import')) asked.push(r.url()) })
+    await openImport(page, process.env.E2E_PROTECTION_USER, process.env.E2E_PROTECTION_PASSWORD)
+    await expect(page.getByText('Your role cannot start or view imports.', { exact: false })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Start import' })).toHaveCount(0)
+    expect(asked).toEqual([])
+    await shot(page, '8-protection')
+    expectClean(w)
+  })
+})

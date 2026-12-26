@@ -1,0 +1,7 @@
+{
+  "_comment": "Keys whose copy may contain a banned word. Each entry needs a written reason.",
+  "allow": {
+    "home.species_caption": "Caption tells the reader the Species number counts labels, not individual animals; it prevents a headcount reading.",
+    "home.col_animal": "Column heading copied from the Figma species table; each row is a species label, not a count of animals."
+  }
+}

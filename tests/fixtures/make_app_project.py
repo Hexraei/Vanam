@@ -1,0 +1,108 @@
+"""Build a TEST-ONLY Vanam project for the web app's offline end-to-end tests.
+
+Usage: python tests/fixtures/make_app_project.py <dir> [<cards_dir>]
+
+*** TEST-ONLY SYNTHETIC DATA. The cameras, pictures and passwords below are invented for tests
+*** and must never be used for, or mixed with, real project data. Analysis uses the mock models
+*** and accepts the placeholder thresholds: nothing here is a field result.
+
+Refuses an existing project. With <cards_dir> it also builds SD-card folders and lists that
+folder in ``[app] import_roots``. Prints the credentials on stdout, one per line, label first.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+from datetime import datetime, timedelta
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tests"))
+
+# TEST-ONLY constant credentials; never used anywhere else.
+USERS = {
+    "": ("admin", "admin", "e2e-only-test-password-1"),
+    "ranger_": ("ranger", "ranger", "e2e-only-ranger-password-1"),
+    "protection_": ("protector", "protection", "e2e-only-protection-password-1"),
+}
+# TEST-ONLY cards of good pictures (name -> how many). One card per browser test, so that every
+# test imports a card nobody has imported before.
+CARDS = {"card-verify": 6, "card-locked": 8, "card-tabs": 400, "card-expiry": 400}
+# A card with damaged files, copies and files that are no photos.
+MIXED_CARD = "card-mixed"
+
+SETTINGS = {
+    "# event_gap_seconds = 300": "event_gap_seconds = 30",
+    "placeholder_thresholds_accepted = false": "placeholder_thresholds_accepted = true",
+    "# session_idle_minutes = 30": "session_idle_minutes = 30",
+    "# session_max_hours = 12": "session_max_hours = 12",
+}
+
+
+def _clean_card(root: Path, seed: int, n_images: int) -> None:
+    from fixtures.make_fixtures import jpeg_bytes
+
+    folder = root / "DCIM" / "100MEDIA"
+    folder.mkdir(parents=True)
+    start = datetime(2026, 3, 1, 18, 0, 0)
+    for i in range(n_images):
+        (folder / f"IMG_{i + 1:04d}.JPG").write_bytes(
+            jpeg_bytes(seed * 1000 + i, when=start + timedelta(seconds=40 * i)))
+
+
+def _configure(root: Path, cards: Path | None) -> None:
+    toml = root / "vanam.toml"
+    text = toml.read_text(encoding="utf-8")
+    for old, new in SETTINGS.items():
+        if old not in text:
+            raise SystemExit(f"the project template no longer has {old!r}")
+        text = text.replace(old, new, 1)
+    if cards is not None:
+        text = text.replace("[app]\n", f"[app]\nimport_roots = [{json.dumps(str(cards))}]\n", 1)
+    toml.write_text(text, encoding="utf-8")
+
+
+def build(root: Path, cards: Path | None = None) -> None:
+    from fixtures.make_fixtures import build_card
+    from vanam.analyze import analyze
+    from vanam.cameras import add_camera
+    from vanam.ingest.run import ingest
+    from vanam.project import init_project, open_project
+    from vanam.users import add_user
+
+    init_project(root, name="E2E Test Division")
+    if cards is not None:
+        cards.mkdir(parents=True, exist_ok=True)
+        for seed, (name, count) in enumerate(CARDS.items(), start=1):
+            _clean_card(cards / name, seed, count)
+        build_card(cards / MIXED_CARD, seed=50, n_images=6)
+    _configure(root, cards)
+    project = open_project(root)
+    try:
+        for name, role, password in USERS.values():
+            add_user(project, name, role, password, actor="e2e")
+        add_camera(project, "CAM-01", "Nullah crossing", actor="e2e")
+        # One mock analysis, so the app shows its MOCK banner from the start.
+        with tempfile.TemporaryDirectory(prefix="vanam-first-card-") as tmp:
+            _clean_card(Path(tmp) / "card", 60, 2)
+            ingest(project, Path(tmp) / "card", camera="CAM-01", actor="e2e")
+        analyze(project, actor="e2e")
+    finally:
+        project.close()
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) not in (2, 3):
+        print("usage: make_app_project.py <dir> [<cards_dir>]", file=sys.stderr)
+        return 2
+    build(Path(argv[1]).resolve(), *(Path(a).resolve() for a in argv[2:]))
+    for prefix, (name, _role, password) in USERS.items():
+        print(f"{prefix}username: {name}")
+        print(f"{prefix}password: {password}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

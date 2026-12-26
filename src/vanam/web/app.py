@@ -86,7 +86,7 @@ def create_app(project: Project, static_dir: Path | None = None, *, port: int,
         index = static / "index.html"
         if not index.is_file():
             return PlainTextResponse(
-                'Frontend not built: run "npm --prefix frontend run build".', status_code=503)
+                'Frontend not built: run "npm --prefix web run build".', status_code=503)
         if full_path.startswith("assets/"):
             assets_root = (static / "assets").resolve()
             target = (static / full_path).resolve()

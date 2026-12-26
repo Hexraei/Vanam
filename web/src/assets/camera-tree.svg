@@ -1,0 +1,15 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="34.7391" height="66.4192" viewBox="0 0 34.7391 66.4192" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="camera-tree">
+<path id="Vector" d="M7.01509 1.32408C8.33509 14.0841 7.45509 27.2841 8.33509 38.7241C9.21509 50.1641 9.65509 53.2441 7.01509 59.8441M7.01509 59.8441L2.17509 63.3641M22.4151 64.6841L18.0151 62.4841L13.1751 58.9641L10.5351 61.6041L7.01509 59.8441M15.3751 0.444077C14.0551 14.9641 16.6951 28.1641 15.3751 42.6841C14.0551 57.2041 14.9351 57.2041 18.0151 62.4841" stroke-width="0.888096" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+<path id="Vector_2" d="M10.0951 3.96408C11.8551 13.2041 9.21509 19.8041 10.9751 28.1641M13.1751 8.36408L12.2951 17.6041M10.5351 47.5241L11.8551 56.7641M14.0551 47.0841L13.6151 52.8041M7.89509 17.6041L2.17509 12.3241L0.415094 4.84408M14.9351 13.6441L21.0951 7.48408L21.9751 2.20408M9.65509 19.3641L4.81509 12.7641M15.3751 16.2841L23.2951 8.80408" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+<path id="Vector_3" d="M7.89509 31.6841L19.7751 33.0041M7.89509 34.3241L19.7751 35.6441M8.33509 44.0041L19.7751 45.3241M8.77509 46.6441L19.7751 47.9641" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+<path id="Vector_4" d="M3.93509 64.2441L7.89509 63.3641M16.6951 65.1241L20.2151 66.0041M10.0951 55.8841L9.21509 58.9641" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+<g id="trail-camera">
+<path id="Vector_5" d="M18.8951 31.6845L29.8951 32.5645L34.2951 35.2045V48.8445L22.8551 47.9645L18.8951 45.3245V31.6845Z" stroke-width="0.888096" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+<path id="Vector_6" d="M18.8951 31.6845L22.8551 34.3245M22.8551 34.3245L34.2951 35.2045M22.8551 34.3245V47.9645" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+<path id="Vector_7" d="M31.4351 39.6045C31.4351 41.3056 30.1546 42.6845 28.5751 42.6845C26.9956 42.6845 25.7151 41.3056 25.7151 39.6045C25.7151 37.9035 26.9956 36.5245 28.5751 36.5245C30.1546 36.5245 31.4351 37.9035 31.4351 39.6045Z" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+<path id="Vector_8" d="M30.0268 39.6042C30.0268 40.5276 29.3767 41.2762 28.5748 41.2762C27.7728 41.2762 27.1228 40.5276 27.1228 39.6042C27.1228 38.6808 27.7728 37.9322 28.5748 37.9322C29.3767 37.9322 30.0268 38.6808 30.0268 39.6042Z" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+<path id="Vector_9" d="M20.2151 35.6445V41.3645M24.6151 35.6445V36.0845M32.5351 36.5245V36.9645M25.9351 44.4445L31.2151 44.8845V47.0845L25.9351 46.6445V44.4445Z" stroke-width="0.83" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+</g>
+</g>
+</svg>
