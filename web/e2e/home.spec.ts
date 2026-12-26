@@ -221,9 +221,12 @@ test.describe('Home', () => {
     expect((look.text + 0.05) / (look.bg + 0.05)).toBeGreaterThanOrEqual(4.5)
     await rq.click()
     await expect(page.getByRole('heading', { name: 'Ranger review' })).toBeVisible()
-    // The fixture holds two grouped detection events, so the real queue lists them.
+    // Earlier specs share this project and add events of their own, so the number is what the
+    // real server says is waiting; the project always holds at least its two grouped events.
     await expect(page.getByRole('link', { name: 'Start review' })).toBeVisible()
-    await expect(page.getByRole('tabpanel', { name: 'To review' }).getByRole('listitem')).toHaveCount(2)
+    const waiting = (await (await page.request.get(`${origin()}/api/queue?state=pending`)).json()) as unknown[]
+    expect(waiting.length).toBeGreaterThanOrEqual(2)
+    await expect(page.getByRole('tabpanel', { name: 'To review' }).getByRole('listitem')).toHaveCount(waiting.length)
   })
 
   test('MOCK banner is visible and cannot be dismissed', async ({ page }) => {
