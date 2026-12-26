@@ -33,14 +33,25 @@ def frame_is_restricted(conn: sqlite3.Connection, frame_id: int) -> bool:
     return any(event_is_restricted(conn, e[0]) for e in events)
 
 
+def frame_is_checked(conn: sqlite3.Connection, frame_id: int) -> bool:
+    """True once a real (not mock) model has finished looking for people in this frame. Until
+    then nothing marks the photo as restricted, so it must not count as unrestricted (D-065)."""
+    return conn.execute(
+        "SELECT 1 FROM frame_analysis a JOIN model_run r ON r.id=a.model_run_id "
+        "WHERE a.frame_id=? AND a.stage='detect' AND a.state='done' AND r.is_mock=0 LIMIT 1",
+        (frame_id,)).fetchone() is not None
+
+
 def _frame_source(web: WebApp, user: sqlite3.Row, frame_id: int) -> Path:
     row = web.conn.execute(
         "SELECT f.frame_relpath, m.stored_relpath, m.kind FROM frame f "
         "JOIN media m ON m.id=f.media_id WHERE f.id=?", (frame_id,)).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="frame not found")
-    if not may_view_restricted(user["role"]) and frame_is_restricted(web.conn, frame_id):
-        raise HTTPException(status_code=403, detail="restricted")
+    if not may_view_restricted(user["role"]) and (
+            not frame_is_checked(web.conn, frame_id) or frame_is_restricted(web.conn, frame_id)):
+        # The same answer as an id that does not exist: ids are sequential and easy to guess.
+        raise HTTPException(status_code=404, detail="frame not found")
     # An image is its own frame (frame_relpath NULL); videos use extracted JPEGs.
     relpath = row["frame_relpath"] or (row["stored_relpath"] if row["kind"] == "image" else None)
     if relpath is None:

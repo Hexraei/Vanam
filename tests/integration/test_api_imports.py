@@ -1,28 +1,37 @@
 """Import API: officer/admin gating, submit/list/detail/retry, and card detection."""
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
+from fixtures.web import make_client
 
+from vanam.config import ConfigError, load_config
 from vanam.users import add_user
-from vanam.web.app import create_app
+
+
+def allow(project, *roots):
+    project.config = replace(project.config, import_roots=tuple(roots))
 
 
 @pytest.fixture
 def impenv(project, card):
-    """A project with a ranger and a range officer, and a fixture card on disk."""
+    """A project with a ranger and a range officer, and a fixture card in an import root."""
+    allow(project, card.root.parent)
     add_user(project, "rani", "ranger", "rani-password-1")
     add_user(project, "oviya", "range_officer", "oviya-password-1")
-    client = TestClient(create_app(project))  # lifespan never runs: no worker, jobs stay queued
+    client = make_client(project)  # lifespan never runs: no worker, jobs stay queued
     return project, card, client
 
 
 def login(client, name="oviya"):
     resp = client.post("/api/login", json={"name": name, "password": f"{name}-password-1"})
     assert resp.status_code == 200, resp.text
-    return {"X-CSRF-Token": resp.json()["csrf"]}
+    return {"X-Vanam-Token": resp.json()["token"]}
 
 
 def test_imports_require_login(impenv):
@@ -32,9 +41,10 @@ def test_imports_require_login(impenv):
     assert client.post("/api/imports", json={"source": str(card.root)}).status_code == 401
 
 
-def test_imports_reject_rangers(impenv):
-    _, card, client = impenv
-    csrf = login(client, "rani")
+def test_imports_reject_protection(impenv):
+    project, card, client = impenv
+    add_user(project, "perumal", "protection", "perumal-password-1")
+    csrf = login(client, "perumal")
     assert client.get("/api/imports").status_code == 403
     assert client.get("/api/imports/cards").status_code == 403
     resp = client.post("/api/imports", json={"source": str(card.root)}, headers=csrf)
@@ -94,17 +104,20 @@ def test_retry_nothing_to_retry(impenv):
     assert client.post(f"/api/imports/{job['id']}/retry", headers=csrf).status_code == 400
 
 
-def test_detect_cards(impenv, tmp_path, monkeypatch):
-    _, _, client = impenv
+def test_detect_cards_lists_only_import_roots(impenv, tmp_path):
+    project, _, client = impenv
     login(client)
     mounted = tmp_path / "usb0"
     (mounted / "CARD1" / "DCIM").mkdir(parents=True)
     (mounted / "plain").mkdir()
     (mounted / "CARD2" / "DCIM").mkdir(parents=True)
-    monkeypatch.setattr("vanam.web.api.imports._card_roots", lambda: [mounted])
-    cards = client.get("/api/imports/cards").json()["cards"]
-    assert cards == [{"path": str(mounted / "CARD1"), "label": "CARD1"},
-                     {"path": str(mounted / "CARD2"), "label": "CARD2"}]
+    (tmp_path / "private" / "DCIM").mkdir(parents=True)
+    client.app.state.web.project.config = replace(
+        project.config, import_roots=(mounted, tmp_path / "not-plugged-in"))
+    body = client.get("/api/imports/cards").json()
+    assert body == {"import_enabled": True,
+                    "cards": [{"path": str(mounted / "CARD1"), "label": "CARD1"},
+                              {"path": str(mounted / "CARD2"), "label": "CARD2"}]}
 
 
 def test_worker_runs_a_submitted_import(project, card):
@@ -113,7 +126,6 @@ def test_worker_runs_a_submitted_import(project, card):
     import time
 
     from vanam.cameras import add_camera
-    from vanam.config import load_config
 
     toml = project.root / "vanam.toml"
     toml.write_text(toml.read_text(encoding="utf-8").replace(
@@ -121,9 +133,10 @@ def test_worker_runs_a_submitted_import(project, card):
         "placeholder_thresholds_accepted = false",
         "placeholder_thresholds_accepted = true"), encoding="utf-8")
     project.config = load_config(project.root)
+    allow(project, card.root)
     add_user(project, "oviya", "range_officer", "oviya-password-1")
     add_camera(project, "CAM-9", "North ridge")
-    with TestClient(create_app(project)) as client:
+    with make_client(project) as client:
         csrf = login(client)
         job = client.post("/api/imports", json={"source": str(card.root), "camera": "CAM-9"},
                           headers=csrf).json()["job"]
@@ -160,9 +173,10 @@ def test_upload_requires_login(impenv):
     assert resp.status_code == 401
 
 
-def test_upload_rejects_rangers(impenv):
-    _, _, client = impenv
-    csrf = login(client, "rani")
+def test_upload_rejects_protection(impenv):
+    project, _, client = impenv
+    add_user(project, "perumal", "protection", "perumal-password-1")
+    csrf = login(client, "perumal")
     resp = client.post("/api/imports/upload", files=[_jpg("IMG_1.JPG")], headers=csrf)
     assert resp.status_code == 403
 
@@ -222,7 +236,6 @@ def test_worker_ingests_a_browser_upload(project, card):
     import time
 
     from vanam.cameras import add_camera
-    from vanam.config import load_config
 
     toml = project.root / "vanam.toml"
     toml.write_text(toml.read_text(encoding="utf-8").replace(
@@ -233,7 +246,7 @@ def test_worker_ingests_a_browser_upload(project, card):
     add_user(project, "oviya", "range_officer", "oviya-password-1")
     add_camera(project, "CAM-9", "North ridge")
     files = [("files", (p.name, p.read_bytes(), "image/jpeg")) for p in card.images[:4]]
-    with TestClient(create_app(project)) as client:
+    with make_client(project) as client:
         csrf = login(client)
         resp = client.post("/api/imports/upload", files=files,
                            data={"camera": "CAM-9"}, headers=csrf)
@@ -263,3 +276,149 @@ def test_waiting_captures_are_not_listed_as_undecodable_mid_run(project, card):
     project.conn.commit()
     view = job_view(project, job_id)
     assert not [p for p in view["problems"] if p["state"] == "not_analysed"]
+
+
+# --- where an import may come from (D-066) ---------------------------------------------------
+
+@pytest.fixture
+def rooted(impenv, tmp_path):
+    """Only tmp_path/cards may be imported from; tmp_path/private and cards-old may not."""
+    project, _, client = impenv
+    for name in ("cards/trip1/DCIM", "private/DCIM", "cards-old/DCIM"):
+        (tmp_path / name).mkdir(parents=True)
+    client.app.state.web.project.config = replace(project.config,
+                                                  import_roots=(tmp_path / "cards",))
+    return project, client, tmp_path
+
+
+def submit(client, source, headers):
+    return client.post("/api/imports", json={"source": str(source)}, headers=headers)
+
+
+@pytest.mark.parametrize("name", ["oviya", "rani"])
+def test_import_only_from_a_configured_root(rooted, name):
+    project, client, base = rooted
+    h = login(client, name)
+    outside = [base, base / "private", base / "cards-old", base / "cards" / ".." / "private",
+               base / "does-not-exist", "relative", ".", "", "~", "bad\0name",
+               project.root, Path(sys.executable).parent]
+    bodies = set()
+    for source in outside:
+        resp = submit(client, source, h)
+        assert resp.status_code == 403, source
+        bodies.add(resp.text)
+    assert len(bodies) == 1 and "import_roots" in bodies.pop()  # existing or not: same answer
+    assert project.conn.execute("SELECT count(*) FROM job").fetchone()[0] == 0
+    assert submit(client, base / "cards" / "none", h).status_code == 400
+    assert submit(client, base / "cards" / "trip1", h).status_code == 201
+    assert submit(client, base / "cards", h).status_code == 201
+
+
+def test_a_network_path_is_refused_without_touching_it(rooted, monkeypatch):
+    """Opening \\\\host\\share would send this computer's Windows sign-in to that host."""
+    _, client, _ = rooted
+    h = login(client)
+    for name in ("resolve", "is_dir"):
+        real = getattr(Path, name)
+
+        def spy(self, *args, _real=real, **kw):
+            if "evil.example" in str(self):
+                pytest.fail("the network path was opened")
+            return _real(self, *args, **kw)
+        monkeypatch.setattr(Path, name, spy)
+    assert submit(client, "//evil.example/share", h).status_code == 403
+
+
+def test_a_link_out_of_the_root_is_refused(rooted):
+    _, client, base = rooted
+    link = base / "cards" / "link"
+    if sys.platform == "win32":  # a junction needs no special rights
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(base / "private")],
+                       check=True, capture_output=True)
+    else:
+        os.symlink(base / "private", link)
+    assert (link / "DCIM").is_dir()
+    assert submit(client, link, login(client)).status_code == 403
+
+
+def test_no_roots_means_folder_import_is_off(impenv):
+    project, card, client = impenv
+    client.app.state.web.project.config = replace(project.config, import_roots=())
+    h = login(client)
+    resp = submit(client, card.root, h)
+    assert resp.status_code == 403 and "turned off" in resp.json()["detail"]
+    assert client.get("/api/imports/cards").json() == {"import_enabled": False, "cards": []}
+
+
+def test_retry_rechecks_the_folder(rooted):
+    project, client, base = rooted
+    h = login(client)
+    job = submit(client, base / "cards" / "trip1", h).json()["job"]
+    upload = client.post("/api/imports/upload", files=[_jpg("A.JPG")], headers=h).json()["job"]
+    with project.conn:
+        project.conn.execute("UPDATE job SET state='failed'")
+    client.app.state.web.project.config = replace(project.config, import_roots=())
+    assert client.post(f"/api/imports/{job['id']}/retry", headers=h).status_code == 403
+    assert client.post(f"/api/imports/{upload['id']}/retry", headers=h).status_code == 200
+
+
+@pytest.mark.parametrize("bad", ['"D:/cards"', '["cards"]', "[1]", '[""]', '["../x"]'])
+def test_bad_import_roots_are_refused(project, bad):
+    toml = project.root / "vanam.toml"
+    toml.write_text(toml.read_text(encoding="utf-8") + f"import_roots = {bad}\n",
+                    encoding="utf-8")
+    with pytest.raises(ConfigError, match="import_roots"):
+        load_config(project.root)
+
+
+def test_import_roots_default_to_none_and_the_example_line_works(project):
+    assert project.config.import_roots == ()
+    toml = project.root / "vanam.toml"
+    text = toml.read_text(encoding="utf-8")
+    assert '# import_roots = ["E:\\\\", "D:\\\\CameraCards"]' in text
+    if sys.platform == "win32":
+        toml.write_text(text.replace("# import_roots", "import_roots"), encoding="utf-8")
+        assert load_config(project.root).import_roots == (Path("E:\\"), Path("D:\\CameraCards"))
+
+
+# --- what a ranger learns from an import (D-066) ---------------------------------------------
+
+def test_ranger_import_views_leave_out_protection_events(project, card):
+    from vanam.jobs import run_next, submit_import
+
+    toml = project.root / "vanam.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace(
+        "# event_gap_seconds = 300", "event_gap_seconds = 30").replace(
+        "placeholder_thresholds_accepted = false",
+        "placeholder_thresholds_accepted = true"), encoding="utf-8")
+    project.config = load_config(project.root)
+    allow(project, card.root)
+    for name, role in (("rani", "ranger"), ("oviya", "range_officer")):
+        add_user(project, name, role, f"{name}-password-1")
+    job_id, _ = submit_import(project, source=str(card.root), camera=None, label=None,
+                              user_id=None)
+    assert run_next(project, actor="test") == job_id
+    client = make_client(project)
+
+    def views(name):
+        login(client, name)
+        detail = client.get(f"/api/imports/{job_id}").json()
+        assert client.get("/api/imports").json()["jobs"] == [detail]
+        return detail
+
+    full, seen = views("oviya"), views("rani")
+    hidden = full["summary"]["protection_events"]
+    assert hidden > 0, "fixture must produce a protection event"
+    assert "protection_events" not in str(seen)
+    # Nor may the other counts give it away: they match what this ranger's own queue shows.
+    queue = len(client.get("/api/queue").json())
+    assert seen["summary"]["new_events"] == seen["summary"]["events_in_review"] == queue
+    assert seen["steps"][3]["events"] == queue
+    assert full["summary"]["new_events"] == queue + hidden
+    assert seen["summary"]["copied"] == full["summary"]["copied"]
+
+    # Every route that returns a job, not only the two reads.
+    with project.conn:
+        project.conn.execute("UPDATE job SET state='failed'")
+    retried = client.post(f"/api/imports/{job_id}/retry", headers=login(client, "rani"))
+    assert retried.status_code == 200 and "protection_events" not in retried.text

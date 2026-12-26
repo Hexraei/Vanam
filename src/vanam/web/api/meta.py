@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 
 from vanam.review import queue_ids
-from vanam.web.api.deps import require_csrf, require_user, web_of
+from vanam.web.api.deps import require_csrf, require_user_passive, web_of
 from vanam.web.i18n import catalog
 
 router = APIRouter()
@@ -32,7 +32,8 @@ def mock(request: Request) -> dict:
 
 
 @router.get("/status")
-def status(request: Request, user: sqlite3.Row = Depends(require_user)) -> dict:  # noqa: B008
+def status(request: Request,
+           user: sqlite3.Row = Depends(require_user_passive)) -> dict:  # noqa: B008
     web = web_of(request)
     return {
         "mock": _is_mock(web.conn),

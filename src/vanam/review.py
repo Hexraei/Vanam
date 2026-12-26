@@ -20,8 +20,8 @@ ACTIONS = ("accept", "reject", "correct", "skip", "mark_empty")
 # Queue order is [DECIDED] in section 10 step 6.
 PRIORITY_ORDER = "CASE priority_class WHEN 'protection' THEN 0 WHEN 'uncertain' THEN 1 " \
                  "WHEN 'normal' THEN 2 ELSE 3 END"
-# Roles allowed to view restricted (person/vehicle) imagery [provisional, D-038].
-RESTRICTED_VIEW_ROLES = ("protection", "admin")
+# Roles allowed to view restricted (person/vehicle) imagery (D-065, replaces D-038's list).
+RESTRICTED_VIEW_ROLES = ("protection", "range_officer", "admin")
 
 
 class ReviewError(Exception):

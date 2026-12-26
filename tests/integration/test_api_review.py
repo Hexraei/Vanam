@@ -6,7 +6,7 @@ from vanam.timeutil import now_utc
 
 def login(client, name="rani"):
     resp = client.post("/api/login", json={"name": name, "password": f"{name}-password-1"})
-    return {"X-CSRF-Token": resp.json()["csrf"]}
+    return {"X-Vanam-Token": resp.json()["token"]}
 
 
 def event_id(project, priority):

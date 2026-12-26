@@ -20,7 +20,7 @@ def eid_of(project, priority):
 
 def login(client, name):
     resp = client.post("/api/login", json={"name": name, "password": f"{name}-password-1"})
-    return {"X-CSRF-Token": resp.json()["csrf"]}
+    return {"X-Vanam-Token": resp.json()["token"]}
 
 
 @pytest.fixture

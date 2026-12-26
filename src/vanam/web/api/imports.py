@@ -1,16 +1,16 @@
-"""Import API: range officers and admins import a card and watch it prepare (D-055).
+"""Import API: rangers, range officers and admins import a card and watch it prepare (D-055).
 
 The import itself is a resumable background job (vanam.jobs): these routes only submit,
-list, show and retry jobs. Card detection scans the common USB/SD mount roots for folders
-containing a DCIM directory; the officer can also type a path by hand.
+list, show and retry jobs. A folder import, detected or typed by hand, may only come from the
+folders in [app] import_roots (D-066). Rangers are not told about protection events.
 """
 
 from __future__ import annotations
 
+import os
 import shutil
 import sqlite3
-import string
-import sys
+from collections.abc import Iterable
 from pathlib import Path
 from uuid import uuid4
 
@@ -18,11 +18,12 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from pydantic import BaseModel
 
 from vanam.jobs import JobError, job_view, list_jobs, retry_job, submit_import
-from vanam.web.api.deps import require_csrf, require_user, web_of
+from vanam.review import may_view_restricted
+from vanam.web.api.deps import require_csrf, require_user, require_user_passive, web_of
 
 router = APIRouter()
 
-IMPORT_ROLES = ("range_officer", "admin")
+IMPORT_ROLES = ("ranger", "range_officer", "admin")
 
 # Browser uploads are staged under the project and then imported like a card. The caps
 # keep one request from filling the disk; ingest copies the files into the project store,
@@ -41,10 +42,17 @@ class ImportBody(BaseModel):
 
 def _check_role(user: sqlite3.Row) -> None:
     if user["role"] not in IMPORT_ROLES:
-        raise HTTPException(status_code=403, detail="imports are managed by range officers")
+        raise HTTPException(status_code=403, detail="your role cannot import")
 
 
 def require_importer(user: sqlite3.Row = Depends(require_user)) -> sqlite3.Row:  # noqa: B008
+    _check_role(user)
+    return user
+
+
+def require_importer_passive(
+        user: sqlite3.Row = Depends(require_user_passive)) -> sqlite3.Row:  # noqa: B008
+    """For the job views, which the page polls while an import runs."""
     _check_role(user)
     return user
 
@@ -54,24 +62,55 @@ def require_importer_csrf(user: sqlite3.Row = Depends(require_csrf)) -> sqlite3.
     return user
 
 
-def _card_roots() -> list[Path]:
-    """Places a plugged-in card shows up: drive roots on Windows, the usual mount roots
-    elsewhere. Split out so tests can substitute a fixture root."""
-    if sys.platform.startswith("win"):
-        return [Path(f"{letter}:/") for letter in string.ascii_uppercase
-                if Path(f"{letter}:/").is_dir()]
-    roots: list[Path] = []
-    for base in (Path("/media"), Path("/run/media"), Path("/Volumes")):
-        if base.is_dir():
-            roots.extend(d for d in sorted(base.iterdir()) if d.is_dir())
-    return roots
+def _inside(path: str, root: str) -> bool:
+    try:
+        return os.path.commonpath([path, root]) == root
+    except ValueError:  # different drives
+        return False
 
 
-def detect_cards(roots: list[Path] | None = None) -> list[dict[str, str]]:
+def allowed_source(raw: str, roots: tuple[Path, ...]) -> Path | None:
+    """The real folder ``raw`` names if it is in one of ``roots``, else None.
+
+    The text is compared first, so a path elsewhere (a network share, for one) is refused
+    without being opened. Then links are followed, so none can lead out of the root."""
+    try:
+        typed = os.path.normcase(os.path.abspath(Path(raw).expanduser()))
+        for root in roots:
+            real_root = os.path.normcase(root.resolve())
+            if not (_inside(typed, os.path.normcase(os.path.abspath(root)))
+                    or _inside(typed, real_root)):
+                continue
+            real = Path(raw).expanduser().resolve()
+            if _inside(os.path.normcase(real), real_root):
+                return real
+    except (OSError, RuntimeError, ValueError):  # not a usable path
+        pass
+    return None
+
+
+def _require_allowed(source: str, roots: tuple[Path, ...]) -> Path:
+    if not roots:
+        raise HTTPException(status_code=403, detail=(
+            "importing a folder is turned off: no folders are listed under [app] import_roots "
+            "in vanam.toml"))
+    path = allowed_source(source, roots)
+    if path is None:
+        raise HTTPException(status_code=403, detail=(
+            "that folder is not in an allowed import folder ([app] import_roots in vanam.toml)"))
+    return path
+
+
+def _job_for(request: Request, user: sqlite3.Row, job_id: int) -> dict:
+    return job_view(web_of(request).project, job_id,
+                    show_protection=may_view_restricted(user["role"]))
+
+
+def detect_cards(roots: Iterable[Path]) -> list[dict[str, str]]:
     """Folders (at or one level under each root) that contain a DCIM directory."""
     cards: list[dict[str, str]] = []
     seen: set[str] = set()
-    for root in roots if roots is not None else _card_roots():
+    for root in roots:
         candidates = [root] if (root / "DCIM").is_dir() else []
         if not candidates:
             try:
@@ -88,24 +127,28 @@ def detect_cards(roots: list[Path] | None = None) -> list[dict[str, str]]:
 
 
 @router.get("/imports/cards")
-def detected_cards(user: sqlite3.Row = Depends(require_importer)) -> dict:  # noqa: B008
-    return {"cards": detect_cards()}
+def detected_cards(request: Request,
+                   user: sqlite3.Row = Depends(require_importer)) -> dict:  # noqa: B008
+    roots = web_of(request).project.config.import_roots
+    return {"import_enabled": bool(roots), "cards": detect_cards(roots)}
 
 
 @router.get("/imports")
-def imports(request: Request, user: sqlite3.Row = Depends(require_importer)) -> dict:  # noqa: B008
-    return {"jobs": list_jobs(web_of(request).project)}
+def imports(request: Request,
+            user: sqlite3.Row = Depends(require_importer_passive)) -> dict:  # noqa: B008
+    return {"jobs": list_jobs(web_of(request).project,
+                              show_protection=may_view_restricted(user["role"]))}
 
 
 @router.post("/imports", status_code=201)
 def start_import(body: ImportBody, request: Request,
                  user: sqlite3.Row = Depends(require_importer_csrf)) -> dict:  # noqa: B008
-    source = Path(body.source).expanduser()
+    source = _require_allowed(body.source, web_of(request).project.config.import_roots)
     if not source.is_dir():
         raise HTTPException(status_code=400, detail="that folder does not exist")
     job_id, created = submit_import(web_of(request).project, source=str(source),
                                     camera=body.camera, label=body.label, user_id=user["id"])
-    return {"job": job_view(web_of(request).project, job_id), "created": created}
+    return {"job": _job_for(request, user, job_id), "created": created}
 
 
 def _staging_root(project_root: Path) -> Path:
@@ -196,15 +239,15 @@ async def upload_import(request: Request,
         raise HTTPException(status_code=400, detail="no files were uploaded")
     job_id, created = submit_import(web.project, source=str(staging), camera=camera,
                                     label=label, user_id=user["id"])
-    return {"job": job_view(web.project, job_id), "created": created,
+    return {"job": _job_for(request, user, job_id), "created": created,
             "staged_files": staged}
 
 
 @router.get("/imports/{job_id}")
 def import_detail(job_id: int, request: Request,
-                  user: sqlite3.Row = Depends(require_importer)) -> dict:  # noqa: B008
+                  user: sqlite3.Row = Depends(require_importer_passive)) -> dict:  # noqa: B008
     try:
-        return job_view(web_of(request).project, job_id)
+        return _job_for(request, user, job_id)
     except JobError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
 
@@ -214,8 +257,12 @@ def import_retry(job_id: int, request: Request,
                  user: sqlite3.Row = Depends(require_importer_csrf)) -> dict:  # noqa: B008
     web = web_of(request)
     try:
+        # The settings may have changed since this was queued. Uploads have their own folder.
+        source = job_view(web.project, job_id)["source"]
+        if allowed_source(source, (_staging_root(web.project.root),)) is None:
+            _require_allowed(source, web.project.config.import_roots)
         retry_job(web.project, job_id, actor=f"user:{user['id']}")
     except JobError as e:
         status = 404 if "no such import" in str(e) else 400
         raise HTTPException(status_code=status, detail=str(e)) from e
-    return job_view(web.project, job_id)
+    return _job_for(request, user, job_id)

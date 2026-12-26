@@ -1,8 +1,8 @@
-"""Request dependencies shared by every /api route: current user, login and CSRF guards.
+"""Request dependencies shared by every /api route: the current user, and the token on writes.
 
-The WebApp (session secret, DB connection) is stored on ``app.state.web`` by create_app.
-State-changing routes depend on ``require_csrf``: the ``X-CSRF-Token`` header must match the
-token derived from the session cookie, and a browser Origin header must match Host.
+The WebApp (sessions, DB connection) is stored on ``app.state.web`` by create_app. State-changing
+routes depend on ``require_csrf``: the ``X-Vanam-Token`` header must hold the session's token
+(D-064). The guard header and Origin are checked earlier, for every write, in web/guards.py.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from fastapi import Depends, HTTPException, Request
 
 from vanam.web.session import SESSION_COOKIE, WebApp
 
-CSRF_HEADER = "X-CSRF-Token"
+TOKEN_HEADER = "X-Vanam-Token"
 
 
 def web_of(request: Request) -> WebApp:
@@ -21,29 +21,26 @@ def web_of(request: Request) -> WebApp:
     return web
 
 
-def get_user(request: Request) -> sqlite3.Row | None:
-    return web_of(request).read_session(request.cookies.get(SESSION_COOKIE))
-
-
-def require_user(request: Request) -> sqlite3.Row:
-    user = get_user(request)
+def _signed_in(request: Request, *, touch: bool) -> sqlite3.Row:
+    user = web_of(request).read_session(request.cookies.get(SESSION_COOKIE), touch=touch)
     if user is None:
         raise HTTPException(status_code=401, detail="log in required")
     return user
 
 
-def origin_ok(request: Request) -> bool:
-    origin = request.headers.get("origin")
-    if origin is None:
-        return True  # non-browser client; the CSRF token is still required
-    scheme, _, rest = origin.partition("://")
-    return scheme in ("http", "https") and rest == request.headers.get("host", "")
+def require_user(request: Request) -> sqlite3.Row:
+    return _signed_in(request, touch=True)
+
+
+def require_user_passive(request: Request) -> sqlite3.Row:
+    """For routes the page polls by itself: these do not count as activity, or an unattended
+    screen would never reach the idle limit."""
+    return _signed_in(request, touch=False)
 
 
 def require_csrf(request: Request, user: sqlite3.Row = Depends(require_user)) -> sqlite3.Row:  # noqa: B008
-    token = request.cookies.get(SESSION_COOKIE, "")
-    supplied = request.headers.get(CSRF_HEADER, "")
-    if not origin_ok(request) or not web_of(request).check_csrf(token, supplied):
+    supplied = request.headers.get(TOKEN_HEADER, "")
+    if not web_of(request).sessions.token_ok(request.cookies.get(SESSION_COOKIE), supplied):
         raise HTTPException(status_code=403, detail="forbidden")
     return user
 

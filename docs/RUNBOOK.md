@@ -44,6 +44,28 @@ uv run vanam backup --to F:\vanam-copy
   file from a verified second copy (`<backup>/originals/...` has the same relative path).
 - **`ORPHAN` or files in `quarantine/`:** leftovers from a crash, or files whose content did not
   match their name. They were moved, never deleted. Inspect them before doing anything.
+- **`vanam serve` says a session limit is not set:** add both lines under `[app]` in `vanam.toml`
+  (D-064). The numbers here are placeholders; agree the values with the division.
+  ```
+  [app]
+  session_idle_minutes = 30
+  session_max_hours = 12
+  ```
+  Restarting `vanam serve` signs everybody out.
+- **The web app says importing a folder is turned off, or that a folder is not allowed:** list the
+  folders cards may come from under `[app]` in `vanam.toml`, then restart `vanam serve` (D-066).
+  Use the card reader's drive letter to import straight from cards:
+  ```
+  import_roots = ["E:\\", "D:\\CameraCards"]
+  ```
+  Do not list a whole system drive: anyone who can import could then copy any folder on it into
+  the project. `vanam ingest` on the command line is not limited by this setting.
+- **A ranger sees an event but its photo will not load:** a real model has not finished checking
+  that photo for people (analysis is still running or failed, or the project uses the mock
+  models). Range officers, protection and admins can open it (D-065).
+- **The browser shows "request host is not allowed":** open the exact address `vanam serve` prints
+  (`127.0.0.1` or `localhost`, with its port), on the same computer. Other names, other computers
+  and `--host` with a network address are refused on purpose (D-062, D-063).
 - Make test cards with `uv run python tests/fixtures/make_fixtures.py <folder>`.
 
 Security caveat: anyone with operating-system access to the project folder can read the files
@@ -143,9 +165,13 @@ exact "camera shows / actual" pair.
 - [x] Review screen: nothing pre-ticked, scores shown as "model score, not a probability";
       Confirm / Wrong ("What is it?", Can't tell) / Empty / Skip / Undo by single keys;
       auto-advance with an Undo toast; all decisions append-only (D-038).
-- [x] Requests need the X-CSRF-Token header and a matching Origin; refused otherwise.
+- [x] Writes need the X-Vanam-Token and X-Vanam-Request headers and a matching Origin; signing out
+      ends the session on the server; idle and maximum session limits are required settings (D-064).
+- [x] Only requests addressed to the app's own loopback host and port are answered; security
+      headers on every response (D-062, D-063).
 - [x] Restricted (person/vehicle) events never reach roles without permission: queue, event,
-      frame and thumbnail routes all check server-side (404/403).
+      frame and thumbnail routes all check server-side (404).
+      Photos no real model has checked yet are refused to rangers too (D-065).
 - [x] Blind second review from a persisted, append-only sample.
 - [x] Fully offline bundle; Playwright at 1366x768 with axe checks (no violations).
 - [ ] Usability session with rangers and a range officer (time per event, errors). Pack

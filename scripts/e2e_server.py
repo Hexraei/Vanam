@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import sys
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,7 +37,9 @@ def build(workdir: Path):  # noqa: ANN202 - returns (Project, second card root)
         "placeholder_thresholds_accepted = false",
         "placeholder_thresholds_accepted = true"), encoding="utf-8")
     project = open_project(root)
-    project.config = load_config(root)
+    # Placeholder session limits; the second card is imported from inside workdir.
+    project.config = replace(load_config(root), session_idle_minutes=30, session_max_hours=12,
+                             import_roots=(workdir,))
     add_camera(project, "CAM-01", "Demo camera")
     card = build_card(workdir / "card", seed=1)
     ingest(project, card.root, camera="CAM-01", actor="e2e")
@@ -63,7 +66,7 @@ def main() -> None:
         # The import spec reads the throwaway card's path from here (gitignored).
         (ROOT / "frontend" / "e2e" / ".card2-path").write_text(str(card2), encoding="utf-8")
         try:
-            uvicorn.run(create_app(project), host="127.0.0.1", port=args.port,
+            uvicorn.run(create_app(project, port=args.port), host="127.0.0.1", port=args.port,
                         log_level="warning")
         finally:
             project.close()

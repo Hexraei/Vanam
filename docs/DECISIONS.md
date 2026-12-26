@@ -944,3 +944,91 @@ Tightens D-072.
 - `-protocol_whitelist file` is set on every input, so a crafted video cannot make them open a network
   address. It can still name another local file.
 - On Windows only `ffprobe.exe` and `ffmpeg.exe` are found, not `.cmd` or `.bat` wrappers.
+
+## D-062: The web app answers only requests addressed to itself
+
+Date: 2026-12-26 (Claude, owner-approved safety fixes)
+
+(D-059 to D-061 are used on open draft branches, so numbering continues at D-062.)
+
+- Every request must carry exactly one `Host` header, equal to `127.0.0.1:<port>` or
+  `localhost:<port>` for the port the app is served on. Anything else gets 400
+  `{"detail": "request host is not allowed"}` before any route runs.
+- Why: with DNS rebinding, a web page on another name that resolves to 127.0.0.1 could sign in
+  and read photos. The earlier Origin check compared Origin with Host itself, so it passed.
+- `create_app` now needs `port`. There is no default, so a caller cannot forget it.
+- Cost if wrong: a reverse proxy or another host name in front of the app does not work. That is
+  intended.
+
+## D-063: Loopback only, and security headers on every response
+
+Date: 2026-12-26 (Claude, owner-approved safety fixes)
+
+- `vanam serve --host` accepts only `127.0.0.1` and `localhost`. Other values are refused before
+  the project is opened. Forwarded headers (`X-Forwarded-*`) are never believed.
+- Every response, including errors, carries a Content-Security-Policy (`default-src 'self'`, no
+  framing, no plugins), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` and
+  `Referrer-Policy: no-referrer`. Every `/api` response is `no-store`.
+- The policy has no `unsafe-inline`: the page may not use inline scripts or `<style>` blocks.
+- An unexpected error is a plain 500 `{"detail": "something went wrong"}`; the details go to the
+  log only.
+
+## D-064: Sessions live on the server, expire, and need a second secret to write
+
+Date: 2026-12-26 (Claude, owner-approved safety fixes). Replaces the signed cookie, the fixed
+12 h session and the `X-CSRF-Token` header of D-038 and D-053.
+
+- Signing out ends the session on the server; a copied cookie is useless afterwards. Before, the
+  cookie stayed valid for up to 12 h. Sessions are held in memory, so restarting `vanam serve`
+  signs everybody out. No migration was needed.
+- `[app] session_idle_minutes` and `session_max_hours` are [UNKNOWN] values: `vanam serve` refuses
+  to start until both are set. **Existing projects must add them to vanam.toml.** The routes the
+  page polls by itself (`/api/status`, `/api/session`) do not count as activity.
+- Sign-in returns `token` once. Every write must send it as `X-Vanam-Token`; no other route
+  returns it. Before, `GET /api/session` gave the CSRF token to anyone holding the cookie, and
+  cookies ignore ports, so another local program could get full access.
+- Every write, sign-in included, must also send `X-Vanam-Request: 1` and come from the app's own
+  origin.
+- **Limit:** reads need only the cookie, because an `<img>` cannot send a header. A stolen cookie
+  can still read what that user may read, until the session ends.
+- **Effect on the current `frontend/`:** it sends `X-CSRF-Token` and no guard header, so it cannot
+  sign in to this server. It is being replaced; the new frontend sends the new headers.
+
+## D-065: Who may open a photo
+
+Date: 2026-12-26 (Navin: range officers may see photos of people; the rest Claude, owner-approved)
+
+- Photos and events with a person or vehicle are visible to `range_officer`, `protection` and
+  `admin`, and hidden from `ranger`. This replaces the provisional role list of D-038. Role names
+  are unchanged.
+- For a ranger, a frame opens only when a real model has finished a detection pass on it. Before,
+  a frame was "unrestricted" until detection had marked it, and frame ids are sequential, so
+  photos of people could be opened by guessing ids while analysis ran, or after it failed.
+- A pass by the mock models does not count: their output is fake and says nothing about who is in
+  the photo. A run is mock if either of its two models is. **So rangers see no photos in a project
+  that has only mock runs**, including the demo from `scripts/e2e_server.py`.
+- A refused photo answers exactly like an id that does not exist (404), not 403.
+- Limits: this relies on the detector and on `fusion.protection_conf`; a person the detector
+  misses is not restricted. An event whose photos are not all checked still appears in the
+  ranger's queue; only the photos are refused.
+
+## D-066: Web imports come only from configured folders; rangers may import
+
+Date: 2026-12-26 (Navin: rangers may import; the rest Claude, owner-approved)
+
+- `[app] import_roots` lists the folders (absolute paths) the web app may import from, subfolders
+  included. Before, any typed path was accepted, for example `C:\Windows\Web`. Links are followed
+  before the check, so a link inside a root cannot lead out of it. A retry is checked again.
+- **No list means folder import is off**, with a message that names the setting. Existing projects
+  must set it to keep importing from the web app. Upload from the browser and `vanam ingest` are
+  not affected.
+- A path outside the roots gets the same 403 whether or not it exists, and a network path is
+  refused without being opened.
+- Card detection now looks only in the import roots. It used to look on every drive letter; that
+  was never a check for removable drives, so detected drives are not allowed automatically.
+- Roles that may import: `ranger`, `range_officer`, `admin`. `protection` still may not.
+- A ranger's view of an import has no `protection_events`, and its event totals count only events
+  that ranger may see. Otherwise the total minus their own queue would give the number away.
+- **Known gap:** the copy step itself still follows links it finds inside an allowed folder
+  (`ingest/scan.py`), so a prepared card or folder can pull in files from elsewhere on the
+  computer. To be fixed in the ingest code.

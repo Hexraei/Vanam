@@ -56,6 +56,11 @@ event_gap_seconds = 30
 
 [acceptance]
 placeholder_thresholds_accepted = true
+
+[app]
+session_idle_minutes = 30
+session_max_hours = 12
+import_roots = ["E:\\", "C:\\path\\to\\vanam\\demo-data"]   # folders cards may come from
 ```
 
 (Paths may also be copied into the project as `weights\...` relative entries.)
@@ -71,10 +76,10 @@ uv run vanam --project D:\vanam-projects\demo user add kannan --role protection
 uv run vanam --project D:\vanam-projects\demo serve
 ```
 
-Open http://127.0.0.1:8090 and log in as **oviya** (range officer). Only officers and
-admins see the **Cards** screen; everyone sees the review queue, but restricted
-(person/vehicle) events are hidden from officers and rangers and visible only to the
-protection and admin roles. CPU inference is roughly 5-25 seconds per photo.
+Open http://127.0.0.1:8090 and log in as **oviya** (range officer). Everyone
+sees the review queue, but restricted (person/vehicle) events are hidden from rangers and
+visible only to the range officer, protection and admin roles. Rangers also cannot open a
+photo until a real model has checked it, so with the mock models they see no photos. CPU inference is roughly 5-25 seconds per photo.
 
 ## Import during the demo
 
@@ -83,7 +88,7 @@ Two honest ways, both on the Cards screen:
 1. **Upload from this device:** Choose files, pick the photos/videos, set the camera,
    "Upload and prepare". Use this when the files are only on the laptop.
 2. **Card path:** insert the SD card, pick it under Detected cards (or type its path,
-   e.g. `E:\`), "Import and prepare". Use this to show the real ranger flow.
+   e.g. `E:\`; it must be inside one of the `import_roots`), "Import and prepare". Use this to show the real ranger flow.
 
 Then watch the step rail, open the summary, and work the review queue. Importing the
 same card twice is safe: files already in the project are reported as duplicates.

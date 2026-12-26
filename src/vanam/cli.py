@@ -23,6 +23,8 @@ from vanam.backup import backup_media, backup_project, second_copy_status
 from vanam.batches import BatchError, acknowledge_batch, list_batches
 from vanam.cameras import CameraError, add_camera, assign_batch_camera, list_cameras
 from vanam.db.repo import transaction
+
+from vanam.config import ConfigError
 from vanam.events.fusion import FusionError, fuse_events
 from vanam.events.grouping import GroupError, group_events
 from vanam.ingest.run import DONE_STATES, IngestError, ingest
@@ -90,7 +92,7 @@ def main(ctx: typer.Context,
 def _open(ctx: typer.Context) -> Project:
     try:
         return open_project(ctx.obj or Path.cwd())
-    except ProjectError as e:
+    except (ProjectError, ConfigError) as e:
         raise _fail(str(e)) from e
 
 
@@ -438,11 +440,20 @@ def serve_cmd(ctx: typer.Context,
     import uvicorn
 
     from vanam.web.app import create_app
+    from vanam.web.guards import LOOPBACK_HOSTS
+    if host not in LOOPBACK_HOSTS:
+        raise _fail(f"--host {host!r} is refused: the review app is only served on this "
+                    "computer (127.0.0.1 or localhost), never on a network address.")
     proj = _open(ctx)
+    try:
+        web_app = create_app(proj, port=port)
+    except ConfigError as e:
+        raise _fail(str(e)) from e
     typer.echo(f"Serving the review app on http://{host}:{port} (Ctrl+C to stop).")
     typer.echo("Note: anyone with OS access to the project folder can read its files "
                "directly; Vanam's role checks do not replace OS permissions.")
-    uvicorn.run(create_app(proj), host=host, port=port, log_level="warning")
+    uvicorn.run(web_app, host=host, port=port, log_level="warning",
+                proxy_headers=False)
 
 
 @app.command("group")

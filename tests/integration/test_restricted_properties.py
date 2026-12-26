@@ -37,11 +37,10 @@ def check(project):
     conn = project.conn
     for state in ("pending", "skipped"):
         full = [q.event_id for q in queue_events(project, state=state)]
-        assert [q.event_id for q in queue_events(project, state=state, role="protection")] == full
-        assert [q.event_id for q in queue_events(project, state=state, role="admin")] == full
+        for role in ("protection", "range_officer", "admin"):  # D-065
+            assert [q.event_id for q in queue_events(project, state=state, role=role)] == full
         visible = [i for i in full if not event_is_restricted(conn, i)]
-        for role in ("ranger", "range_officer"):
-            assert [q.event_id for q in queue_events(project, state=state, role=role)] == visible
+        assert [q.event_id for q in queue_events(project, state=state, role="ranger")] == visible
 
 
 @pytest.mark.parametrize("seed", range(6))

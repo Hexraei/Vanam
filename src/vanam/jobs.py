@@ -27,6 +27,7 @@ from vanam.events.grouping import GroupError, group_batch
 from vanam.ingest.lock import LockedError
 from vanam.ingest.run import DONE_STATES, IngestError, ingest
 from vanam.project import Project
+from vanam.review import RESTRICTED_SQL
 from vanam.timeutil import now_utc
 from vanam.video.frames import FrameError, extract_frames
 
@@ -332,7 +333,26 @@ def summary(project: Project, batch_id: int) -> dict:
     }
 
 
-def job_view(project: Project, job_id: int) -> dict:
+def _without_protection(project: Project, view: dict) -> None:
+    """Take every trace of protection events out of a job view. Leaving out only their own
+    count is not enough: the other totals minus the reader's own queue would give it back."""
+    pending, partial, events = 0, 0, 0
+    if view["batch_id"] is not None:
+        events, pending, partial = project.conn.execute(
+            f"""SELECT count(*), coalesce(sum(e.review_state = 'pending'), 0),
+                       coalesce(sum(e.analysis_coverage <> 'complete'), 0)
+                FROM batch_event b JOIN event e ON e.id = b.event_id
+                WHERE b.batch_id = ? AND NOT {RESTRICTED_SQL}""", (view["batch_id"],)).fetchone()
+    if view["summary"] is not None:
+        view["summary"] = {k: v for k, v in view["summary"].items() if k != "protection_events"}
+        view["summary"].update(new_events=events, events_in_review=pending,
+                               events_not_fully_analysed=partial)
+    for step in view["steps"]:
+        if "events" in step:
+            step["events"] = events
+
+
+def job_view(project: Project, job_id: int, *, show_protection: bool = True) -> dict:
     conn = project.conn
     job = conn.execute("SELECT * FROM job WHERE id=? AND kind='prepare'", (job_id,)).fetchone()
     if job is None:
@@ -365,7 +385,7 @@ def job_view(project: Project, job_id: int) -> dict:
                 "AND c.was_duplicate_content=0 ORDER BY c.original_relpath LIMIT 200",
                 (batch_id,))]
     partial = batch is not None and batch["status"] == "partial"
-    return {
+    view = {
         "id": job["id"], "state": job["state"], "source": params["source"],
         "camera": params.get("camera"), "label": params.get("label"),
         "created_at": job["created_at"], "started_at": job["started_at"],
@@ -376,9 +396,13 @@ def job_view(project: Project, job_id: int) -> dict:
         "can_retry": job["state"] == "failed"
         or (job["state"] == "done" and (partial or unprocessed > 0)),
     }
+    if not show_protection:
+        _without_protection(project, view)
+    return view
 
 
-def list_jobs(project: Project, limit: int = 50) -> list[dict]:
+def list_jobs(project: Project, limit: int = 50, *,
+              show_protection: bool = True) -> list[dict]:
     ids = [r[0] for r in project.conn.execute(
         "SELECT id FROM job WHERE kind='prepare' ORDER BY id DESC LIMIT ?", (limit,))]
-    return [job_view(project, i) for i in ids]
+    return [job_view(project, i, show_protection=show_protection) for i in ids]
