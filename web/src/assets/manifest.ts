@@ -127,3 +127,22 @@ export const hareLeaves = hareLeavesUrl
 export const hareFern = hareFernUrl
 export const hareGrass = hareGrassUrl
 export const hareButterfly = hareButterflyUrl
+
+
+// Reports (Figma "Wildlife / Nilgiri crossing" and "Field drawing / Archive package").
+export { default as crossingHills } from './crossing-hills.svg'
+export { default as crossingFloor } from './crossing-floor.svg'
+export { default as crossingAdult } from './crossing-adult.svg'
+export { default as crossingCalf } from './crossing-calf.svg'
+export { default as crossingBamboo } from './crossing-bamboo.svg'
+export { default as crossingBirds } from './crossing-birds.svg'
+export { default as crossingGrass } from './crossing-grass.svg'
+export { default as packageBox } from './package-box.svg'
+export { default as packageGuides } from './package-guides.svg'
+export { default as packageBottom } from './package-bottom.svg'
+export { default as packageLower } from './package-lower.svg'
+export { default as packageUpper } from './package-upper.svg'
+export { default as packageTop } from './package-top.svg'
+export { default as packageMarks } from './package-marks.svg'
+export { default as folderDownload } from './folder-download.svg'
+export { default as chevronBack } from './chevron-back.svg'

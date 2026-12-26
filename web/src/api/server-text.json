@@ -15,5 +15,11 @@
   "nothing to undo": "undo_changed",
   "no images to judge yet": "no_images",
   "a species you marked wrong": "wrong_and_answer",
-  "this event already has a second review": "second_review_done"
+  "this event already has a second review": "second_review_done",
+  "your role cannot use reports": "forbidden",
+  "refusing to export: analysis used": "mock_only",
+  "no grouping run; run": "not_grouped",
+  "no analysis has been run": "not_analysed",
+  "the reports folder is a link": "reports_link",
+  "no such report": "not_found"
 }

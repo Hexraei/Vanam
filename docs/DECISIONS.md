@@ -1351,3 +1351,36 @@ Date: 2026-12-26 (Archive screen; choices by Claude within the scope the owner a
   `audit-report` on the command line keeps its Wilson interval.
 - The limit counts as shown to be met only when the upper end of the interval is within it and the run
   is not a mock. The Figma sample (4 misses in 1,000 against 0.50%) would not pass.
+
+## D-100: The Reports screen calls the existing exports, through five routes
+
+Date: 2026-12-26
+
+- `src/vanam/web/api/reports.py`: list, preview, generate, open, download. All numbers come from
+  `export_report` and `export_camtrap_dp`; the routes read the finished files back and add nothing.
+- **No period or camera filter.** `export_report` covers the whole project and has no such option, and
+  this change may not alter it. The screen says so instead of offering a filter that does nothing.
+- The Figma tiles Photos, Visits and Animal visits, the photo per row, the outcome bar and the
+  learning queue have no source in the report and are left out. The tiles show marked empty, time
+  unknown, distinct labels, archived and restored. The files are CSV and HTML, not PDF.
+
+## D-101: Range officers and admins use reports; rangers and protection do not
+
+- A report counts events with people and vehicles, which rangers are not told about (D-066). So the
+  roles are those that may acknowledge an import (`ACK_ROLES`), for viewing as well as generating.
+  Main has no rule that gives `protection` reports, so that role is refused too.
+- A download also needs the session token (`X-Vanam-Token`), although it is a GET.
+
+## D-102: Web reports live in exports/reports/<id>
+
+- The server makes the id (kind and UTC time). No request can name a path, an unknown field in the
+  request is refused, and only the fixed file names of that kind are served. If the reports folder,
+  a report or a file is a link, it is refused.
+- `about.json` is written last, in the same step as the `report_generated` audit row. A folder
+  without it is unfinished and is not listed; a failed export removes its folder.
+- Reports made with `vanam export` stay in `exports/<date>/` and are not listed.
+
+## D-103: Mock results: no report, and the screen says why
+
+- Main refuses to export mock analysis (409 here). The screen shows a banner in place of the numbers
+  and offers no Save button. Reports saved earlier from real results can still be opened.

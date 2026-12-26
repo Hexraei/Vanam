@@ -294,6 +294,30 @@ export interface AuditOut extends ArchiveSettings {
 }
 export interface ArchiveRef { event_id: number; archive_id: number }
 interface PageQuery { limit?: number; offset?: number }
+
+// --- Reports ---
+export type ReportKind = 'range' | 'camtrap'
+/** One line of the range report. `count` is a number of detection events. */
+export interface ReportRow { camera: string; section: string; label: string; source: string; count: number }
+interface ReportCommon { checklist: string[]; valid: boolean }
+export interface RangeSummary extends ReportCommon {
+  kind: 'range'
+  rows: ReportRow[]
+  archived: number; restored: number; gap_seconds: number
+  models: Array<{ run: number; models: string; mock: boolean }>
+}
+export interface CamtrapSummary extends ReportCommon {
+  kind: 'camtrap'
+  /** Rows in each table. */
+  tables: { deployments: number; media: number; observations: number }
+  validation_errors: string[]
+}
+export type ReportSummary = RangeSummary | CamtrapSummary
+export interface ReportFile { name: string; size: number }
+interface SavedFields { id: string; created_at: string; by: string; files: ReportFile[] }
+export type SavedReport = ReportSummary & SavedFields
+export interface ReportListItem extends SavedFields { kind: ReportKind; valid: boolean; checklist_count: number }
+
 // --- The routes the app calls ---------------------------------------------------------------
 
 export interface GetRoutes {
@@ -325,6 +349,9 @@ export interface GetRoutes {
   '/api/visits/batches': { res: VisitsBatchesOut }
   '/api/visits': { query: { batch_id: number; limit?: number; offset?: number; show?: VisitsShow }; res: VisitsOut }
   '/api/visits/{event_id}': { params: { event_id: number }; res: VisitDetail }
+  '/api/reports': { res: { reports: ReportListItem[] } }
+  '/api/reports/preview': { query: { kind?: ReportKind }; res: ReportSummary }
+  '/api/reports/{report_id}': { params: { report_id: string }; res: SavedReport }
 }
 export interface PostRoutes {
   '/api/archive/events': { body: { event_ids: number[] }; res: { archived: ArchiveRef[] } }
@@ -362,4 +389,9 @@ export interface PostRoutes {
     params: { candidate_id: number }; body: { evaluation_id: number }; res: ActiveModelOut
   }
   '/api/model-checks/rollback': { body: { role: ModelRole; active_candidate_id: number }; res: ActiveModelOut }
+  '/api/reports': { body: { kind: ReportKind }; res: SavedReport }
+}
+/** GET routes that answer with a file, not JSON. */
+export interface FileRoutes {
+  '/api/reports/{report_id}/files/{name}': { params: { report_id: string; name: string } }
 }

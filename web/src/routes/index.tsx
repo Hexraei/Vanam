@@ -14,11 +14,11 @@ import { ReleaseView } from '../model-checks/ReleaseView'
 import { Login } from './Login'
 import { NotBuilt } from './NotBuilt'
 import { RequireAuth } from './RequireAuth'
+import { ReportsPage } from '../reports/ReportsPage'
 import { Shell } from '../shell/Shell'
 import { VisitsPage } from '../visits/VisitsPage'
 
 const NOT_BUILT: ReadonlyArray<readonly [string, CopyKey]> = [
-  ['/reports', 'nav.reports'],
   ['/history', 'nav.detection_history'],
   ['/cameras', 'nav.camera_traps'],
   ['/field-guide', 'nav.field_guide'],
@@ -47,6 +47,9 @@ export function AppRoutes() {
             <Route path="second/:id" element={<EventPage mode="second_review" />} />
           </Route>
           <Route path="/archive/*" element={<ArchivePage />} />
+          <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/reports/camtrap" element={<ReportsPage />} />
+          <Route path="/reports/saved/:id" element={<ReportsPage />} />
           {NOT_BUILT.map(([path, key]) => (
             <Route key={path} path={path} element={<NotBuilt titleKey={key} />} />
           ))}

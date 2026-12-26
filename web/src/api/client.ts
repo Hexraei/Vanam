@@ -1,5 +1,5 @@
 import serverText from './server-text.json'
-import type { GetRoutes, PostRoutes } from './types'
+import type { FileRoutes, GetRoutes, PostRoutes } from './types'
 import { clearToken, getToken } from './token'
 
 export class ApiError extends Error {
@@ -89,13 +89,13 @@ function withQuery(path: string, query: Record<string, unknown> | undefined): st
   return text === '' ? path : `${path}?${text}`
 }
 
-async function request(
-  method: 'GET' | 'POST', url: string, body: unknown, opts: RequestOptions = {},
-): Promise<unknown> {
+async function send(
+  method: 'GET' | 'POST', url: string, body: unknown, opts: RequestOptions = {}, withToken = method !== 'GET',
+): Promise<Response> {
   const headers = new Headers({ 'X-Vanam-Request': '1', Accept: 'application/json' })
   const token = getToken()
-  // Reads need only the cookie, so the second secret travels on writes alone.
-  if (method !== 'GET' && token !== null) headers.set('X-Vanam-Token', token)
+  // Reads need only the cookie, so the second secret travels on writes and file downloads alone.
+  if (withToken && token !== null) headers.set('X-Vanam-Token', token)
   const init: RequestInit = { method, headers, credentials: 'same-origin' }
   if (body !== undefined) {
     headers.set('Content-Type', 'application/json')
@@ -126,7 +126,13 @@ async function request(
     }
     throw error
   }
-  const text = await res.text()
+  return res
+}
+
+async function request(
+  method: 'GET' | 'POST', url: string, body: unknown, opts?: RequestOptions,
+): Promise<unknown> {
+  const text = await (await send(method, url, body, opts)).text()
   return text === '' ? undefined : JSON.parse(text)
 }
 
@@ -140,5 +146,12 @@ export const api = {
   post<P extends keyof PostRoutes>(path: P, ...[body, opts]: PostArgs<P>): Promise<PostRoutes[P]['res']> {
     const o = opts as (RequestOptions & { query?: Record<string, unknown> }) | undefined
     return request('POST', withQuery(fillPath(path, o?.params), o?.query), body, o) as Promise<PostRoutes[P]['res']>
+  },
+  /** A file, and the name the server gave it. The server asks for the token here too. */
+  async download<P extends keyof FileRoutes>(path: P, opts: { params: FileRoutes[P]['params'] }):
+  Promise<{ blob: Blob; name: string | null }> {
+    const res = await send('GET', fillPath(path, opts.params), undefined, undefined, true)
+    const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? null
+    return { blob: await res.blob(), name }
   },
 }

@@ -3,7 +3,7 @@
 // loosened, the unused directive makes tsc fail.
 import { api } from './client'
 import type { paths as Server } from './schema'
-import type { GetRoutes, HomeOut, LoginOut, Notice, PostRoutes } from './types'
+import type { FileRoutes, GetRoutes, HomeOut, LoginOut, Notice, PostRoutes } from './types'
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
 /** `exactly<Want>()(value, true)` compiles only when the value's type is exactly Want. */
@@ -23,9 +23,11 @@ type Fits<P extends keyof PostRoutes & keyof Server> =
 export function table() {
   isTrue<[Exclude<keyof GetRoutes, ServerWith<'get'>>] extends [never] ? true : false>()
   isTrue<[Exclude<keyof PostRoutes, ServerWith<'post'>>] extends [never] ? true : false>()
+  isTrue<[Exclude<keyof FileRoutes, ServerWith<'get'>>] extends [never] ? true : false>()
   // Same fields, same types, for the routes that take a body.
   isTrue<Equal<Required<OurBody<'/api/login'>>, Required<ServerBody<'/api/login'>>>>()
   isTrue<Equal<Required<OurBody<'/api/imports'>>, Required<ServerBody<'/api/imports'>>>>()
+  isTrue<Equal<Required<OurBody<'/api/reports'>>, Required<ServerBody<'/api/reports'>>>>()
   // Ours are narrower here (a fixed list of kinds), so: no unknown field, and every value is allowed.
   isTrue<Fits<'/api/events/{event_id}/decision'>>()
   isTrue<Fits<'/api/events/{event_id}/second-review'>>()
