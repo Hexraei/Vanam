@@ -6,8 +6,8 @@ from __future__ import annotations
 import errno
 
 DISK_FULL = "disk_full"
-ORIGINAL_MISSING = "original_missing"      # already in the project, but its stored file is gone
-ORIGINAL_CHANGED = "original_changed"      # already in the project, but its stored size is wrong
+ORIGINAL_MISSING = "original_missing"      # in the project, but its stored file cannot be read
+ORIGINAL_CHANGED = "original_changed"      # in the project, but its stored file differs
 UNEXPECTED = "unexpected"
 
 _FULL_ERRNO = {errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)}

@@ -231,3 +231,18 @@ def test_burst_reuse_rows_are_unique_per_frame_and_run_and_never_self_sourced(db
     with pytest.raises(sqlite3.IntegrityError):
         db.execute("INSERT INTO detection_copy(detection_id, source_detection_id) "
                    "VALUES (?, ?)", (ids["d1"], 999999))
+
+
+def test_migration_012_adds_a_nullable_volume_and_keeps_old_batches(tmp_path, monkeypatch):
+    from vanam.db import repo
+    every = repo._migrations()
+    monkeypatch.setattr(repo, "_migrations", lambda: every[:11])
+    conn = connect(tmp_path / "old.sqlite")
+    migrate(conn)
+    conn.execute("INSERT INTO import_batch(started_at, status, source_path) "
+                 "VALUES (?, 'interrupted', 'E:/')", (NOW,))
+    monkeypatch.undo()
+    assert migrate(conn) == len(every) >= 12
+    row = conn.execute("SELECT source_path, status, source_volume FROM import_batch").fetchone()
+    assert tuple(row) == ("E:/", "interrupted", None)
+    conn.close()
