@@ -102,8 +102,9 @@ def test_second_review_restricted_404_for_ranger(sampled):
 
 
 def test_review_mode_is_blind_too_for_whoever_owes_the_second_review(sampled):
-    """The blindness is the server's, not the page's: mode=review on an assigned event gives the
-    second reviewer no suggestions and no first-reviewer answer; the first reviewer still sees both."""
+    """The blindness is the server's, not the page's: mode=review on an assigned event gives
+    the second reviewer no suggestions and no first-reviewer answer; the first reviewer still
+    sees both."""
     _, client, normal, _, _ = sampled
     login(client, "perumal")
     body = client.get(f"/api/events/{normal}?mode=review").json()

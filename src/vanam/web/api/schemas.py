@@ -13,7 +13,6 @@ from typing import Annotated, Any, Literal
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-
 # Length limits on free text a person types (D-162): a longer value answers 422.
 MAX_LABEL = 200
 MAX_LABELS = 50
