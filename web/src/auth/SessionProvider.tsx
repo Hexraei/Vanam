@@ -41,6 +41,8 @@ export interface SessionValue {
   /** Null while the server does not say. */
   projectName: string | null
   mock: boolean
+  /** Detection events waiting for review that this role may see. */
+  pending: number
   logout(): Promise<void>
 }
 const SessionContext = createContext<SessionValue | null>(null)
@@ -91,6 +93,7 @@ function SessionLoader({ logout, onReplaced, children }:
     user: data.user,
     projectName: data.project_name ?? null,
     mock: data.mock,
+    pending: data.pending,
     logout,
   } : null, [data, logout])
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>

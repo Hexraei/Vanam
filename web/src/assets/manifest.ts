@@ -33,6 +33,9 @@ import cameraTreeUrl from './camera-tree.svg'
 import bambooUrl from './bamboo.svg'
 import elephantUrl from './elephant.svg'
 import fernsUrl from './ferns.svg'
+import chevronRightActiveUrl from './chevron-right-active.svg' // the green one of the Back links
+import photoJoinUrl from './photo-join.svg'
+import rangerSurveyUrl from './ranger-survey.svg'
 // Two-tone icons on the green active item: white, with details in --color-selected.
 import sdCardActiveUrl from './sd-card-active.svg'
 import burstPhotographsActiveUrl from './burst-photographs-active.svg'
@@ -76,3 +79,6 @@ export const cameraTree = cameraTreeUrl
 export const bamboo = bambooUrl
 export const elephant = elephantUrl
 export const ferns = fernsUrl
+export const chevronRightActive = chevronRightActiveUrl
+export const photoJoin = photoJoinUrl
+export const rangerSurvey = rangerSurveyUrl

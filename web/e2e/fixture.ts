@@ -9,9 +9,14 @@ export const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
  * also generates TEST-ONLY SD-card folders there and lists that folder in `[app] import_roots`.
  */
 export function buildFixture(dir: string, cards?: string): Record<string, string> {
-  const extra = cards ? [cards] : []
-  const made = spawnSync('uv', ['run', '--python', '3.11', 'python', 'tests/fixtures/make_app_project.py', dir, ...extra],
-    { cwd: repo, encoding: 'utf8' })
+  return build('tests/fixtures/make_app_project.py', cards ? [dir, cards] : [dir])
+}
+
+/** Builds the TEST-ONLY project with detection events to review; same output as buildFixture. */
+export const buildReviewFixture = (dir: string) => build('tests/fixtures/make_review_project.py', [dir])
+
+function build(script: string, args: string[]): Record<string, string> {
+  const made = spawnSync('uv', ['run', '--python', '3.11', 'python', script, ...args], { cwd: repo, encoding: 'utf8' })
   if (made.error) throw new Error(`could not start 'uv': ${made.error.message}`)
   if (made.status !== 0) throw new Error(`fixture failed:\n${made.stdout}\n${made.stderr}`)
   return Object.fromEntries(made.stdout.split(/\r?\n/).filter(Boolean)

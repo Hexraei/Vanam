@@ -8,5 +8,12 @@
   "that folder does not exist": "unknown_source",
   "this card is already being imported": "import_running",
   "this import has nothing to retry": "nothing_to_retry",
-  "no such import": "not_found"
+  "no such import": "not_found",
+  "event not found": "event_unknown",
+  "this event changed since you opened it": "decision_changed",
+  "someone changed this event since": "undo_changed",
+  "nothing to undo": "undo_changed",
+  "no images to judge yet": "no_images",
+  "a species you marked wrong": "wrong_and_answer",
+  "this event already has a second review": "second_review_done"
 }

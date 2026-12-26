@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { buildFixture, repo } from './fixture'
+import { buildFixture, buildReviewFixture, repo } from './fixture'
 
 const win = process.platform === 'win32'
 
@@ -41,34 +41,50 @@ async function ready(port: number, child: ChildProcess, log: () => string): Prom
   throw new Error(`vanam serve did not become ready:\n${log()}`)
 }
 
-export default async function globalSetup(): Promise<() => Promise<void>> {
-  // The space is deliberate: a project path with spaces must work everywhere.
-  const base = mkdtempSync(join(tmpdir(), 'vanam e2e '))
-  const dir = join(base, 'project')
-  const cards = join(base, 'cards')
-  const creds = buildFixture(dir, cards)
+interface Server { port: number; stop(): void }
+
+async function serve(dir: string): Promise<Server> {
   const port = await freePort()
   let out = ''
   const child = spawn('uv', ['run', '--python', '3.11', 'vanam', '-p', dir, 'serve', '--port', String(port)],
     { cwd: repo, detached: !win, stdio: ['ignore', 'pipe', 'pipe'] })
   child.stdout?.on('data', (d) => { out += d })
   child.stderr?.on('data', (d) => { out += d })
-  const teardown = async () => {
+  try {
+    await ready(port, child, () => out)
+  } catch (e) {
     killTree(child)
+    throw e
+  }
+  return { port, stop: () => killTree(child) }
+}
+
+export default async function globalSetup(): Promise<() => Promise<void>> {
+  // The space is deliberate: a project path with spaces must work everywhere.
+  const base = mkdtempSync(join(tmpdir(), 'vanam e2e '))
+  const servers: Server[] = []
+  const teardown = async () => {
+    for (const s of servers) s.stop()
     await new Promise((r) => setTimeout(r, 500))
     try { rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }) } catch { /* temp */ }
   }
   try {
-    await ready(port, child, () => out)
+    const cards = join(base, 'cards')
+    const creds = buildFixture(join(base, 'project'), cards)
+    servers.push(await serve(join(base, 'project')))
+    process.env.E2E_PORT = String(servers[0].port)
+    process.env.E2E_USER = creds.username
+    process.env.E2E_PASSWORD = creds.password
+    process.env.E2E_PROTECTION_USER = creds.protection_username
+    process.env.E2E_PROTECTION_PASSWORD = creds.protection_password
+    process.env.E2E_CARDS = cards
+    // The review specs change decisions, so they get a project of their own.
+    process.env.E2E_REVIEW_CREDS = JSON.stringify(buildReviewFixture(join(base, 'review project')))
+    servers.push(await serve(join(base, 'review project')))
+    process.env.E2E_REVIEW_PORT = String(servers[1].port)
   } catch (e) {
     await teardown()
     throw e
   }
-  process.env.E2E_PORT = String(port)
-  process.env.E2E_USER = creds.username
-  process.env.E2E_PASSWORD = creds.password
-  process.env.E2E_PROTECTION_USER = creds.protection_username
-  process.env.E2E_PROTECTION_PASSWORD = creds.protection_password
-  process.env.E2E_CARDS = cards
   return teardown
 }

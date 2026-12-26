@@ -17,6 +17,8 @@ type ServerWith<M extends 'get' | 'post'> = {
 type ServerBody<P extends keyof Server> =
   Server[P] extends { post: { requestBody: { content: { 'application/json': infer B } } } } ? B : never
 type OurBody<P extends keyof PostRoutes> = PostRoutes[P] extends { body: infer B } ? B : never
+type Fits<P extends keyof PostRoutes & keyof Server> =
+  [OurBody<P>] extends [ServerBody<P>] ? Equal<keyof OurBody<P>, keyof ServerBody<P>> : false
 
 export function table() {
   isTrue<[Exclude<keyof GetRoutes, ServerWith<'get'> | PendingRoute>] extends [never] ? true : false>()
@@ -26,6 +28,11 @@ export function table() {
   // Same fields, same types, for the routes that take a body.
   isTrue<Equal<Required<OurBody<'/api/login'>>, Required<ServerBody<'/api/login'>>>>()
   isTrue<Equal<Required<OurBody<'/api/imports'>>, Required<ServerBody<'/api/imports'>>>>()
+  // Ours are narrower here (a fixed list of kinds), so: no unknown field, and every value is allowed.
+  isTrue<Fits<'/api/events/{event_id}/decision'>>()
+  isTrue<Fits<'/api/events/{event_id}/second-review'>>()
+  isTrue<Fits<'/api/triage/decide'>>()
+  isTrue<Fits<'/api/triage/undo'>>()
 }
 
 export async function responses() {

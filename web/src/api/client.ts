@@ -61,6 +61,7 @@ type QueryOption<R> = [Part<R, 'query'>] extends [never] ? { query?: never } : {
 type GetOptions<P extends keyof GetRoutes> = Omit<RequestOptions, 'params'> & ParamOption<GetRoutes[P]>
   & QueryOption<GetRoutes[P]>
 type PostOptions<P extends keyof PostRoutes> = Omit<RequestOptions, 'params'> & ParamOption<PostRoutes[P]>
+  & QueryOption<PostRoutes[P]>
 /** The options may be left out unless the path has parameters. */
 type OptArg<O> = Record<never, never> extends O ? [opts?: O] : [opts: O]
 /** The body may be left out only when the route takes none. */
@@ -133,7 +134,7 @@ export const api = {
       Promise<GetRoutes[P]['res']>
   },
   post<P extends keyof PostRoutes>(path: P, ...[body, opts]: PostArgs<P>): Promise<PostRoutes[P]['res']> {
-    const o = opts as RequestOptions | undefined
-    return request('POST', fillPath(path, o?.params), body, o) as Promise<PostRoutes[P]['res']>
+    const o = opts as (RequestOptions & { query?: Record<string, unknown> }) | undefined
+    return request('POST', withQuery(fillPath(path, o?.params), o?.query), body, o) as Promise<PostRoutes[P]['res']>
   },
 }

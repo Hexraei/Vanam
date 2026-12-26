@@ -1,8 +1,8 @@
-import { useId } from 'react'
-import { NavLink } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
 import { useSession } from '../auth/SessionProvider'
 import * as assets from '../assets/manifest'
-import { t, type CopyKey } from '../i18n'
+import { formatNumber } from '../home/format'
+import { t, tCount, type CopyKey } from '../i18n'
 
 /** `activeIcon`: for icons with white details, which the CSS whitening filter would erase. */
 interface Item { to: string; label: CopyKey; icon: string; activeIcon?: string; end?: boolean }
@@ -66,8 +66,7 @@ function Group({ id, title, items, collapsed }:
 }
 
 export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle(): void }) {
-  const { user, projectName } = useSession()
-  const reasonId = useId()
+  const { user, projectName, pending } = useSession()
   return (
     <nav
       id="main-nav"
@@ -89,18 +88,16 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle(
         </button>
       </div>
 
-      <button
-        type="button"
-        className="review-queue"
-        aria-disabled="true"
-        aria-describedby={reasonId}
-        title={t('nav.review_queue_disabled')}
-        onClick={(e) => e.preventDefault()}
-      >
+      <Link to="/review" className="review-queue" title={collapsed ? t('nav.review_queue') : undefined}>
         <img className="nav-item__icon" src={assets.notificationBell} alt="" aria-hidden="true" />
-        <span className="nav-item__label">{t('nav.review_queue')}</span>
-      </button>
-      <span id={reasonId} className="sr-only">{t('nav.review_queue_disabled')}</span>
+        <span className="nav-item__label">{t('nav.review_queue')}</span>{' '}
+        {pending > 0 && (
+          <span className="review-queue__count">
+            <span aria-hidden="true">{formatNumber(pending)}</span>
+            <span className="sr-only">{tCount('nav.review_waiting', pending, { n: formatNumber(pending) })}</span>
+          </span>
+        )}
+      </Link>
 
       <Group id="nav-overview" title="nav.group_overview" items={OVERVIEW} collapsed={collapsed} />
 

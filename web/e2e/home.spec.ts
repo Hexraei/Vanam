@@ -193,12 +193,9 @@ test.describe('Home', () => {
     })
   }
 
-  test('the disabled Review queue looks disabled, stays readable and can be focused', async ({ page }) => {
+  test('Review queue opens the queue and its text is readable', async ({ page }) => {
     await openHome(page)
-    const rq = page.getByRole('button', { name: 'Review queue' })
-    await rq.focus()
-    await expect(rq).toBeFocused()
-    await expect(rq).toHaveAttribute('aria-disabled', 'true')
+    const rq = page.getByRole('link', { name: /^Review queue/ })
     const look = await rq.evaluate((el) => {
       const s = getComputedStyle(el)
       const lum = (c: string) => {
@@ -206,11 +203,12 @@ test.describe('Home', () => {
           .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
         return 0.2126 * r + 0.7152 * g + 0.0722 * b
       }
-      return { bg: lum(s.backgroundColor), text: lum(s.color), opacity: s.opacity }
+      return { bg: lum(s.backgroundColor), text: lum(s.color) }
     })
-    expect(look.bg).toBeGreaterThan(0.8) // light, unlike the solid green active item
-    expect(look.opacity).toBe('1')
-    expect((look.bg + 0.05) / (look.text + 0.05)).toBeGreaterThanOrEqual(4.5)
+    expect((look.text + 0.05) / (look.bg + 0.05)).toBeGreaterThanOrEqual(4.5)
+    await rq.click()
+    await expect(page.getByRole('heading', { name: 'Ranger review' })).toBeVisible()
+    await expect(page.getByText('Nothing is waiting for review.')).toBeVisible()
   })
 
   test('MOCK banner is visible and cannot be dismissed', async ({ page }) => {

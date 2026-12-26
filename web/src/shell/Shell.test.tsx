@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { Status } from '../api/types'
-import { t, type CopyKey } from '../i18n'
+import { t, tCount, type CopyKey } from '../i18n'
 import {
   EMPTY_HOME, SESSION, USER, apiError, currentPath, json, mockBackend, renderApp, settled,
 } from '../test/harness'
@@ -80,20 +80,17 @@ describe('navigation', () => {
     expect(nav.querySelectorAll('[aria-current="page"]')).toHaveLength(1)
   })
 
-  it('Review queue is a disabled non-link with a reason', async () => {
-    backend()
-    const user = userEvent.setup()
+  it('Review queue links to the queue and tells how many events wait', async () => {
+    backend(session({ pending: 12 }))
+    const first = renderApp(['/'])
+    const link = within(await mainNav()).getByRole('link', { name: /^Review queue/ })
+    expect(link).toHaveAttribute('href', '/review')
+    expect(link).toHaveAccessibleName(`${t('nav.review_queue')} ${tCount('nav.review_waiting', 12, { n: '12' })}`)
+    first.unmount()
+    backend(session({ pending: 0 }))
     renderApp(['/'])
-    const nav = await mainNav()
-    expect(within(nav).queryByRole('link', { name: t('nav.review_queue') })).toBeNull()
-    const rq = within(nav).getByRole('button', { name: t('nav.review_queue') })
-    expect(rq).toHaveAttribute('aria-disabled', 'true')
-    expect(rq).toHaveAttribute('title', t('nav.review_queue_disabled'))
-    const reason = document.getElementById(rq.getAttribute('aria-describedby') ?? 'none')
-    expect(reason).toHaveTextContent(t('nav.review_queue_disabled'))
-    expect(reason).toHaveClass('sr-only')
-    await user.click(rq)
-    expect(currentPath()).toBe('/')
+    expect(within(await mainNav()).getByRole('link', { name: /^Review queue/ }))
+      .toHaveAccessibleName(t('nav.review_queue'))
   })
 })
 

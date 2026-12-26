@@ -1,0 +1,41 @@
+/* Photos: the large one with its boxes, the strip below it, and the tile for a photo that is not shown. */
+.photo-missing { display: grid; place-content: center; justify-items: center; gap: var(--space-2); width: 100%; height: 100%; background: var(--color-sidebar); color: var(--color-secondary); font: 400 14px/20px var(--font-text); }
+.photo-missing img { width: 24px; height: 24px; opacity: 0.5; object-fit: contain; }
+
+.photo-viewer { position: relative; aspect-ratio: 610 / 402; overflow: hidden; border-radius: 16px; background: var(--color-sidebar); }
+.photo-viewer--missing { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.photo-viewer--missing p { margin: 0; padding: var(--space-3) var(--space-4); text-align: center; color: var(--color-secondary); }
+.photo-viewer__pane { width: 100%; height: 100%; overflow: hidden; cursor: zoom-in; }
+.photo-viewer__pane--zoomed { overflow: auto; cursor: zoom-out; user-select: none; }
+.photo-viewer__pane:focus-visible { outline-offset: -2px; }
+.photo-viewer__stage { position: relative; width: 100%; height: 100%; }
+.photo-viewer__pane--zoomed .photo-viewer__stage { width: 250%; height: 250%; }
+.photo-viewer__img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.photo-viewer__boxes { position: absolute; inset: 0; width: 100%; height: 100%; } /* fits like object-fit: contain */
+.photo-viewer__zoom { position: absolute; right: var(--space-3); bottom: var(--space-3); min-height: 44px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-12); background: var(--color-forest); color: #fff; font: 400 14px/20px var(--font-text); cursor: pointer; }
+.photo-viewer__zoom:focus-visible { outline-color: #fff; outline-offset: -4px; }
+
+.photo-box { outline: none; }
+.photo-box__area { fill: transparent; stroke: none; }
+.photo-box__corners { fill: none; stroke: #fff; stroke-width: 3; vector-effect: non-scaling-stroke; }
+.photo-box__tag { fill: var(--color-forest); }
+.photo-box__text { fill: #fff; font-family: var(--font-text); text-transform: capitalize; }
+.photo-box[role='button'] { cursor: pointer; }
+.photo-box[role='button']:hover .photo-box__area, .photo-box:focus-visible .photo-box__area { stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.photo-box--chosen .photo-box__area { stroke: var(--color-accent); stroke-width: 3; vector-effect: non-scaling-stroke; }
+.photo-box--chosen .photo-box__corners { stroke: var(--color-accent); }
+
+.photo-strip { display: flex; align-items: center; gap: var(--space-3); }
+.photo-strip__list { display: flex; flex: 1; gap: var(--space-3); min-width: 0; margin: 0; padding: 18px 0 6px; overflow-x: auto; list-style: none; }
+.photo-strip__item { position: relative; display: block; width: 138px; height: 98px; padding: 6px; border: 0; background: none; cursor: pointer; }
+.photo-strip__item:focus-visible { outline-offset: -2px; }
+.photo-strip__item > .photo-missing, .photo-strip__img { display: grid; width: 126px; height: 86px; border-radius: 6px; object-fit: cover; }
+.photo-strip__join { position: absolute; left: 48px; top: -18px; opacity: 0; transition: opacity var(--motion-base) var(--ease-out); }
+.photo-strip__focus { position: absolute; inset: 0; opacity: 0; transform: scale(0.94); transition: opacity var(--motion-base) var(--ease-out), transform var(--motion-base) var(--ease-out);
+  --mark: linear-gradient(var(--color-active) 0 0);
+  background: var(--mark) 0 0 / 14px 3px, var(--mark) 0 0 / 3px 14px, var(--mark) 100% 0 / 14px 3px, var(--mark) 100% 0 / 3px 14px,
+    var(--mark) 0 100% / 14px 3px, var(--mark) 0 100% / 3px 14px, var(--mark) 100% 100% / 14px 3px, var(--mark) 100% 100% / 3px 14px;
+  background-repeat: no-repeat; }
+.photo-strip__item[aria-current='true'] .photo-strip__join { opacity: 1; }
+.photo-strip__item[aria-current='true'] .photo-strip__focus { opacity: 1; transform: scale(1); }
+.photo-strip__count { flex: none; color: var(--color-secondary); }

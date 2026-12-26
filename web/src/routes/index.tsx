@@ -3,6 +3,10 @@ import { useSession } from '../auth/SessionProvider'
 import type { CopyKey } from '../i18n'
 import { Home } from '../home/Home'
 import { ImportPage } from '../import/ImportPage'
+import { EventPage } from '../review/EventPage'
+import { GridPage } from '../review/GridPage'
+import { QueuePage } from '../review/QueuePage'
+import { ReviewLayout } from '../review/ReviewLayout'
 import { Login } from './Login'
 import { NotBuilt } from './NotBuilt'
 import { RequireAuth } from './RequireAuth'
@@ -10,7 +14,6 @@ import { Shell } from '../shell/Shell'
 
 const NOT_BUILT: ReadonlyArray<readonly [string, CopyKey]> = [
   ['/visits', 'nav.visits'],
-  ['/review', 'nav.ranger_review'],
   ['/archive', 'nav.archive'],
   ['/reports', 'nav.reports'],
   ['/model-checks', 'nav.model_checks'],
@@ -35,6 +38,12 @@ export function AppRoutes() {
           <Route path="/import" element={<ImportPage />} />
           <Route path="/import/settings" element={<ImportPage />} />
           <Route path="/import/jobs/:id" element={<ImportPage />} />
+          <Route path="/review" element={<ReviewLayout />}>
+            <Route index element={<QueuePage />} />
+            <Route path="grid" element={<GridPage />} />
+            <Route path=":id" element={<EventPage mode="review" />} />
+            <Route path="second/:id" element={<EventPage mode="second_review" />} />
+          </Route>
           {NOT_BUILT.map(([path, key]) => (
             <Route key={path} path={path} element={<NotBuilt titleKey={key} />} />
           ))}

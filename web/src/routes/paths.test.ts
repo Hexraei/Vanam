@@ -15,6 +15,12 @@ describe('isKnownPath', () => {
     expect(isKnownPath('/import/settings/x')).toBe(false)
   })
 
+  it('accepts one detection event in either review, and nothing under it', () => {
+    for (const ok of ['/review/7', '/review/second/7', '/review/grid']) expect(isKnownPath(ok)).toBe(true)
+    for (const bad of ['/review/', '/review/x', '/review/7/8', '/review/second', '/review/second/x',
+      '/review/7?mode=review', '/review/1234567890']) expect(isKnownPath(bad)).toBe(false)
+  })
+
   it('accepts a single import path of digits and nothing else under it', () => {
     expect(isKnownPath('/import/jobs/12')).toBe(true)
     for (const bad of ['/import/jobs/', '/import/jobs/x', '/import/jobs/1/2', '/import/jobs/1?x=1',
