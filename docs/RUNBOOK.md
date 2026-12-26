@@ -123,6 +123,40 @@ The automated tests use folders, not hardware. With a real card reader and real 
 - [ ] An unreadable folder on a card (a damaged one, or a test folder with read access denied): the
       import ends PARTIAL and the folder is listed.
 
+#### Synthetic card run (2026-12-26)
+**This is not the real-card checklist.** No SD card was available, so the checklist above was
+dry-run against folders that imitate cards (`scripts/make_synthetic_card.py`), through the real
+web API of a real `vanam serve` (`scripts/run_card_checks.py`, Windows 11, ffmpeg installed, shell
+not elevated). The boxes above stay unticked: they need a real card and reader. A `subst` drive
+letter held card A, then card B, so the same letter carried different cards. Run it again with
+`uv run --python 3.11 python scripts/run_card_checks.py` (about 2 minutes; it uses only a temp folder, the
+`subst` letter and the folder ACL it creates, and removes them).
+
+| Item | Result | Evidence (shortened) |
+|---|---|---|
+| Card at a drive letter is detected via `[app] import_roots` | PASS | `/api/imports/cards` lists `Z:\` |
+| Swap a second card at the same drive letter after a stopped import | PASS | stop at 24/629; card B (same names, other content) got a new batch, no camera, 625/625 stored; card A back resumed batch 1 and completed 625/625 |
+| Same swap with the server closed during an import | PASS | job failed with "the card ... is not the one this import started with"; card A back + Retry completed the same batch |
+| Cards with the same names, sizes and times (clone, other volume serial) | SKIPPED | a `subst` drive has no volume serial (`volume_identity` is None); a byte-different clone with equal names/sizes/times resumed the first batch. Needs a real clone |
+| Unreadable folder (read access denied by ACL) | PASS | batch PARTIAL, `DCIM/103RECNX/` listed; after access restored, Retry completed; card unchanged |
+| Directory junction pointing outside the card | PASS | listed as "link not followed", nothing outside imported or changed |
+| Odd names, reserved names (`CON.JPG`), very long path, zero-byte file, lone-surrogate name | PASS | every file got a state; names with a trailing dot or space cannot be opened and end `source_unreadable` (batch PARTIAL) |
+| EXIF cases (missing, year 0001, garbage, wrong year, 2099) | PASS | missing / year 0001 / garbage -> `fs_fallback` with a reason; 2001 and 2099 are kept as `exif` with no note |
+| ffmpeg videos with `creation_time` | PASS | both clips `container` time, frames extracted |
+| Kill the server mid-import, restart, then Retry | PASS | the job resumed by itself and completed; a stopped import + kill + restart + Retry completed |
+| Card pulled mid-copy | PASS (emulated) | folder moved away: batch PARTIAL (604 files `source_unreadable`, job `done`, no `card_removed` code); put back + Retry completed |
+| Disk full on a real small volume | SKIPPED | shell not elevated, no VHDX; only the simulated ENOSPC tests passed |
+| Removable-drive detection (`GetDriveType` on a real device) | SKIPPED | no removable device |
+| Real read errors, eject mid-copy, USB/SD controller behaviour | SKIPPED | hardware only |
+
+**Not covered by software, still to do with a real card:** real USB/SD controller behaviour;
+removable-drive detection on a real removable device; real card read errors; ejecting a card
+mid-copy (the "pulled" row only moves a folder); a clone with another volume serial; disk full on
+a real disk; FAT32/exFAT name rules (a `subst` drive is NTFS); card reader power and speed.
+Observations for the owner: a `subst` letter reports no volume serial, so on it only the file
+list tells cards apart; a card removed mid-copy ends PARTIAL, and the `card_removed` message is
+only given when the card is missing at the start of the copy (`src/vanam/jobs.py` line 362).
+
 ### G2 Timestamps (M2)
 - [x] EXIF present → `exif` quality, raw string kept, interpreted in the project timezone, stored
       as UTC (DST-aware zones tested)
