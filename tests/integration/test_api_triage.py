@@ -124,6 +124,20 @@ def test_ranger_cannot_triage_restricted(webenv):
     assert body["refused"] == [{"event_id": c["empty"][0], "error": "not found"}]
 
 
+def test_hidden_and_nonexistent_ids_get_the_same_answer(webenv):
+    project, client = webenv
+    c = setup_cases(project)
+    with project.conn:
+        project.conn.execute(
+            "UPDATE capture SET restricted=1 WHERE id IN (SELECT capture_id FROM event_capture "
+            "WHERE event_id=?)", (c["empty"][0],))
+    h = login(client)
+    body = client.post("/api/triage/decide", headers=h, json={
+        "kind": "empty", "event_ids": [c["empty"][0], 987654]}).json()
+    errors = {r["event_id"]: r["error"] for r in body["refused"]}
+    assert errors[c["empty"][0]] == errors[987654] == "not found"
+
+
 def test_batch_undo_restores_and_skips_changed_events(webenv):
     project, client = webenv
     c = setup_cases(project)

@@ -69,7 +69,9 @@ def decide(body: DecideBody, request: Request,
         raise HTTPException(status_code=400, detail="unknown triage decision")
     saved, refused = [], []
     for eid in dict.fromkeys(body.event_ids):
-        if _hidden(web.conn, user, eid):
+        # A hidden event and an id that does not exist get the same answer.
+        if _hidden(web.conn, user, eid) or web.conn.execute(
+                "SELECT 1 FROM event WHERE id=?", (eid,)).fetchone() is None:
             refused.append({"event_id": eid, "error": "not found"})
             continue
         if not triage.eligible(web.project, eid, body.kind, role=user["role"],
