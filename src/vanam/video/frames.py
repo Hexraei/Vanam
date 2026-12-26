@@ -8,11 +8,11 @@ whose frames for the current rule are all present on disk and in the index is sk
 
 from __future__ import annotations
 
-import shutil
 import subprocess
 from dataclasses import dataclass, field
 
 from vanam.db.repo import transaction
+from vanam.ingest.exif import LOCAL_FILES_ONLY, find_tool
 from vanam.project import Project
 from vanam.video.probe import probe_video
 
@@ -40,8 +40,12 @@ class ExtractResult:
 
 
 def _run_ffmpeg(args: list[str], timeout: int = 300) -> None:
+    """args start with the options of the one input file, so the whitelist applies to it."""
+    ffmpeg = find_tool("ffmpeg")
+    if ffmpeg is None:
+        raise FrameError("ffmpeg was not found on PATH")
     try:
-        out = subprocess.run(["ffmpeg", "-v", "error", "-y", *args],
+        out = subprocess.run([ffmpeg, "-v", "error", "-y", *LOCAL_FILES_ONLY, *args],
                              capture_output=True, text=True, timeout=timeout, check=False)
     except subprocess.TimeoutExpired as e:
         raise FrameError(f"ffmpeg timed out on {' '.join(args[:2])}") from e
@@ -109,7 +113,7 @@ def extract_media_frames(proj: Project, media_id: int, relpath: str, interval: f
 
 def extract_frames(proj: Project, *, batch_size: int = 50) -> ExtractResult:
     """Extract frames for all active video media missing the current rule's frame set."""
-    if shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None:
+    if find_tool("ffmpeg") is None or find_tool("ffprobe") is None:
         raise FrameError(
             "ffmpeg and ffprobe are required for video frame extraction but were not found on "
             "PATH. Install them (Windows: choco install ffmpeg) and rerun.")

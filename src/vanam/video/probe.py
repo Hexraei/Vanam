@@ -8,10 +8,11 @@ present: callers get None when it is missing or the file cannot be probed.
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+
+from vanam.ingest.exif import LOCAL_FILES_ONLY, find_tool
 
 
 @dataclass(frozen=True)
@@ -23,7 +24,7 @@ class ProbeResult:
 
 
 def ffprobe_path() -> str | None:
-    return shutil.which("ffprobe")
+    return find_tool("ffprobe")
 
 
 def _parse_fps(value: str | None) -> float | None:
@@ -49,8 +50,8 @@ def probe_video(path: str | Path, *, timeout: int = 60) -> ProbeResult | None:
         return None
     try:
         out = subprocess.run(
-            [exe, "-v", "error", "-print_format", "json", "-show_streams", "-show_format",
-             "--", str(path)],
+            [exe, "-v", "error", *LOCAL_FILES_ONLY, "-print_format", "json", "-show_streams",
+             "-show_format", "--", str(path)],
             capture_output=True, text=True, timeout=timeout, check=False)
     except (OSError, subprocess.TimeoutExpired):
         return None
