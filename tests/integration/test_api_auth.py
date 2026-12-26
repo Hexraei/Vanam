@@ -11,16 +11,16 @@ def test_session_requires_login(webenv):
     assert client.get("/api/session").status_code == 401
 
 
-def test_login_returns_user_and_csrf(webenv):
+def test_login_returns_user_and_token(webenv):
     _, client = webenv
     resp = api_login(client)
     assert resp.status_code == 200
     body = resp.json()
     assert body["user"]["role"] == "ranger" and body["user"]["name"] == "rani"
-    assert len(body["csrf"]) == 32
+    assert len(body["token"]) >= 32
     assert "vanam_session" in resp.cookies
     session = client.get("/api/session").json()
-    assert session["user"]["id"] == body["user"]["id"] and session["csrf"] == body["csrf"]
+    assert session == {"user": body["user"]}  # the token is shown once, at sign-in
 
 
 def test_login_wrong_password_403_with_message(webenv):
@@ -40,19 +40,19 @@ def test_lockout_after_five_failures_is_reported(webenv):
     assert "locked" in resp.json()["error"].lower()
 
 
-def test_logout_requires_csrf_header(webenv):
+def test_logout_requires_token_header(webenv):
     _, client = webenv
-    csrf = api_login(client).json()["csrf"]
+    token = api_login(client).json()["token"]
     assert client.post("/api/logout").status_code == 403
-    assert client.post("/api/logout", headers={"X-CSRF-Token": "0" * 32}).status_code == 403
-    assert client.post("/api/logout", headers={"X-CSRF-Token": csrf}).status_code == 204
+    assert client.post("/api/logout", headers={"X-Vanam-Token": "0" * 32}).status_code == 403
+    assert client.post("/api/logout", headers={"X-Vanam-Token": token}).status_code == 204
     assert client.get("/api/session").status_code == 401
 
 
 def test_foreign_origin_rejected(webenv):
     _, client = webenv
-    csrf = api_login(client).json()["csrf"]
-    resp = client.post("/api/logout", headers={"X-CSRF-Token": csrf,
+    token = api_login(client).json()["token"]
+    resp = client.post("/api/logout", headers={"X-Vanam-Token": token,
                                                 "Origin": "http://evil.test"})
     assert resp.status_code == 403
     assert client.get("/api/session").status_code == 200

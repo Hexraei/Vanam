@@ -1,9 +1,10 @@
 """FastAPI app: the JSON API under /api and the built React frontend (D-053).
 
 Security (section 10 step 8): every /api route except login and the i18n catalogue requires
-a session; sessions are HMAC-signed HttpOnly SameSite=Strict cookies; state-changing requests
-need the X-CSRF-Token header and a matching Origin; passwords are scrypt via vanam.users with
-lockout; frames and thumbnails are served only through role- and restriction-checked routes.
+a session; sessions live on the server, named by an HttpOnly SameSite=Strict cookie;
+state-changing requests need X-Vanam-Token, X-Vanam-Request and a matching Origin; passwords
+are scrypt via vanam.users with lockout; frames and thumbnails are served only through role-
+and restriction-checked routes.
 Runs fully offline: the frontend is bundled, no external assets.
 """
 

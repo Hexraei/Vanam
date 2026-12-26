@@ -67,8 +67,8 @@ def test_catalog_for_en_is_source(webenv):
 
 def test_put_lang_persists_per_user(webenv):
     _, client = webenv
-    csrf = api_login(client).json()["csrf"]
-    resp = client.put("/api/me/lang", json={"lang": "ta"}, headers={"X-CSRF-Token": csrf})
+    csrf = api_login(client).json()["token"]
+    resp = client.put("/api/me/lang", json={"lang": "ta"}, headers={"X-Vanam-Token": csrf})
     assert resp.status_code == 204
     assert client.get("/api/status").json()["user"]["ui_lang"] == "ta"
 
@@ -87,6 +87,6 @@ def test_put_lang_requires_csrf(webenv):
 
 def test_put_lang_rejects_unknown(webenv):
     _, client = webenv
-    csrf = api_login(client).json()["csrf"]
-    resp = client.put("/api/me/lang", json={"lang": "fr"}, headers={"X-CSRF-Token": csrf})
+    csrf = api_login(client).json()["token"]
+    resp = client.put("/api/me/lang", json={"lang": "fr"}, headers={"X-Vanam-Token": csrf})
     assert resp.status_code in (400, 422)

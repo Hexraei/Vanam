@@ -1,4 +1,4 @@
-"""Session routes: log in, log out, and read the current session with its CSRF token."""
+"""Session routes: log in, log out, and read the current session."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from vanam.users import AuthError, authenticate
-from vanam.web.api.deps import require_csrf, require_user, user_json, web_of
+from vanam.web.api.deps import require_csrf, require_user_passive, user_json, web_of
 from vanam.web.session import SESSION_COOKIE
 
 router = APIRouter()
@@ -27,21 +27,23 @@ def login(body: LoginBody, request: Request) -> Response:
         user = authenticate(web.project, body.name.strip(), body.password)
     except AuthError as exc:
         return JSONResponse({"error": str(exc)}, status_code=403)
-    token = web.make_session(user.id)
+    web.sessions.end(request.cookies.get(SESSION_COOKIE))  # the one this sign-in replaces
+    session_id, token = web.sessions.create(user.id)
     row = web.conn.execute("SELECT * FROM app_user WHERE id=?", (user.id,)).fetchone()
-    resp = JSONResponse({"user": user_json(row), "csrf": web.csrf_token(token)})
-    resp.set_cookie(SESSION_COOKIE, token, httponly=True, samesite="strict")
+    resp = JSONResponse({"user": user_json(row), "token": token})
+    resp.set_cookie(SESSION_COOKIE, session_id, httponly=True, samesite="strict")
     return resp
 
 
 @router.post("/logout", status_code=204)
-def logout(_user: sqlite3.Row = Depends(require_csrf)) -> Response:  # noqa: B008
+def logout(request: Request,
+           _user: sqlite3.Row = Depends(require_csrf)) -> Response:  # noqa: B008
+    web_of(request).sessions.end(request.cookies.get(SESSION_COOKIE))
     resp = Response(status_code=204)
     resp.delete_cookie(SESSION_COOKIE)
     return resp
 
 
 @router.get("/session")
-def session(request: Request, user: sqlite3.Row = Depends(require_user)) -> dict:  # noqa: B008
-    token = request.cookies.get(SESSION_COOKIE, "")
-    return {"user": user_json(user), "csrf": web_of(request).csrf_token(token)}
+def session(user: sqlite3.Row = Depends(require_user_passive)) -> dict:  # noqa: B008
+    return {"user": user_json(user)}

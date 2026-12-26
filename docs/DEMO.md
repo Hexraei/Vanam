@@ -56,6 +56,10 @@ event_gap_seconds = 30
 
 [acceptance]
 placeholder_thresholds_accepted = true
+
+[app]
+session_idle_minutes = 30
+session_max_hours = 12
 ```
 
 (Paths may also be copied into the project as `weights\...` relative entries.)

@@ -36,6 +36,17 @@ uv run vanam backup --to F:\vanam-copy
   file from a verified second copy (`<backup>/originals/...` has the same relative path).
 - **`ORPHAN` or files in `quarantine/`:** leftovers from a crash, or files whose content did not
   match their name. They were moved, never deleted. Inspect them before doing anything.
+- **`vanam serve` says a session limit is not set:** add both lines under `[app]` in `vanam.toml`
+  (D-064). The numbers here are placeholders; agree the values with the division.
+  ```
+  [app]
+  session_idle_minutes = 30
+  session_max_hours = 12
+  ```
+  Restarting `vanam serve` signs everybody out.
+- **The browser shows "request host is not allowed":** open the exact address `vanam serve` prints
+  (`127.0.0.1` or `localhost`, with its port), on the same computer. Other names, other computers
+  and `--host` with a network address are refused on purpose (D-062, D-063).
 - Make test cards with `uv run python tests/fixtures/make_fixtures.py <folder>`.
 
 Security caveat: anyone with operating-system access to the project folder can read the files
@@ -122,7 +133,10 @@ exact "camera shows / actual" pair.
 - [x] Review screen: nothing pre-ticked, scores shown as "model score, not a probability";
       Confirm / Wrong ("What is it?", Can't tell) / Empty / Skip / Undo by single keys;
       auto-advance with an Undo toast; all decisions append-only (D-038).
-- [x] Requests need the X-CSRF-Token header and a matching Origin; refused otherwise.
+- [x] Writes need the X-Vanam-Token and X-Vanam-Request headers and a matching Origin; signing out
+      ends the session on the server; idle and maximum session limits are required settings (D-064).
+- [x] Only requests addressed to the app's own loopback host and port are answered; security
+      headers on every response (D-062, D-063).
 - [x] Restricted (person/vehicle) events never reach roles without permission: queue, event,
       frame and thumbnail routes all check server-side (404/403).
 - [x] Blind second review from a persisted, append-only sample.

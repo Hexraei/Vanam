@@ -124,6 +124,13 @@ reuse_gate = false
 reuse_tile_z = 1.0
 reuse_max_change = 0.02
 reuse_window_seconds = 10
+
+[app]
+# [UNKNOWN] When 'vanam serve' ends a session: after this many minutes without activity, and
+# this many hours after sign-in even if it is in use. Both are required before 'vanam serve'
+# starts. For development only, 30 and 12 are placeholders; they are not validated values.
+# session_idle_minutes = 30
+# session_max_hours = 12
 """
 
 
@@ -171,6 +178,8 @@ class Config:
     fusion_rule: str = "fuse_v1"
     fusion_temperature: float | None = None
     fusion_abstain_below: float | None = None
+    session_idle_minutes: int | None = None
+    session_max_hours: int | None = None
 
     def kind_for(self, path: str | Path) -> str | None:
         """'image', 'video', or None for unsupported file types."""
@@ -333,6 +342,15 @@ def load_config(root: str | Path) -> Config:
             raise ConfigError("analysis.reuse_gate = true needs " + ", ".join(
                 f"analysis.{k}" for k in missing) + " (no silent default; see the template)")
 
+    web = data.get("app", {})
+
+    def _positive(key: str) -> int | None:
+        value = web.get(key)
+        if value is not None and (isinstance(value, bool) or not isinstance(value, int)
+                                  or value <= 0):
+            raise ConfigError(f"app.{key} must be a whole number of 1 or more")
+        return value
+
     def _exts(key: str) -> frozenset[str]:
         values = ingest.get(key, [])
         return frozenset(v.lower() if v.startswith(".") else "." + v.lower() for v in values)
@@ -378,4 +396,6 @@ def load_config(root: str | Path) -> Config:
         fusion_rule=fusion_rule,
         fusion_temperature=None if temperature is None else float(temperature),
         fusion_abstain_below=None if abstain_below is None else float(abstain_below),
+        session_idle_minutes=_positive("session_idle_minutes"),
+        session_max_hours=_positive("session_max_hours"),
     )

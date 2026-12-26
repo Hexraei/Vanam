@@ -81,9 +81,9 @@ def main() -> None:
         total = project.conn.execute("SELECT count(*) FROM event").fetchone()[0]
         print(f"{total} events ({time.perf_counter() - t:.1f}s to insert)")
         with make_client(project) as client:
-            csrf = client.post("/api/login", json={"name": "rani",
-                                                   "password": "rani-password-1"}).json()["csrf"]
-            h = {"X-CSRF-Token": csrf}
+            token = client.post("/api/login", json={"name": "rani",
+                                                   "password": "rani-password-1"}).json()["token"]
+            h = {"X-Vanam-Token": token}
             queue = client.get("/api/queue").json()
             print(f"ranger queue rows: {len(queue)}")
             ids = iter(r["event_id"] for r in queue)

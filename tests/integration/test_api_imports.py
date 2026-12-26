@@ -21,7 +21,7 @@ def impenv(project, card):
 def login(client, name="oviya"):
     resp = client.post("/api/login", json={"name": name, "password": f"{name}-password-1"})
     assert resp.status_code == 200, resp.text
-    return {"X-CSRF-Token": resp.json()["csrf"]}
+    return {"X-Vanam-Token": resp.json()["token"]}
 
 
 def test_imports_require_login(impenv):

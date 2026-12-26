@@ -862,3 +862,24 @@ Date: 2026-12-26 (Claude, owner-approved safety fixes)
 - The policy has no `unsafe-inline`: the page may not use inline scripts or `<style>` blocks.
 - An unexpected error is a plain 500 `{"detail": "something went wrong"}`; the details go to the
   log only.
+
+## D-064: Sessions live on the server, expire, and need a second secret to write
+
+Date: 2026-12-26 (Claude, owner-approved safety fixes). Replaces the signed cookie, the fixed
+12 h session and the `X-CSRF-Token` header of D-038 and D-053.
+
+- Signing out ends the session on the server; a copied cookie is useless afterwards. Before, the
+  cookie stayed valid for up to 12 h. Sessions are held in memory, so restarting `vanam serve`
+  signs everybody out. No migration was needed.
+- `[app] session_idle_minutes` and `session_max_hours` are [UNKNOWN] values: `vanam serve` refuses
+  to start until both are set. **Existing projects must add them to vanam.toml.** The routes the
+  page polls by itself (`/api/status`, `/api/session`) do not count as activity.
+- Sign-in returns `token` once. Every write must send it as `X-Vanam-Token`; no other route
+  returns it. Before, `GET /api/session` gave the CSRF token to anyone holding the cookie, and
+  cookies ignore ports, so another local program could get full access.
+- Every write, sign-in included, must also send `X-Vanam-Request: 1` and come from the app's own
+  origin.
+- **Limit:** reads need only the cookie, because an `<img>` cannot send a header. A stolen cookie
+  can still read what that user may read, until the session ends.
+- **Effect on the current `frontend/`:** it sends `X-CSRF-Token` and no guard header, so it cannot
+  sign in to this server. It is being replaced; the new frontend sends the new headers.
