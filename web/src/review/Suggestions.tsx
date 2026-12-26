@@ -1,4 +1,4 @@
-import type { LabelView, Suggestion } from '../api/types'
+import type { LabelView, Suggestion, SuggestionModel } from '../api/types'
 import { t } from '../i18n'
 import { labelName, scientificName } from './data'
 import type { Draft } from './decision'
@@ -16,6 +16,14 @@ function ScoreTicks({ score }: { score: number }) {
       ))}
     </svg>
   )
+}
+
+/** The model's name and version; a mock model says so. Null when the server did not say. */
+export function modelText(model: SuggestionModel | null | undefined): string | null {
+  if (!model) return null
+  const name = [model.name, model.version].filter((s): s is string => !!s).join(' ')
+  if (model.is_mock) return name === '' ? t('review.model_mock_unnamed') : t('review.model_mock', { name })
+  return name === '' ? null : name
 }
 
 export function LabelText({ label }: { label: LabelView }) {
@@ -40,6 +48,7 @@ export function Suggestions({ suggestions, draft, marked, disabled, onTick, onWr
     <section aria-label={t('review.suggestions')}>
       <p className="t-small review-muted">
         {t('review.model_score', { score: suggestions[0].score.toFixed(2) })}
+        {modelText(suggestions[0].model) && <span className="suggestion__model"> · {modelText(suggestions[0].model)}</span>}
       </p>
       <ScoreTicks score={suggestions[0].score} />
       <ul className="suggestions">

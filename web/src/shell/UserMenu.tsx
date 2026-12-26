@@ -26,9 +26,10 @@ export function UserMenu({ open, onOpenChange }: { open: boolean; onOpenChange(v
         aria-label={t('toolbar.account')}
         aria-expanded={open}
         aria-controls={popId}
+        data-initials={initials(user.name)}
         onClick={() => onOpenChange(!open)}
       >
-        <span aria-hidden="true">{initials(user.name)}</span>
+        {/* The initials are drawn by CSS (::before): they are a picture of the person, not the button's text. */}
       </button>
       {open && (
         <div id={popId} className="popover popover--user" role="dialog" aria-label={t('toolbar.account')}>

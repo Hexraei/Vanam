@@ -20,6 +20,7 @@ const event = (id: number, over: Partial<EventDetail> = {}): EventDetail => ({
   suggestions: [{ id: 1, rank: 1, score: 0.98, label: label('chital', 'Spotted Deer') },
     { id: 2, rank: 2, score: 0.4, label: label('sambar', 'Sambar') }], ...over })
 
+const COUNTS = { pending: 0, skipped: 0, needs_label: 0, decided: 0, second_review: 0, restricted_waiting: null }
 const Q = (state: string, limit = 200) => `GET /api/queue?state=${state}&limit=${limit}`
 const base = (rows: QueueRow[] = []): Record<string, Handler> => ({
   'GET /api/status': () => json(200, { ...SESSION, pending: rows.length }),
@@ -27,9 +28,13 @@ const base = (rows: QueueRow[] = []): Record<string, Handler> => ({
   [`${Q('skipped')}&offset=0`]: () => json(200, []),
   [Q('second_review', 1)]: () => json(200, []),
   'GET /api/queue/cameras': () => json(200, ['CAM-01']),
+  'GET /api/queue/counts': () => json(200, { ...COUNTS, pending: rows.length }),
   'GET /api/triage': () => json(200, { empty: 0, species: [] }),
 })
-const ev = (e: EventDetail, mode = 'review') => ({ [`GET /api/events/${e.id}?mode=${mode}`]: () => json(200, e) })
+const ev = (e: EventDetail, mode = 'review') => ({
+  [`GET /api/events/${e.id}?mode=${mode}`]: () => json(200, e),
+  [`GET /api/events/${e.id}/history`]: () => json(200, { items: [] }),
+})
 const bodyOf = (init: RequestInit | undefined) => JSON.parse(String(init?.body)) as unknown
 const saved = (sent: unknown[], next: number | null = null): Handler => (init) => {
   sent.push(bodyOf(init))
@@ -57,10 +62,10 @@ describe('queue', () => {
     const user = userEvent.setup()
     renderApp(['/review'])
     expect(await screen.findByText(t('review.empty_pending'))).toBeInTheDocument()
-    await user.click(screen.getByRole('tab', { name: t('review.tab_pending') }))
+    await user.click(screen.getByRole('tab', { name: new RegExp(t('review.tab_pending')) }))
     await user.keyboard('{ArrowRight}')
     expect(await screen.findByText(t('review.empty_skipped'))).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: t('review.tab_skipped') })).toHaveFocus()
+    expect(screen.getByRole('tab', { name: new RegExp(t('review.tab_skipped')) })).toHaveFocus()
   })
 
   it('a failed load offers a retry', async () => {
@@ -221,6 +226,134 @@ describe('one event', () => {
     first.unmount()
     renderApp(['/review/abc'])
     expect(await screen.findByRole('alert')).toHaveTextContent(t('review.event_unknown'))
+  })
+})
+
+describe('queue lists and counts', () => {
+  it('shows the counts, lists "Needs a label" and "Decided", and the restricted count only when it is sent', async () => {
+    const b = mockBackend({ ...base([row(1, { photo_count: 3 }), row(2, { photo_count: 1 })]),
+      'GET /api/queue/counts': () => json(200, { pending: 2, skipped: 1, needs_label: 4, decided: 9, second_review: 0, restricted_waiting: 5 }),
+      [`${Q('needs_label')}&offset=0`]: () => json(200, [row(7)]),
+      [`${Q('decided')}&offset=0`]: () => json(200, []) })
+    renderApp(['/review'])
+    expect(await screen.findByRole('tab', { name: `${t('review.tab_pending')} 2` })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: `${t('review.tab_decided')} 9` })).toBeInTheDocument()
+    expect(screen.getByText(t('review.restricted_waiting', { n: '5' }))).toBeInTheDocument()
+    expect(screen.getByText('3 photos')).toBeInTheDocument()
+    expect(screen.getByText('1 photo')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('tab', { name: `${t('review.tab_needs_label')} 4` }))
+    expect(await screen.findByRole('link', { name: /Spotted Deer/ })).toHaveAttribute('href', '/review/7')
+    await userEvent.click(screen.getByRole('tab', { name: `${t('review.tab_decided')} 9` }))
+    expect(await screen.findByText(t('review.empty_decided'))).toBeInTheDocument()
+    expect(b.paths()).toContain('/api/queue/counts')
+  })
+
+  it('leaves out what the server did not send: no counts, no restricted line, no photo count', async () => {
+    mockBackend({ ...base([row(1)]), 'GET /api/queue/counts': () => json(200, { ...COUNTS, restricted_waiting: null }) })
+    renderApp(['/review'])
+    await screen.findByText('Spotted Deer')
+    expect(screen.queryByText(/Waiting for a role that may open restricted photos/)).toBeNull()
+    expect(screen.queryByText(/\d+ photos?$/)).toBeNull()
+  })
+})
+
+describe('new event fields', () => {
+  const model = { name: 'sp-net', version: '2', is_mock: false }
+
+  it('shows "All frames agree", the model beside the score (mock labelled) and "Visit N of M"', async () => {
+    mockBackend({ ...base(), ...ev(event(1, { frames_agree: true, visit_number: 3, visit_total: 12,
+      suggestions: [{ id: 1, rank: 1, score: 0.98, label: label('chital', 'Spotted Deer'), model: { ...model, is_mock: true } }] })) })
+    renderApp(['/review/1'])
+    await decision()
+    expect(screen.getByText(t('review.frames_agree'))).toBeInTheDocument()
+    expect(screen.getByText('Visit 3 of 12')).toBeInTheDocument()
+    expect(screen.getByText(/sp-net 2 \(mock model\)/)).toBeInTheDocument()
+  })
+
+  it('a real model is named without "mock"; absent or false fields show nothing', async () => {
+    mockBackend({ ...base(), ...ev(event(1, { frames_agree: false, visit_number: null, visit_total: null,
+      suggestions: [{ id: 1, rank: 1, score: 0.98, label: label('chital', 'Spotted Deer'), model }] })),
+      ...ev(event(2)) })
+    const first = renderApp(['/review/1'])
+    await decision()
+    expect(screen.getByText(/sp-net 2/)).not.toHaveTextContent(/mock/i)
+    expect(screen.queryByText(t('review.frames_agree'))).toBeNull()
+    expect(screen.queryByText(/Visit \d+ of/)).toBeNull()
+    first.unmount()
+    renderApp(['/review/2'])
+    await decision()
+    expect(screen.queryByText(t('review.frames_agree'))).toBeNull()
+    expect(screen.queryByText(/sp-net|mock model/)).toBeNull()
+  })
+})
+
+describe('the decision form', () => {
+  it('without permission: a plain sentence, no buttons, no shortcuts, nothing is sent', async () => {
+    const b = mockBackend({ ...base(), ...ev(event(1, { can_decide: false, standing: { id: 5, action: 'accept', labels: ['Gaur'] } })) })
+    renderApp(['/review/1'])
+    expect(await screen.findByText(t('review.cannot_decide'))).toBeInTheDocument()
+    for (const name of ['accept', 'change', 'nothing_there', 'set_aside'] as const) {
+      expect(screen.queryByRole('button', { name: new RegExp(t(`review.${name}`)) })).toBeNull()
+    }
+    expect(screen.queryByRole('textbox', { name: t('review.note_label') })).toBeNull()
+    expect(screen.getByRole('button', { name: new RegExp(t('review.undo')) })).toBeDisabled()
+    await userEvent.keyboard('es')
+    await userEvent.keyboard('u')
+    expect(b.fetch.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'POST')).toBe(false)
+  })
+
+  it('a decision refused with 404 says the event is not available to the person', async () => {
+    mockBackend({ ...base(), ...ev(event(1)), 'POST /api/events/1/decision': () => refusal(404, 'event not found') })
+    renderApp(['/review/1'])
+    await decision()
+    await userEvent.keyboard('e')
+    expect(await screen.findByText(t('review.err_not_available'))).toBeInTheDocument()
+    expect(screen.queryByText(t('review.event_unknown'))).toBeNull()
+    expect(currentPath()).toBe('/review/1')
+  })
+
+  it('sends the note with the decision and shows the note of the standing decision', async () => {
+    const sent: unknown[] = []
+    mockBackend({ ...base(), ...ev(event(1)), 'POST /api/events/1/decision': saved(sent) })
+    const first = renderApp(['/review/1'])
+    await decision()
+    await userEvent.type(screen.getByRole('textbox', { name: t('review.note_label') }), '  two calves  ')
+    await userEvent.keyboard('{Tab}') // out of the field: shortcuts work again
+    await userEvent.click(screen.getByRole('button', { name: new RegExp(t('review.nothing_there')) }))
+    await waitFor(() => expect(sent).toEqual([{ kind: 'empty', labels: [], wrong_ids: [], expected_action_id: null, note: 'two calves' }]))
+    first.unmount()
+    mockBackend({ ...base(), ...ev(event(1, { standing: { id: 33, action: 'accept', labels: ['Gaur'], note: 'two calves' } })) })
+    renderApp(['/review/1'])
+    expect(await screen.findByText(t('review.standing_note', { note: 'two calves' }))).toBeInTheDocument()
+  })
+})
+
+describe('history', () => {
+  it('lists what was done, oldest first, with notes, undone marks and second reviews', async () => {
+    mockBackend({ ...base(), ...ev(event(1)),
+      'GET /api/events/1/history': () => json(200, { items: [
+        { id: 4, kind: 'correct', at: '2026-12-20T05:00:00Z', by: 'Asha', labels: ['Gaur'], rejected: ['Sambar'], note: 'by the water', undone: true, undoes_id: null },
+        { id: 5, kind: 'undo', at: '2026-12-20T05:05:00Z', by: 'Ravi', labels: [], rejected: [], note: null, undone: false, undoes_id: 4 },
+        { id: 2, kind: 'second_review', at: '2026-12-20T06:00:00Z', by: 'Mina', labels: ['Gaur'], rejected: [], note: null, undone: false, undoes_id: null, agrees: true },
+      ] }) })
+    renderApp(['/review/1'])
+    const list = within(await screen.findByRole('region', { name: t('review.history_title') })).getAllByRole('listitem')
+    expect(list).toHaveLength(3)
+    expect(list[0]).toHaveTextContent(t('review.history_correct'))
+    expect(list[0]).toHaveTextContent('Asha')
+    expect(list[0]).toHaveTextContent(t('review.history_note', { note: 'by the water' }))
+    expect(list[0]).toHaveTextContent(t('review.history_rejected', { names: 'Sambar' }))
+    expect(list[0]).toHaveTextContent(t('review.history_undone'))
+    expect(list[1]).toHaveTextContent(t('review.history_undo', { id: '4' }))
+    expect(list[2]).toHaveTextContent(t('review.history_agrees'))
+  })
+
+  it('an empty or refused history leaves the page as it was', async () => {
+    mockBackend({ ...base(), ...ev(event(1)), 'GET /api/events/1/history': () => refusal(404, 'event not found') })
+    renderApp(['/review/1'])
+    await decision()
+    expect(screen.queryByRole('region', { name: t('review.history_title') })).toBeNull()
+    expect(screen.getByRole('button', { name: new RegExp(t('review.accept')) })).toBeEnabled()
   })
 })
 
