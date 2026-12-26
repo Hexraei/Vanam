@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 from vanam.db.repo import audit, transaction
 from vanam.ingest.exif import read_exif_datetime_original, read_video_creation_time
 from vanam.project import Project
+from vanam.textsafe import storable
 
 _CAMERA_DT = re.compile(
     r"^(\d{4})[:\-](\d{2})[:\-](\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:[.,]\d+)?$")
@@ -70,29 +71,47 @@ def _parse_container_time(raw: str, tz: str, interpret_as: str) -> str | None:
 def _fallback(src_mtime_ns: int | None, note: str) -> CaptureTime:
     if src_mtime_ns is None:
         return CaptureTime(None, "none", "unknown", None, note + "; no filesystem time either")
-    utc = datetime.fromtimestamp(src_mtime_ns / 1e9, UTC).isoformat(timespec="seconds")
+    try:
+        utc = datetime.fromtimestamp(src_mtime_ns / 1e9, UTC).isoformat(timespec="seconds")
+    except (OSError, OverflowError, ValueError):       # a damaged card can claim any file time
+        return CaptureTime(None, "none", "unknown", None,
+                           note + "; the card file's modification time is out of range")
     return CaptureTime(utc, "filesystem", "fs_fallback", utc,
                        note + "; using the card file's modification time (low quality)")
 
 
 def resolve_capture_time(path: str | Path, kind: str, src_mtime_ns: int | None, *, tz: str,
                          video_container_time: str = "utc") -> CaptureTime:
-    """Best available capture time for one stored file. Never raises for bad files."""
+    """Best available capture time for one stored file. Never raises for bad files: whatever a
+    reader or a conversion trips over becomes a fallback, with the reason in the note."""
+    try:
+        return _best_capture_time(path, kind, src_mtime_ns, tz, video_container_time)
+    except Exception as e:
+        return _fallback(src_mtime_ns, f"capture time could not be read ({type(e).__name__})")
+
+
+def _best_capture_time(path: str | Path, kind: str, src_mtime_ns: int | None, tz: str,
+                       video_container_time: str) -> CaptureTime:
     if kind == "image":
         try:
             raw = read_exif_datetime_original(path)
         except OSError as e:
-            return _fallback(src_mtime_ns, f"image unreadable for EXIF ({e})")
+            return _fallback(src_mtime_ns, f"image unreadable for EXIF ({type(e).__name__})")
         if raw is None:
             return _fallback(src_mtime_ns, "no EXIF DateTimeOriginal")
         local = parse_camera_datetime(raw)
         if local is None:
             return _fallback(src_mtime_ns, f"EXIF DateTimeOriginal unparseable: {raw!r}")
-        return CaptureTime(raw, "exif", "exif", local_to_utc_iso(local, tz), None)
+        try:
+            exif_utc = local_to_utc_iso(local, tz)
+        except (OverflowError, ValueError):            # year 1 or 9999 has no UTC equivalent
+            return _fallback(src_mtime_ns, f"EXIF DateTimeOriginal out of range: {raw!r}")
+        return CaptureTime(raw, "exif", "exif", exif_utc, None)
 
     raw = read_video_creation_time(path)
     if raw is None:
         return _fallback(src_mtime_ns, "no container creation time (or ffprobe unavailable)")
+    raw = storable(raw)
     utc = _parse_container_time(raw, tz, video_container_time)
     if utc is None:
         return _fallback(src_mtime_ns, f"container creation time unparseable: {raw!r}")

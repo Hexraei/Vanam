@@ -13,7 +13,7 @@ from typing import Any
 
 from vanam.archive.audit_sample import wilson_interval
 from vanam.datasets import reconcile_invalidations
-from vanam.db.repo import audit
+from vanam.db.repo import audit, transaction
 from vanam.project import Project
 from vanam.review import _latest_action
 from vanam.splits import event_split
@@ -30,7 +30,7 @@ def register_candidate(p: Project, *, name: str, version: str, role: str,
         raise ControlError('candidate name, version and detector/classifier role required')
     if len(weights_sha256) != 64 or any(c not in '0123456789abcdef' for c in weights_sha256):
         raise ControlError('weights SHA256 must be 64 lowercase hex characters')
-    with p.conn:
+    with transaction(p.conn):
         cur = p.conn.execute(
             "INSERT INTO candidate_model(package_name,package_version,role,weights_sha256,"
             "licence_chain_ok,status,created_at) VALUES (?,?,?,?,?,'proposed',?)",
@@ -184,7 +184,7 @@ def compare_models(p: Project, *, a: int, b: int, predictions_a: dict[int, list[
                 'predictions_a': predictions_a, 'predictions_b': predictions_b,
                 'candidate_weights_sha256': cb['weights_sha256'],
                 'baseline_weights_sha256': ca['weights_sha256']}
-    with p.conn:
+    with transaction(p.conn):
         cur = p.conn.execute(
             "INSERT INTO evaluation_result(candidate_id,compared_to_candidate_id,test_set,"
             "metrics_json,passed,evaluated_at,evaluated_by) VALUES (?,?,'frozen',?,?,?,?)",
@@ -239,7 +239,7 @@ def activate(p: Project, candidate: int, *, user_id: int, reason: str = 'manual 
                           'ORDER BY id DESC LIMIT 1', (model['role'],)).fetchone()
     if prev and evaluation['compared_to_candidate_id'] != prev[0]:
         raise ControlError('evaluation baseline is not the current active model')
-    with p.conn:
+    with transaction(p.conn):
         p.conn.execute(
             'INSERT INTO model_activation(role,candidate_id,previous_candidate_id,activated_by,'
             'activated_at,reason) VALUES (?,?,?,?,?,?)',
@@ -258,7 +258,7 @@ def rollback(p: Project, role: str, *, user_id: int) -> int:
         raise ControlError('no previous model to restore')
     previous = last['previous_candidate_id']
     # Rollback records a manual return to the retained prior package, without refitting.
-    with p.conn:
+    with transaction(p.conn):
         p.conn.execute(
             'INSERT INTO model_activation(role,candidate_id,previous_candidate_id,activated_by,'
             'activated_at,reason) VALUES (?,?,?,?,?,?)',

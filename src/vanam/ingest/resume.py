@@ -3,14 +3,20 @@
 from __future__ import annotations
 
 import os
+import sqlite3
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from vanam.db.repo import audit, transaction
 from vanam.ingest import copy
 from vanam.ingest.hash import sha256_file
+from vanam.ingest.scan import Entry
 from vanam.project import Project
 from vanam.timeutil import now_utc
+
+STORED_STATES = ("copied_verified", "duplicate")
+DONE_STATES = (*STORED_STATES, "skipped_type")
 
 
 @dataclass
@@ -76,8 +82,56 @@ def recover_originals(project: Project, actor: str, report: RecoveryReport) -> N
             report.quarantined.append(rel)
 
 
-def find_resumable_batch(project: Project, source_path: str) -> int | None:
-    row = project.conn.execute(
-        "SELECT id FROM import_batch WHERE source_path=? AND status IN ('interrupted','partial') "
-        "AND acknowledged_at IS NULL ORDER BY id DESC LIMIT 1", (source_path,)).fetchone()
-    return None if row is None else int(row[0])
+def find_resumable_batch(project: Project, source_path: str, entries: Mapping[str, Entry],
+                         volume: str | None) -> int | None:
+    """The newest unfinished, unacknowledged batch from this path that is still the same card.
+
+    A drive letter says nothing about the card in it, and cameras reuse file names, so a batch is
+    resumed only when what it finished proves the card (D-076).
+    """
+    for row in project.conn.execute(
+            "SELECT id FROM import_batch WHERE source_path=? AND status IN "
+            "('interrupted','partial') AND acknowledged_at IS NULL ORDER BY id DESC",
+            (source_path,)).fetchall():
+        if same_card(project.conn, int(row["id"]), entries, volume):
+            return int(row["id"])
+    return None
+
+
+def same_card(conn: sqlite3.Connection, batch_id: int, entries: Mapping[str, Entry],
+              volume: str | None) -> bool:
+    """Is the source just scanned the card this batch was reading? The volume must not be known to
+    differ, every file recorded with a size must be there with that size and time, and at least
+    one of them must be a photo or video the batch finished: skipped files can be alike on every
+    card, and a file still waiting was never looked at."""
+    if _other_volume(conn, batch_id, volume):
+        return False
+    rows = [r for r in _recorded(conn, batch_id) if r["src_size"] is not None]
+    return (all(_unchanged(r, entries) for r in rows)
+            and any(r["state"] in STORED_STATES for r in rows))
+
+
+def same_listing(conn: sqlite3.Connection, batch_id: int, entries: Mapping[str, Entry],
+                 volume: str | None) -> bool:
+    """Does the source hold exactly the files this batch recorded, no more and no fewer? Used when
+    the same request is repeated before any photo was finished."""
+    if _other_volume(conn, batch_id, volume):
+        return False
+    rows = _recorded(conn, batch_id)
+    return len(rows) == len(entries) and all(_unchanged(r, entries) for r in rows)
+
+
+def _other_volume(conn: sqlite3.Connection, batch_id: int, volume: str | None) -> bool:
+    known = conn.execute("SELECT source_volume FROM import_batch WHERE id=?",
+                         (batch_id,)).fetchone()[0]
+    return known is not None and volume is not None and known != volume
+
+
+def _recorded(conn: sqlite3.Connection, batch_id: int) -> list[sqlite3.Row]:
+    return conn.execute("SELECT source_relpath, src_size, src_mtime_ns, state FROM ingest_file "
+                        "WHERE batch_id=?", (batch_id,)).fetchall()
+
+
+def _unchanged(row: sqlite3.Row, entries: Mapping[str, Entry]) -> bool:
+    e = entries.get(row["source_relpath"])
+    return e is not None and (e.size, e.mtime_ns) == (row["src_size"], row["src_mtime_ns"])

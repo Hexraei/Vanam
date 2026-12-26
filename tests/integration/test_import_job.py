@@ -8,6 +8,8 @@ Required properties:
 """
 from __future__ import annotations
 
+import shutil
+
 import pytest
 from fixtures.make_fixtures import build_card
 
@@ -319,3 +321,35 @@ def test_new_person_frames_are_restricted_before_anyone_reviews(proj, tmp_path):
     assert all(event_is_restricted(proj.conn, e) for e in person_events)
     ranger_ids = {q.event_id for q in queue_events(proj, role="ranger")}
     assert not ranger_ids & set(person_events)
+
+
+def test_restarted_import_never_puts_another_card_under_the_first_cards_camera(
+        proj, tmp_path, monkeypatch):
+    """The server dies mid-copy, the card is swapped, and the job is queued again at start."""
+    slot = tmp_path / "slot"
+    job_id = submit(proj, build_card(slot, seed=1, n_images=4))
+    real, calls = ingest_copy.copy_to_temp, {"n": 0}
+
+    def crash(src, tmp):
+        calls["n"] += 1
+        if calls["n"] == 3:
+            raise Killed
+        real(src, tmp)
+    with monkeypatch.context() as mp:
+        mp.setattr(ingest_copy, "copy_to_temp", crash)
+        with pytest.raises(Killed):
+            jobs.run_next(proj, actor="t")
+    shutil.move(slot, tmp_path / "first")
+    build_card(slot, seed=9, n_images=4)
+    jobs.recover_jobs(proj, actor="t")
+    jobs.run_next(proj, actor="t")
+    view = jobs.job_view(proj, job_id)
+    assert view["state"] == "failed" and "start a new import" in view["error"]
+    assert one(proj, "SELECT count(*) FROM import_batch") == 1
+
+    shutil.rmtree(slot)
+    shutil.move(tmp_path / "first", slot)            # the first card goes back in: Retry works
+    jobs.retry_job(proj, job_id, actor="t")
+    jobs.run_next(proj, actor="t")
+    assert jobs.job_view(proj, job_id)["state"] == "done"
+    assert one(proj, "SELECT count(*) FROM import_batch") == 1

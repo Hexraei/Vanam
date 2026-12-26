@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from vanam.db.repo import audit
+from vanam.db.repo import audit, transaction
 from vanam.project import Project
 from vanam.review import _latest_action
 from vanam.splits import event_split
@@ -34,7 +34,7 @@ def invalidate_action(conn: Any, action_id: int, *, reason: str,
 def reconcile_invalidations(p: Project) -> int:
     """Append current permission/privacy invalidations. Old files stay immutable."""
     count = 0
-    with p.conn:
+    with transaction(p.conn):
         for item in p.conn.execute(
             "SELECT di.id, di.event_id FROM dataset_item di WHERE NOT EXISTS "
             "(SELECT 1 FROM dataset_item_invalidation inv WHERE inv.dataset_item_id=di.id)"
@@ -175,7 +175,7 @@ def export_dataset(p: Project, out: Path, *, user_id: int | None = None) -> Path
             "Get department permission before transferring these references or source images.\n"
             "Run vanam dataset-invalidations before using an older version. Nothing auto-deletes.\n"
             f"\nManifest SHA256: {digest}\n", encoding="utf-8")
-        with p.conn:
+        with transaction(p.conn):
             cur = p.conn.execute(
                 "INSERT INTO dataset_version(name, created_at, created_by, rules_json, "
                 "counts_json, manifest_sha256) VALUES (?, ?, ?, ?, ?, ?)",

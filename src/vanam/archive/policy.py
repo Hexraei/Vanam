@@ -32,7 +32,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import cast
 
-from vanam.db.repo import audit
+from vanam.db.repo import audit, transaction
 from vanam.project import Project
 from vanam.timeutil import now_utc
 
@@ -243,7 +243,7 @@ def apply_archive(proj: Project, *, actor: str) -> ArchivePlan:
             "auto-archive is disabled (archive.enabled = false). A range officer enables it "
             "explicitly after a local calibration exists; it is never on by default.")
     plan = plan_archive(proj)
-    with proj.conn:
+    with transaction(proj.conn):
         for eid in plan.events:
             proj.conn.execute("UPDATE event SET review_state='archived_auto' WHERE id=?",
                               (eid,))
@@ -271,7 +271,7 @@ def restore_event(proj: Project, event_id: int, *, user_id: int, actor: str) -> 
         raise ArchiveError(f"event {event_id} not found")
     if event["review_state"] != "archived_auto":
         raise ArchiveError(f"event {event_id} is not archived (state {event['review_state']})")
-    with conn:
+    with transaction(conn):
         conn.execute(
             "INSERT INTO review_action(event_id, action, user_id, at) "
             "VALUES (?, 'restore_from_archive', ?, ?)", (event_id, user_id, now_utc()))

@@ -14,6 +14,15 @@ ACK_ROLES = ("range_officer", "admin")
 NEEDS_ACK = ("partial", "interrupted")
 
 
+# Only a finished import, or an unfinished one that somebody has acknowledged, may be counted in
+# a report or an export (D-075). `b` is import_batch.
+REPORTABLE_SQL = "(b.status = 'complete' OR b.acknowledged_at IS NOT NULL)"
+# True for an event (`e`) with no capture from an import that is not reportable.
+EVENT_REPORTABLE_SQL = f"""NOT EXISTS (
+    SELECT 1 FROM event_capture ec JOIN capture c ON c.id = ec.capture_id
+    JOIN import_batch b ON b.id = c.batch_id WHERE ec.event_id = e.id AND NOT {REPORTABLE_SQL})"""
+
+
 class BatchError(Exception):
     pass
 
@@ -51,6 +60,28 @@ def list_batches(conn: sqlite3.Connection) -> list[BatchSummary]:
             counts=counts, acknowledged_by=b["ack_name"],
             second_copy=second_copy_status(conn, b["id"])))
     return out
+
+
+def report_notes(conn: sqlite3.Connection, grouping_run_id: int) -> list[str]:
+    """What a report must say about imports that did not finish."""
+    notes = []
+    for b in conn.execute(
+            f"""SELECT b.id, b.status, b.source_label, {REPORTABLE_SQL} AS counted,
+                   (SELECT count(DISTINCT e.id) FROM event e
+                    JOIN event_capture ec ON ec.event_id = e.id
+                    JOIN capture c ON c.id = ec.capture_id
+                    WHERE c.batch_id = b.id AND e.grouping_run_id = ?) AS events
+                FROM import_batch b WHERE b.status <> 'complete' ORDER BY b.id""",
+            (grouping_run_id,)):
+        name = f"import {b['id']}" + (f" ({b['source_label']})" if b["source_label"] else "")
+        if b["counted"]:
+            notes.append(f"{name} was acknowledged as {b['status']}: it is counted, but some of "
+                         "its files were never imported")
+        else:
+            notes.append(f"{name} is {b['status']} and not acknowledged: {b['events']} event(s) "
+                         "with its photos are left out. Finish the import, or a range officer or "
+                         f"admin can acknowledge it (vanam batch ack {b['id']} --user <name>)")
+    return notes
 
 
 def acknowledge_batch(project: Project, batch_id: int, user_id: int, actor: str,

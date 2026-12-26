@@ -185,19 +185,24 @@ def _step_copy(project: Project, job_id: int, params: dict, progress: dict, acto
             last[0] = now
             _step(project, job_id, progress, "copy", "running", done=done, total=total)
 
+    def started(batch: int) -> None:
+        # Known before the first copy, so a run repeated after a crash can tell its own card.
+        progress["batch_id"] = batch
+        with transaction(conn):
+            conn.execute("UPDATE job SET batch_id=?, progress_json=? WHERE id=?",
+                         (batch, json.dumps(progress), job_id))
+
     _step(project, job_id, progress, "copy", "running")
     try:
         result = ingest(project, params["source"], camera=params["camera"], label=params["label"],
-                        actor=actor, record_job=False, progress=report)
+                        actor=actor, record_job=False, progress=report, on_batch=started,
+                        expect_batch=batch_id)
     except IngestError as e:
         if isinstance(e.__cause__, LockedError):
             _step(project, job_id, progress, "copy", "pending")
             raise _Waiting("Waiting for another import to finish.") from e
         _step(project, job_id, progress, "copy", "failed")
         raise _Failed(f"The import could not start: {e}") from e
-    progress["batch_id"] = result.batch_id
-    with transaction(conn):
-        conn.execute("UPDATE job SET batch_id=? WHERE id=?", (result.batch_id, job_id))
     total = sum(result.counts.values())
     problems = total - sum(result.counts.get(s, 0) for s in DONE_STATES)
     _step(project, job_id, progress, "copy", "problem" if problems else "done",

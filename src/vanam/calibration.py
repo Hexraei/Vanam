@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from vanam.archive.audit_sample import wilson_interval
-from vanam.db.repo import audit
+from vanam.db.repo import audit, transaction
 from vanam.project import Project
 from vanam.timeutil import now_utc
 
@@ -104,7 +104,7 @@ def calibrate(p: Project, labels: list[dict[str, Any]], *, run_id: int,
     with out.open("x", encoding="utf-8") as stream:
         json.dump(data, stream, sort_keys=True, indent=2)
         stream.write("\n")
-    with p.conn:
+    with transaction(p.conn):
         audit(p.conn, f"user:{user['name']}", "calibration_approved", "model_run", run_id,
               after={"path": str(out), "sample_sha256": sample_sha,
                      "threshold": threshold, "ci95": ci})

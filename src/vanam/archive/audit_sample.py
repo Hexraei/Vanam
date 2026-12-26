@@ -13,7 +13,7 @@ import random
 import sqlite3
 from dataclasses import dataclass, field
 
-from vanam.db.repo import audit
+from vanam.db.repo import audit, transaction
 from vanam.project import Project
 
 AUDIT_RESULTS = ("empty_confirmed", "animal_found", "person_found", "vehicle_found")
@@ -39,7 +39,7 @@ def draw_sample(proj: Project, *, size: int | None = None, seed: int | None = No
     rng = random.Random(seed)
     rng.shuffle(ids)
     picked = ids[:size]
-    with proj.conn:
+    with transaction(proj.conn):
         for did in picked:
             proj.conn.execute("UPDATE archive_decision SET audit_sampled=1 WHERE id=?", (did,))
         audit(proj.conn, actor, "audit_sample_drawn", "archive_decision", None,
@@ -56,7 +56,7 @@ def record_result(proj: Project, decision_id: int, result: str, *, user_id: int,
         (decision_id,)).fetchone()
     if row is None:
         raise AuditError(f"archive_decision {decision_id} not found or not in the sample")
-    with proj.conn:
+    with transaction(proj.conn):
         proj.conn.execute(
             "UPDATE archive_decision SET audit_result=?, audited_by=? WHERE id=?",
             (result, user_id, decision_id))

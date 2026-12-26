@@ -15,6 +15,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from vanam.db.repo import audit, transaction
 from vanam.models.registry import ModelUnavailable
 from vanam.project import Project
 from vanam.timeutil import now_utc
@@ -115,7 +116,7 @@ def generate_predictions(p: Project, candidate_id: int, *, user_id: int,
                "predictions": {str(k): v for k, v in sorted(predictions.items())}}
     pred_sha = hashlib.sha256(
         json.dumps(payload["predictions"], sort_keys=True).encode()).hexdigest()
-    with p.conn:
+    with transaction(p.conn):
         cur = p.conn.execute(
             "INSERT INTO model_run(started_at, finished_at, adapter, detector_json, "
             "classifier_json, params_json, hardware_json, is_mock) "
@@ -140,7 +141,6 @@ def generate_predictions(p: Project, candidate_id: int, *, user_id: int,
              model["weights_sha256"], truth_sha, json.dumps(payload, sort_keys=True),
              pred_sha, run_id))
         assert cur.lastrowid is not None
-        from vanam.db.repo import audit
         audit(p.conn, f"user:{user_id}", "predictions_generated", "prediction_set",
               cur.lastrowid, after={"candidate_id": candidate_id, "events": len(predictions),
                                     "errors": errors, "truth_sha256": truth_sha})
