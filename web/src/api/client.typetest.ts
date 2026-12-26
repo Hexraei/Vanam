@@ -3,7 +3,7 @@
 // loosened, the unused directive makes tsc fail.
 import { api } from './client'
 import type { paths as Server } from './schema'
-import type { GetRoutes, HomeOut, LoginOut, Notice, PendingRoute, PostRoutes } from './types'
+import type { GetRoutes, HomeOut, LoginOut, Notice, PostRoutes } from './types'
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
 /** `exactly<Want>()(value, true)` compiles only when the value's type is exactly Want. */
@@ -21,10 +21,8 @@ type Fits<P extends keyof PostRoutes & keyof Server> =
   [OurBody<P>] extends [ServerBody<P>] ? Equal<keyof OurBody<P>, keyof ServerBody<P>> : false
 
 export function table() {
-  isTrue<[Exclude<keyof GetRoutes, ServerWith<'get'> | PendingRoute>] extends [never] ? true : false>()
-  isTrue<[Exclude<keyof PostRoutes, ServerWith<'post'> | PendingRoute>] extends [never] ? true : false>()
-  // A route the server has must not stay on the pending list.
-  isTrue<[Extract<PendingRoute, keyof Server>] extends [never] ? true : false>()
+  isTrue<[Exclude<keyof GetRoutes, ServerWith<'get'>>] extends [never] ? true : false>()
+  isTrue<[Exclude<keyof PostRoutes, ServerWith<'post'>>] extends [never] ? true : false>()
   // Same fields, same types, for the routes that take a body.
   isTrue<Equal<Required<OurBody<'/api/login'>>, Required<ServerBody<'/api/login'>>>>()
   isTrue<Equal<Required<OurBody<'/api/imports'>>, Required<ServerBody<'/api/imports'>>>>()
@@ -36,6 +34,10 @@ export function table() {
   isTrue<Equal<OurBody<'/api/model-checks/candidates/{candidate_id}/activate'>,
     ServerBody<'/api/model-checks/candidates/{candidate_id}/activate'>>>()
   isTrue<Equal<OurBody<'/api/model-checks/rollback'>, ServerBody<'/api/model-checks/rollback'>>>()
+  isTrue<Equal<Required<OurBody<'/api/import/batches/{batch_id}/backup'>>,
+    Required<ServerBody<'/api/import/batches/{batch_id}/backup'>>>>()
+  isTrue<Equal<Required<OurBody<'/api/import/batches/{batch_id}/acknowledge'>>,
+    Required<ServerBody<'/api/import/batches/{batch_id}/acknowledge'>>>>()
 }
 
 export async function responses() {

@@ -2,11 +2,10 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { join } from 'node:path'
 import { test, expect, type Page } from '@playwright/test'
 import { repo } from './fixture'
-import { mockPending } from './pending'
 
 // Offline end-to-end checks of the Import flow against the REAL `vanam serve`, its import worker,
 // the mock models and the TEST-ONLY cards of tests/fixtures/make_app_project.py. Each test imports
-// a card of its own, so the order of the tests does not matter. TODO-B marks what is still mocked.
+// a card of its own, so the order of the tests does not matter.
 
 const port = () => process.env.E2E_PORT as string
 const origin = () => `http://127.0.0.1:${port()}`
@@ -29,7 +28,6 @@ function expectClean(w: Watch) {
 
 async function signIn(page: Page, name = process.env.E2E_USER as string,
   pw = process.env.E2E_PASSWORD as string) {
-  await mockPending(page)
   await page.goto(`${origin()}/`)
   await page.getByLabel('Username').fill(name)
   await page.getByLabel('Password').fill(pw)
@@ -86,7 +84,7 @@ async function holdLocked(file: string) {
 test.describe('import', () => {
   test.use({ viewport: { width: 1366, height: 768 } })
 
-  test('imports a card and claims a match, but nothing about a second copy it does not know', async ({ page }) => {
+  test('imports a card and claims a match, and says there is no verified second copy yet', async ({ page }) => {
     const w = watch(page)
     await openImport(page)
     await expect(page.getByRole('heading', { name: 'Import SD card' })).toBeVisible()
@@ -97,8 +95,8 @@ test.describe('import', () => {
     await expect(matches(page)).toBeVisible({ timeout: 60_000 })
     await shot(page, '2-verified')
     await expect(page.getByText('6 files were copied and checked against the original.')).toBeVisible()
-    await expect(page.getByText('Whether there is a second copy is not shown here yet.')).toBeVisible()
-    await expect(page.getByText(/second copy: |accura|fast|saving|\bsafe\b/i)).toHaveCount(0)
+    await expect(page.getByText('No verified second copy')).toBeVisible()
+    await expect(page.getByText(/accura|fast|saving|\bsafe\b/i)).toHaveCount(0)
 
     await page.getByRole('button', { name: 'Import another card' }).click()
     await page.getByRole('link', { name: /^Open the import from/ }).first().click()
@@ -187,6 +185,99 @@ test.describe('import', () => {
     // The only errors allowed are the 401s that ended the session.
     expect(w.failed).toEqual([])
     expect(w.errors.filter((e) => !/401|Unauthorized/.test(e))).toEqual([])
+  })
+
+  test('Stop during the copy ends it as stopped, and Retry import carries on', async ({ page }) => {
+    test.setTimeout(240_000)
+    const w = watch(page)
+    await openImport(page)
+    await startImport(page, 'card-stop')
+    await expect(page.getByRole('heading', { name: 'Copying files' })).toBeVisible()
+    await expect(progress(page)).toBeVisible()
+    await page.getByRole('button', { name: 'Stop', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Stopped before finishing' })).toBeVisible({ timeout: 60_000 })
+    await expect(page.getByText('The import was stopped. Files already copied and checked are kept.')).toBeVisible()
+    await expect(matches(page)).toHaveCount(0)
+    await shot(page, '9-stopped')
+    await page.getByRole('button', { name: 'Retry import' }).click()
+    await expect(matches(page)).toBeVisible({ timeout: 180_000 })
+    expectClean(w)
+  })
+
+  test('Re-check copies reads every stored file again and shows its result', async ({ page }) => {
+    const w = watch(page)
+    await openImport(page)
+    await startImport(page, 'card-recheck')
+    await expect(matches(page)).toBeVisible({ timeout: 60_000 })
+    await page.getByRole('button', { name: 'Re-check copies' }).click()
+    await expect(page.getByText(/Last re-check: 6 files checked, no problems found/)).toBeVisible({ timeout: 60_000 })
+    await expect(matches(page)).toBeVisible()
+    await shot(page, '10-rechecked')
+    expectClean(w)
+  })
+
+  test('a second copy goes to a folder from backup_roots, and only to one the server offers', async ({ page }) => {
+    const w = watch(page)
+    await openImport(page)
+    await startImport(page, 'card-backup')
+    await expect(matches(page)).toBeVisible({ timeout: 60_000 })
+    await expect(page.getByText('No verified second copy')).toBeVisible()
+    const pick = page.getByLabel('Second copy disk')
+    // The root and its folder are offered; nothing else, and no path is typed.
+    expect(await pick.locator('option').allTextContents()).toEqual(
+      expect.arrayContaining([expect.stringContaining('second-disk')]))
+    await pick.selectOption({ label: (await pick.locator('option').allTextContents())
+      .find((o) => o.startsWith('second-disk')) as string })
+    await page.getByRole('button', { name: 'Make a second copy' }).click()
+    await expect(page.getByText('Verified second copy: 6 of 6 files')).toBeVisible({ timeout: 60_000 })
+    await expect(page.getByLabel('Second copy disk')).toHaveCount(0)
+    await shot(page, '11-second-copy')
+    expectClean(w)
+  })
+
+  test('only a range officer can acknowledge a partial import, and the server records it', async ({ page, browser }) => {
+    test.setTimeout(120_000)
+    const w = watch(page)
+    const locked = join(process.env.E2E_CARDS as string, 'card-ack', 'DCIM', '100MEDIA', 'IMG_0003.JPG')
+    const release = await holdLocked(locked)
+    try {
+      await openImport(page, process.env.E2E_RANGER_USER, process.env.E2E_RANGER_PASSWORD)
+      await startImport(page, 'card-ack')
+      await expect(page.getByRole('heading', { name: /IMG_0003\.JPG could not be (read from the card|copied)/ }))
+        .toBeVisible({ timeout: 60_000 })
+      // A ranger is not offered the form.
+      await expect(page.getByRole('button', { name: 'Acknowledge', exact: true })).toHaveCount(0)
+      await expect(page.getByLabel('Reason')).toHaveCount(0)
+      const url = page.url()
+      await page.getByRole('button', { name: 'Close' }).click()
+      await page.getByRole('link', { name: /^Open the import from/ }).first().click()
+      const jobUrl = page.url()
+      expect(jobUrl).not.toBe(url)
+      expectClean(w)
+
+      const other = await browser.newContext({ viewport: { width: 1366, height: 768 } })
+      const tab = await other.newPage()
+      const w2 = watch(tab)
+      await signIn(tab, process.env.E2E_OFFICER_USER, process.env.E2E_OFFICER_PASSWORD)
+      await tab.goto(jobUrl)
+      await expect(tab.getByRole('heading', { name: /IMG_0003\.JPG could not be (read from the card|copied)/ })).toBeVisible()
+      const ack = tab.getByRole('button', { name: 'Acknowledge', exact: true })
+      await expect(ack).toBeDisabled()
+      await tab.getByLabel('Reason').fill('Card was damaged in the field; originals kept.')
+      await ack.click()
+      await expect(tab.getByText('Acknowledged', { exact: true })).toBeVisible()
+      await shot(tab, '12-acknowledged')
+      // Asking again: the server no longer says that anything waits for an acknowledgement.
+      await tab.reload()
+      await expect(tab.getByRole('heading', { name: /IMG_0003\.JPG could not be/ })).toBeVisible()
+      await expect(tab.getByRole('button', { name: 'Acknowledge', exact: true })).toHaveCount(0)
+      // A reload cancels the images still loading; that is the only failure allowed here.
+      expect(w2.failed.filter((f) => !f.includes('net::ERR_ABORTED'))).toEqual([])
+      expect(w2.errors).toEqual([])
+      await other.close()
+    } finally {
+      release()
+    }
   })
 
   test('a protection user is told why there is no import, and no import data is asked for', async ({ page }) => {

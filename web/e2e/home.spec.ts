@@ -1,10 +1,8 @@
 import { request as httpRequest } from 'node:http'
 import { test, expect, type Page } from '@playwright/test'
-import { mockPending } from './pending'
 
 // Offline end-to-end checks against `vanam serve` and the TEST-ONLY fixture project
 // (tests/fixtures/make_app_project.py). Nothing here touches the network beyond 127.0.0.1.
-// TODO-B: the numbers on Home come from e2e/pending.ts until the server has /api/home.
 
 const port = () => process.env.E2E_PORT as string
 const origin = () => `http://127.0.0.1:${port()}`
@@ -39,7 +37,6 @@ function raw(method: string, path: string, headers: Record<string, string>, body
 }
 
 async function signIn(page: Page, name = user(), pw = password()) {
-  await mockPending(page)
   await page.goto(`${origin()}/`)
   await page.getByLabel('Username').fill(name)
   await page.getByLabel('Password').fill(pw)
@@ -116,10 +113,26 @@ test.describe('Home', () => {
     await openHome(page)
     await expect(page.getByText('Detection events', { exact: true }).first()).toBeVisible()
     await expect(page.getByText(/^Animals$/i)).toHaveCount(0)
-    await expect(page.getByRole('rowheader', { name: /Asian Elephant/ })).toBeVisible()
-    await expect(page.getByText('Estimated time').first()).toBeVisible()
-    await expect(page.getByText('1 event has no usable time')).toBeVisible()
-    await expect(page.getByText('5 / 5')).toBeVisible()
+    // The demo project: one camera, two mock events on its card. The real server counted them.
+    await expect(page.getByRole('rowheader', { name: /chital/i })).toBeVisible()
+    await expect(page.getByText('1 / 1')).toBeVisible()
+    await expect(page.getByText('1 event has no usable time')).toHaveCount(0)
+  })
+
+  test('the notices come from the server: mock models, and files with no verified copy', async ({ page }) => {
+    await openHome(page)
+    await page.getByRole('button', { name: /^Notices/ }).click()
+    const list = page.getByRole('dialog', { name: 'Notices' })
+    await expect(list.getByText('The latest analysis used mock models.', { exact: false })).toBeVisible()
+    await expect(list.getByText(/photo or video files? (has|have) no verified backup copy/)).toBeVisible()
+  })
+
+  test('a week with no photos is asked for, and answered, by the real server', async ({ page }) => {
+    await openHome(page)
+    const asked = page.waitForResponse((r) => r.url().includes('/api/home?week='))
+    await page.getByRole('button', { name: 'Previous week' }).click()
+    expect((await asked).status()).toBe(200)
+    await expect(page.getByRole('heading', { name: /Overview for/ })).toBeVisible()
   })
 
   test('the session cookie is HttpOnly, SameSite=Strict and hidden from scripts', async ({ page, context }) => {
@@ -179,7 +192,7 @@ test.describe('Home', () => {
       await page.setViewportSize({ width, height: 900 })
       await openHome(page)
       const rows = page.locator('.species tbody tr')
-      expect(await rows.count()).toBeGreaterThan(2)
+      expect(await rows.count()).toBeGreaterThan(0)
       for (const row of await rows.all()) {
         const tile = (await row.locator('.paw-tile').boundingBox())!
         const name = (await row.locator('.species__label').boundingBox())!

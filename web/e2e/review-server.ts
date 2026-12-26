@@ -1,6 +1,5 @@
 import { expect, type APIRequestContext, type Page } from '@playwright/test'
 import type { DecisionBody, EventDetail, QueueRow, QueueState } from '../src/api/types'
-import { mockPending } from './pending'
 
 export type Who = '' | 'ranger_' | 'protection_' | 'officer_'
 export const origin = () => `http://127.0.0.1:${process.env.E2E_REVIEW_PORT}`
@@ -12,7 +11,6 @@ export async function fillLogin(page: Page, who: Who): Promise<void> {
   await page.getByRole('button', { name: 'Sign in' }).click()
 }
 export async function openReview(page: Page, who: Who): Promise<void> {
-  await mockPending(page)
   await page.goto(`${origin()}/review`)
   await fillLogin(page, who)
   await expect(page.getByRole('heading', { name: 'Ranger review' })).toBeVisible()

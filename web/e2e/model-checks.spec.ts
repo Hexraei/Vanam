@@ -3,7 +3,6 @@ import { dirname, join } from 'node:path'
 import { test, expect, type Page } from '@playwright/test'
 import { ACTIVE } from '../src/model-checks/fixtures'
 import { repo } from './fixture'
-import { mockPending } from './pending'
 
 // Model checks against the REAL `vanam serve`, with the TEST-ONLY records of seed_model_checks.py.
 // Only the picture of an activated model uses a mocked answer: activating needs real weights.
@@ -21,7 +20,6 @@ test.beforeAll(() => {
 })
 
 async function open(page: Page, name: string, password: string) {
-  await mockPending(page)
   await page.goto(`${origin()}/`)
   await page.getByLabel('Username').fill(name)
   await page.getByLabel('Password').fill(password)

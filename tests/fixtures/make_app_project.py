@@ -7,7 +7,9 @@ Usage: python tests/fixtures/make_app_project.py <dir> [<cards_dir>]
 *** and accepts the placeholder thresholds: nothing here is a field result.
 
 Refuses an existing project. With <cards_dir> it also builds SD-card folders and lists that
-folder in ``[app] import_roots``. Prints the credentials on stdout, one per line, label first.
+folder in ``[app] import_roots``, and an empty throwaway folder ``backup-root`` (next to it, with
+a folder ``second-disk`` inside) in ``[app] backup_roots``, for a second copy. Prints the
+credentials on stdout, one per line, label first.
 """
 
 from __future__ import annotations
@@ -26,10 +28,12 @@ USERS = {
     "": ("admin", "admin", "e2e-only-test-password-1"),
     "ranger_": ("ranger", "ranger", "e2e-only-ranger-password-1"),
     "protection_": ("protector", "protection", "e2e-only-protection-password-1"),
+    "officer_": ("officer", "range_officer", "e2e-only-officer-password-1"),
 }
 # TEST-ONLY cards of good pictures (name -> how many). One card per browser test, so that every
 # test imports a card nobody has imported before.
-CARDS = {"card-verify": 6, "card-locked": 8, "card-tabs": 400, "card-expiry": 400}
+CARDS = {"card-verify": 6, "card-locked": 8, "card-tabs": 400, "card-expiry": 400,
+         "card-stop": 400, "card-recheck": 6, "card-backup": 6, "card-ack": 8}
 # A card with damaged files, copies and files that are no photos.
 MIXED_CARD = "card-mixed"
 
@@ -52,6 +56,11 @@ def _clean_card(root: Path, seed: int, n_images: int) -> None:
             jpeg_bytes(seed * 1000 + i, when=start + timedelta(seconds=40 * i)))
 
 
+def backup_root(cards: Path) -> Path:
+    """The throwaway folder a second copy may go to: next to the cards, outside the project."""
+    return cards.parent / "backup-root"
+
+
 def _configure(root: Path, cards: Path | None) -> None:
     toml = root / "vanam.toml"
     text = toml.read_text(encoding="utf-8")
@@ -60,7 +69,10 @@ def _configure(root: Path, cards: Path | None) -> None:
             raise SystemExit(f"the project template no longer has {old!r}")
         text = text.replace(old, new, 1)
     if cards is not None:
-        text = text.replace("[app]\n", f"[app]\nimport_roots = [{json.dumps(str(cards))}]\n", 1)
+        backup = backup_root(cards)
+        text = text.replace(
+            "[app]\n", f"[app]\nimport_roots = [{json.dumps(str(cards))}]\n"
+            f"backup_roots = [{json.dumps(str(backup))}]\n", 1)
     toml.write_text(text, encoding="utf-8")
 
 
@@ -68,6 +80,8 @@ def build(root: Path, cards: Path | None = None) -> None:
     from fixtures.make_fixtures import build_card
     from vanam.analyze import analyze
     from vanam.cameras import add_camera
+    from vanam.events.fusion import fuse_events
+    from vanam.events.grouping import group_events
     from vanam.ingest.run import ingest
     from vanam.project import init_project, open_project
     from vanam.users import add_user
@@ -78,6 +92,7 @@ def build(root: Path, cards: Path | None = None) -> None:
         for seed, (name, count) in enumerate(CARDS.items(), start=1):
             _clean_card(cards / name, seed, count)
         build_card(cards / MIXED_CARD, seed=50, n_images=6)
+        (backup_root(cards) / "second-disk").mkdir(parents=True)
     _configure(root, cards)
     project = open_project(root)
     try:
@@ -89,6 +104,8 @@ def build(root: Path, cards: Path | None = None) -> None:
             _clean_card(Path(tmp) / "card", 60, 2)
             ingest(project, Path(tmp) / "card", camera="CAM-01", actor="e2e")
         analyze(project, actor="e2e")
+        # Events, so that Home has something to count.
+        fuse_events(project, group_events(project, actor="e2e").run_id)
     finally:
         project.close()
 
