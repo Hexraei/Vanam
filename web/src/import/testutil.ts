@@ -1,23 +1,34 @@
-import type { components } from '../api/schema'
-import { SESSION, json, mockBackend, type Handler } from '../test/harness'
-import { NONE, NO_BATCHES, options as makeOptions } from './fixtures'
+import type { CardsOut, ImportJob, Role } from '../api/types'
+import { EMPTY_HOME, SESSION, json, mockBackend, type Handler } from '../test/harness'
+import { CARDS } from './fixtures'
 
-type S = components['schemas']
+export const CAMERAS = [{ code: 'C01', name: 'Waterhole' }, { code: 'C02', name: null }].map((c, id) => ({
+  ...c, id, lat: null, lon: null, band: 'none' as const, last_photo_local: null, time_quality: null,
+}))
 
-/** A backend for the Import page; each piece may be a value or a function (for sequences). */
+/** A backend for the Import page. `jobs` may be a function, for imports that move on between polls. */
 export function importBackend(opts: {
-  options?: S['ImportOptions'] | (() => S['ImportOptions'])
-  current?: S['ImportStatus'] | (() => S['ImportStatus'])
-  batches?: S['BatchesOut']
+  role?: Role
+  cards?: CardsOut
+  jobs?: ImportJob[] | (() => ImportJob[])
   extra?: Record<string, Handler>
 } = {}) {
-  const pick = <T,>(v: T | (() => T)): T => (typeof v === 'function' ? (v as () => T)() : v)
-  return mockBackend({
-    'GET /api/session': () => json(200, SESSION),
-    'GET /api/import/options': () => json(200, pick(opts.options ?? makeOptions())),
-    'GET /api/import/current': () => json(200, pick(opts.current ?? NONE)),
-    'GET /api/import/batches': () => json(200, opts.batches ?? NO_BATCHES),
-    ...opts.extra,
-  })
+  const jobs = () => (typeof opts.jobs === 'function' ? opts.jobs() : opts.jobs ?? [])
+  const routes: Record<string, Handler> = {
+    'GET /api/status': () => json(200, { ...SESSION, user: { ...SESSION.user, role: opts.role ?? 'ranger' } }),
+    'GET /api/home': () => json(200, { ...EMPTY_HOME, cameras: CAMERAS }),
+    'GET /api/imports/cards': () => json(200, opts.cards ?? CARDS),
+    'GET /api/imports': () => json(200, { jobs: jobs() }),
+  }
+  for (const id of [5, 6, 7, 8]) {
+    routes[`GET /api/imports/${id}`] = () => {
+      const found = jobs().find((j) => j.id === id)
+      return found ? json(200, found) : json(404, { detail: 'no such import' })
+    }
+  }
+  return mockBackend({ ...routes, ...opts.extra })
 }
 export const bodyOf = (init: RequestInit | undefined): unknown => JSON.parse(String(init?.body))
+export const posts = (b: ReturnType<typeof mockBackend>): Array<{ path: string; init: RequestInit }> =>
+  b.fetch.mock.calls.filter((c) => (c[1] as RequestInit | undefined)?.method === 'POST')
+    .map((c) => ({ path: String(c[0]), init: c[1] as RequestInit }))

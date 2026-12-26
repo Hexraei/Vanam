@@ -1,110 +1,73 @@
 import { useEffect, useRef } from 'react'
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { ApiError, api } from '../api/client'
-import type { components } from '../api/schema'
+import { ApiError, api, isSessionLost } from '../api/client'
+import type { ImportBody, ImportJob, ImportStep, Role, StepName } from '../api/types'
 import type { CopyKey } from '../i18n'
 
-type S = components['schemas']
-export type ImportOptions = S['ImportOptions']
-export type ImportStatus = S['ImportStatus']
-export type ImportState = ImportStatus['status']
-export type BatchesOut = S['BatchesOut']
-export type BatchRow = S['BatchRow']
-export type SourceOut = S['SourceOut']
-export type Problem = S['Problem']
-export type ProblemState = Problem['state']
-export type SecondCopy = S['SecondCopy']
-export type StartIn = S['StartIn']
-export type StartOut = Awaited<ReturnType<typeof startImportCall>>
-const startImportCall = (body: StartIn) => api.post('/api/import', body)
+// --- who may do what (the server checks again; this only decides what to show) ---
+export const canImport = (role: Role): boolean => role !== 'protection'
+export const canAcknowledge = (role: Role): boolean => role === 'range_officer' || role === 'admin'
 
+// --- reading ---
 export const POLL_MS = 1000
 export const importKeys = {
   all: ['import'] as const,
-  batch: (id: number) => ['import', 'batch', id] as const,
-  options: ['import', 'options'] as const,
-  current: ['import', 'current'] as const,
-  batches: ['import', 'batches'] as const,
+  cards: ['import', 'cards'] as const,
+  jobs: ['import', 'jobs'] as const,
+  job: (id: number) => ['import', 'job', id] as const,
 }
 
-/** States after which nothing more happens on its own; polling stops. */
-export const TERMINAL: ReadonlyArray<ImportState> = ['none', 'complete', 'partial', 'interrupted', 'failed']
+export const isActive = (j: ImportJob): boolean => j.state === 'queued' || j.state === 'running'
+/** Something will still change by itself: the import, or a second copy or re-check of it. */
+const isMoving = (j: ImportJob | undefined): boolean => j !== undefined && (isActive(j) || Boolean(j.activity))
 
-export function useImportOptions() {
-  return useQuery({ queryKey: importKeys.options, queryFn: () => api.get('/api/import/options'), staleTime: 0 })
+/** The cards the server offers. Nothing else can be imported from here: no path is ever typed. */
+export function useCards(enabled = true) {
+  return useQuery({ queryKey: importKeys.cards, queryFn: () => api.get('/api/imports/cards'), staleTime: 0, enabled })
 }
 
-/** True when `s` has nothing more to do on its own. */
-export const isTerminal = (s: ImportStatus | undefined): boolean => s !== undefined && TERMINAL.includes(s.status)
-
-/** What a just-started import is waiting for: the id the server returned and the status seen at that moment. */
-export interface Awaiting {
-  batchId: number | null
-  baseline: ImportStatus | undefined
+/** The latest imports, newest first. Not polled: the server builds every entry on each request. */
+export function useJobs(enabled = true) {
+  return useQuery({
+    queryKey: importKeys.jobs, queryFn: () => api.get('/api/imports').then((r) => r.jobs), staleTime: 0, enabled,
+  })
 }
 
-/** True when `s` is the finished result of the import described by `a` (not an older one). */
-export function isMine(a: Awaiting, s: ImportStatus | undefined): boolean {
-  if (!s || s.status === 'none' || s.status === 'running' || s.batch_id === null) return false
-  const base = a.baseline
-  const sameAsBase = base !== undefined && base.batch_id === s.batch_id && base.status === s.status
-    && base.finished_at === s.finished_at && base.done === s.done
-  if (sameAsBase) return false
-  return a.batchId !== null ? s.batch_id === a.batchId : base?.batch_id !== s.batch_id
+/** Puts a job the server just sent where the page looks for it. */
+export function rememberJob(queryClient: QueryClient, job: ImportJob): void {
+  queryClient.setQueryData<ImportJob>(importKeys.job(job.id), job)
+  queryClient.setQueryData<ImportJob[]>(importKeys.jobs, (list) => list === undefined ? list
+    : list.some((j) => j.id === job.id) ? list.map((j) => (j.id === job.id ? job : j)) : [job, ...list])
 }
 
-/**
- * The running or latest import. Polls every second only while it is running, or while a import
- * just started has not shown its result yet: a terminal state, a 401 (the session ended) or an
- * idle page makes no further requests, and focus never refetches.
- */
-export function useImportCurrent(awaiting: Awaiting | null = null) {
+/** One import. Polls each second only while something is going on; a lost session ends the polling. */
+export function useJob(id: number | null) {
   const queryClient = useQueryClient()
   const query = useQuery({
-    queryKey: importKeys.current,
-    queryFn: () => api.get('/api/import/current'),
-    refetchOnWindowFocus: false,
-    refetchInterval: (q) => {
-      if (q.state.error instanceof ApiError && q.state.error.status === 401) return false
-      if (q.state.data?.status === 'running') return POLL_MS
-      return awaiting !== null && !isMine(awaiting, q.state.data) ? POLL_MS : false
-    },
+    queryKey: importKeys.job(id ?? -1),
+    enabled: id !== null,
+    queryFn: () => api.get('/api/imports/{job_id}', { params: { job_id: id as number } }),
+    staleTime: 0,
+    refetchInterval: (q) => (!isSessionLost(q.state.error) && isMoving(q.state.data) ? POLL_MS : false),
   })
-  const status = query.data?.status
-  const previous = useRef<ImportState | undefined>(undefined)
+  const job = query.data
+  const wasMoving = useRef(false)
   useEffect(() => {
-    // A run that just ended (also one that went from none to done between two polls) changes the
-    // history, the options, and the notices.
-    if (previous.current !== undefined && previous.current !== status && status !== undefined && status !== 'running') {
-      void queryClient.invalidateQueries({ queryKey: importKeys.batches })
-      void queryClient.invalidateQueries({ queryKey: importKeys.options })
-      void queryClient.invalidateQueries({ queryKey: ['session'] })
-      void queryClient.invalidateQueries({ queryKey: ['notices'] })
+    if (job === undefined) return
+    const moving = isMoving(job)
+    if (wasMoving.current && !moving) {
+      // It just ended. The list may still say "running"; the page must not go back to that.
+      rememberJob(queryClient, job)
+      for (const key of [importKeys.jobs, ['session'], ['notices'], ['home']]) {
+        void queryClient.invalidateQueries({ queryKey: key })
+      }
     }
-    previous.current = status
-  }, [status, queryClient])
+    wasMoving.current = moving
+  }, [job, queryClient])
   return query
 }
 
-/** One batch by id. Polls only while that batch is running. */
-export function useImportBatch(id: number | null, awaiting: Awaiting | null = null) {
-  return useQuery({
-    queryKey: importKeys.batch(id ?? -1),
-    enabled: id !== null,
-    queryFn: () => api.get('/api/import/batches/{batch_id}', { params: { batch_id: id as number } }),
-    refetchOnWindowFocus: false,
-    refetchInterval: (q) => {
-      if (q.state.error instanceof ApiError && q.state.error.status === 401) return false
-      if (q.state.data?.status === 'running') return POLL_MS
-      return awaiting !== null && !isMine(awaiting, q.state.data) ? POLL_MS : false
-    },
-  })
-}
-
-export function useBatches() {
-  return useQuery({ queryKey: importKeys.batches, queryFn: () => api.get('/api/import/batches') })
-}
-
+// --- writing ---
 /** Refetches everything on the Import page, plus what the toolbar shows. */
 function useInvalidateAll() {
   const queryClient = useQueryClient()
@@ -116,10 +79,18 @@ function useInvalidateAll() {
 }
 
 export function useStartImport() {
-  const invalidate = useInvalidateAll()
+  const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (body: StartIn) => startImportCall(body),
-    onSuccess: invalidate,
+    mutationFn: (body: ImportBody) => api.post('/api/imports', body),
+    onSuccess: (out) => rememberJob(queryClient, out.job),
+  })
+}
+
+export function useRetryImport() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (jobId: number) => api.post('/api/imports/{job_id}/retry', undefined, { params: { job_id: jobId } }),
+    onSuccess: (job) => rememberJob(queryClient, job),
   })
 }
 
@@ -127,33 +98,13 @@ export function useStopImport() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: () => api.post('/api/import/stop'),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: importKeys.current }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: importKeys.all }),
   })
 }
 
 /** Stop lost a race with the end of the task: refetch and say nothing. */
 export function isStopRace(e: unknown): boolean {
   return e instanceof ApiError && e.status === 409 && (e.code === 'nothing_running' || e.code === 'not_stoppable')
-}
-
-type Stoppable = ImportStatus & { can_stop?: boolean | null }
-/** Stop is offered only when the server says so; older servers: an import in its scanning or copying step. */
-export function canStop(s: ImportStatus): boolean {
-  const flag = (s as Stoppable).can_stop
-  if (typeof flag === 'boolean') return flag
-  return s.status === 'running' && (s.kind ?? 'import') === 'import' && (s.phase === 'scanning' || s.phase === 'copying')
-}
-
-// The second copy chosen at Start, kept per batch so Retry can send it again.
-const choiceKey = (batchId: number) => ['import-backup-choice', batchId] as const
-export function rememberBackup(queryClient: QueryClient, batchId: number | null, backupId: string | null) {
-  if (batchId === null) return
-  queryClient.setQueryDefaults(['import-backup-choice'], { gcTime: Infinity, staleTime: Infinity })
-  queryClient.setQueryData<string | null>(choiceKey(batchId), backupId)
-}
-/** undefined: never recorded in this tab; null: recorded as "no second copy". */
-export function rememberedBackup(queryClient: QueryClient, batchId: number | null): string | null | undefined {
-  return batchId === null ? undefined : queryClient.getQueryData<string | null>(choiceKey(batchId))
 }
 
 export function useRecheck() {
@@ -185,77 +136,109 @@ export function useAcknowledge() {
   })
 }
 
+// --- what a job says ---
+export type Outcome = 'queued' | 'running' | 'complete' | 'partial' | 'failed' | 'cancelled'
+/** "complete" is claimed only when the server's own summary says that no file was left behind. */
+export function outcomeOf(j: ImportJob): Outcome {
+  if (j.state !== 'done') return j.state
+  return j.summary !== null && !j.summary.partial ? 'complete' : 'partial'
+}
+export const OUTCOME_KEY: Record<Outcome, CopyKey> = {
+  queued: 'import.status_queued', running: 'import.status_running', complete: 'import.status_complete',
+  partial: 'import.status_partial', failed: 'import.status_failed', cancelled: 'import.status_interrupted',
+}
+
+export const stepOf = (j: ImportJob, name: StepName): ImportStep =>
+  j.steps.find((s) => s.name === name) ?? { name, state: 'pending' }
+
+/** Stop is offered when the server says so; while it does not say, only during the copy. */
+export const canStop = (j: ImportJob): boolean =>
+  j.can_stop ?? (j.state === 'running' && stepOf(j, 'copy').state === 'running')
+
+/** Unknown counts as "yes": a partial import is never treated as reviewed without proof. */
+export const needsAcknowledgement = (j: ImportJob): boolean =>
+  j.needs_acknowledgement ?? outcomeOf(j) === 'partial'
+
+/** The source held no photo or video at all (other files may have been there). */
+export const isEmptyImport = (j: ImportJob): boolean =>
+  j.summary !== null && !j.summary.partial && j.summary.copied + j.summary.already_had + j.summary.problems === 0
+
+/** Problem files. The list is cut by the server, so the summary's own count wins when it is higher. */
+export function problemsTotal(j: ImportJob): number {
+  const counted = j.summary !== null ? j.summary.problems + j.summary.not_processed : stepOf(j, 'copy').problems ?? 0
+  return Math.max(counted, j.problems.length)
+}
+
 /** 0 for no files, never NaN, and always within 0..100. */
 export function percent(done: number, total: number): number {
   if (!Number.isFinite(done) || !Number.isFinite(total) || total <= 0) return 0
   return Math.min(100, Math.max(0, Math.round((done / total) * 100)))
 }
 
-const PROBLEM_BY_CODE: Record<string, CopyKey> = {
+const PROBLEM: Record<string, CopyKey> = {
   hash_mismatch: 'import.problem_hash_mismatch',
   copy_failed: 'import.problem_copy_failed',
   source_changed: 'import.problem_source_changed',
   source_unreadable: 'import.problem_source_unreadable',
+  not_analysed: 'import.problem_not_analysed',
   file_missing: 'import.problem_file_missing',
-  link_not_followed: 'import.problem_link_not_followed',
   original_missing: 'import.problem_original_missing',
   original_changed: 'import.problem_original_changed',
   disk_full: 'import.problem_disk_full',
   folder_unreadable: 'import.problem_folder_unreadable',
-  not_a_regular_file: 'import.problem_not_a_regular_file',
 }
-const PROBLEM_BY_STATE: Record<ProblemState, CopyKey> = {
-  hash_mismatch: 'import.problem_hash_mismatch',
-  copy_failed: 'import.problem_copy_failed',
-  source_changed: 'import.problem_source_changed',
-  source_unreadable: 'import.problem_source_unreadable',
-  skipped_type: 'import.problem_link_not_followed',
+/** The server's note is "code" or "code (ErrorType)"; anything else in it is never used or shown. */
+export function problemCode(error: string): string | null {
+  if (error === 'file no longer present on source') return 'file_missing'
+  return /^([a-z_]+)(?: \(\w+\))?$/.exec(error)?.[1] ?? null
 }
-
 /** Plain sentence for a problem file: its code if known, else its state, else a generic line. */
-export function describeProblem(code: string, state?: ProblemState): CopyKey {
-  return PROBLEM_BY_CODE[code] ?? (state ? PROBLEM_BY_STATE[state] : undefined) ?? 'import.problem_unknown'
-}
+export const describeProblem = (state: string, error = ''): CopyKey =>
+  PROBLEM[problemCode(error) ?? ''] ?? PROBLEM[state] ?? 'import.problem_unknown'
 
 const HEADLINE: Record<string, CopyKey> = {
   hash_mismatch: 'import.headline_hash_mismatch',
   copy_failed: 'import.headline_copy_failed',
   source_changed: 'import.headline_source_changed',
   source_unreadable: 'import.headline_source_unreadable',
-  skipped_type: 'import.headline_skipped_type',
-}
-const HEADLINE_BY_CODE: Record<string, CopyKey> = {
+  not_analysed: 'import.headline_not_analysed',
   original_missing: 'import.headline_original_missing',
   original_changed: 'import.headline_original_changed',
-  not_a_regular_file: 'import.headline_not_a_regular_file',
 }
-/** Headline for the first problem: its code if known, else its state, else a plain generic line. */
-export const headlineFor = (state: string, code?: string): CopyKey =>
-  (code !== undefined ? HEADLINE_BY_CODE[code] : undefined) ?? HEADLINE[state] ?? 'import.headline_other'
+export const headlineFor = (state: string, error = ''): CopyKey =>
+  HEADLINE[problemCode(error) ?? ''] ?? HEADLINE[state] ?? 'import.headline_other'
 
-/** True for batches that ended with something to review and were already acknowledged: Retry starts a new import. */
-export const isAcknowledged = (s: ImportStatus): boolean =>
-  (s.status === 'partial' || s.status === 'interrupted' || s.status === 'failed')
-  && s.batch_id !== null && !s.needs_acknowledgement
+const STATE_LABEL: Record<string, CopyKey> = {
+  copy_failed: 'import.state_copy_failed', hash_mismatch: 'import.state_hash_mismatch',
+  source_changed: 'import.state_source_changed', source_unreadable: 'import.state_source_unreadable',
+  not_analysed: 'import.state_not_analysed',
+}
+export const stateLabel = (state: string): CopyKey => STATE_LABEL[state] ?? 'import.state_other'
+
+/** Why a failed import ended, from the step that failed. The server's own text is not shown. */
+export function describeFailure(j: ImportJob): CopyKey {
+  const failed = j.steps.find((s) => s.state === 'failed')?.name
+  if (failed === 'copy') return 'import.fail_copy'
+  if (failed === 'analyse') return 'import.fail_analyse'
+  if (failed === 'group') return 'import.fail_group'
+  return 'import.fail_unexpected'
+}
 
 const API_ERROR: Record<string, CopyKey> = {
   import_running: 'import.err_import_running',
   project_busy: 'import.err_project_busy',
   nothing_running: 'import.err_nothing_running',
+  not_stoppable: 'import.err_nothing_running',
   not_acknowledgeable: 'import.err_not_acknowledgeable',
+  nothing_to_retry: 'import.err_nothing_to_retry',
   unknown_source: 'import.err_unknown_source',
   outside_allowed_roots: 'import.err_outside_allowed_roots',
-  overlaps_project: 'import.err_overlaps_project',
-  unknown_camera: 'import.err_unknown_camera',
-  import_failed: 'import.err_import_failed',
-  camera_conflict: 'import.err_camera_conflict',
+  import_off: 'import.err_import_off',
   overlaps_source: 'import.err_overlaps_source',
-  not_stoppable: 'import.err_nothing_running',
   forbidden: 'import.err_forbidden',
   not_found: 'import.err_not_found',
   network_error: 'import.err_network',
 }
-
 /** Plain message for a failed request. Never shows the server's own text. */
 export function describeApiError(e: unknown): CopyKey {
   if (!(e instanceof ApiError)) return 'import.err_unexpected'
@@ -263,34 +246,8 @@ export function describeApiError(e: unknown): CopyKey {
   if (byCode) return byCode
   if (e.status === 403) return 'import.err_forbidden'
   if (e.status === 404) return 'import.err_not_found'
-  if (e.status === 0) return 'import.err_network'
   return 'import.err_unexpected'
 }
-
-const FAIL: Record<string, CopyKey> = {
-  stopped: 'import.fail_stopped',
-  server_stopped: 'import.fail_server_stopped',
-  card_removed: 'import.fail_card_removed',
-  disk_full: 'import.fail_disk_full',
-  disk_read_only: 'import.fail_disk_read_only',
-}
-/** Plain sentence for `last_error_code` of a failed or stopped import. */
-export function describeFailure(code: string | null): CopyKey {
-  return (code !== null ? FAIL[code] : undefined) ?? 'import.fail_unexpected'
-}
-
-const STATE_LABEL: Record<string, CopyKey> = {
-  copied_verified: 'import.state_copied_verified', duplicate: 'import.state_duplicate',
-  pending: 'import.state_pending', seen: 'import.state_pending', hashed: 'import.state_pending', copying: 'import.state_copying',
-  copy_failed: 'import.state_copy_failed', hash_mismatch: 'import.state_hash_mismatch',
-  source_changed: 'import.state_source_changed', source_unreadable: 'import.state_source_unreadable',
-  skipped_type: 'import.state_skipped_type',
-}
-/** The chosen source's own name (never the batch label, which `source_label` may carry). */
-export function sourceName(status: ImportStatus, sources: SourceOut[]): string | null {
-  return sources.find((s) => s.id === status.source_id)?.label ?? null
-}
-export const stateLabel = (state: string): CopyKey => STATE_LABEL[state] ?? 'import.state_other'
 
 const SECOND_REASON: Record<string, CopyKey> = {
   target_gone: 'import.second_reason_target_gone',

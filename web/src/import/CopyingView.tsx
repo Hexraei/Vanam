@@ -1,46 +1,28 @@
 import { useRef } from 'react'
+import type { ImportJob } from '../api/types'
 import { sdCardOnLight } from '../assets/manifest'
 import { formatNumber } from '../home/format'
 import { t, tCount, type CopyKey } from '../i18n'
-import { canStop, describeApiError, isStopRace, percent, sourceName, useStopImport, type ImportStatus, type SourceOut } from './data'
-import { FileSentence } from './FileSentence'
+import { canStop, describeApiError, isStopRace, percent, stepOf, useStopImport } from './data'
+import { StepRows } from './StepRows'
 import { useHeadingFocus } from './useHeadingFocus'
 import './import.css'
 
-type Phase = NonNullable<ImportStatus['phase']>
-const PHASE_KEY: Record<Phase, CopyKey> = {
-  scanning: 'import.phase_scanning', copying: 'import.phase_copying',
-  second_copy: 'import.phase_second_copy', checking: 'import.phase_checking', done: 'import.phase_done',
-}
-const PHASES: Record<NonNullable<ImportStatus['kind']>, Phase[]> = {
-  import: ['scanning', 'copying', 'second_copy'], backup: ['second_copy'], recheck: ['checking'],
-}
-const TITLE: Record<NonNullable<ImportStatus['kind']>, CopyKey> = {
-  import: 'import.copying_title', backup: 'import.backup_title', recheck: 'import.recheck_title',
-}
+const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path
 
-export function CopyingView({ status, sources, starting = false }: {
-  status: ImportStatus; sources: SourceOut[]
-  /** The import was just started and has shown nothing yet: say nothing about stopping. */
-  starting?: boolean
-}) {
+/** An import that is waiting or running: the copy with its progress, then the later steps. */
+export function CopyingView({ job, note }: { job: ImportJob; note?: CopyKey | null }) {
   const heading = useHeadingFocus<HTMLHeadingElement>(false)
   const stop = useStopImport()
   const sent = useRef(false)
-  const kind = status.kind ?? 'import'
-  const name = sourceName(status, sources)
-  const scanning = status.scanning || status.total === 0
-  const pct = percent(status.done, status.total)
-  const stoppable = canStop(status)
-  const stopping = status.stopping || stop.isPending || stop.isSuccess
-  const phases = PHASES[kind]
-  const at = status.phase ? phases.indexOf(status.phase) : -1
-  const sc = status.second_copy
-  const second = status.phase === 'second_copy' || sc.total > 0 || sc.verified > 0
-    ? (sc.total > 0 || sc.verified > 0
-      ? t('import.second_verified', { verified: formatNumber(sc.verified), total: formatNumber(sc.total) })
-      : t('import.no_second_copy'))
-    : t('import.row_second_pending')
+  const copy = stepOf(job, 'copy')
+  const queued = job.state === 'queued'
+  const copied = copy.state === 'done' || copy.state === 'problem'
+  const done = copy.done ?? 0
+  const total = copy.total ?? 0
+  const pct = percent(done, total)
+  const stopping = Boolean(job.stopping) || stop.isPending || stop.isSuccess
+  const title: CopyKey = queued ? 'import.queued_title' : copied ? 'import.preparing_title' : 'import.copying_title'
 
   function onStop() {
     if (sent.current) return
@@ -50,74 +32,44 @@ export function CopyingView({ status, sources, starting = false }: {
 
   return (
     <div className="import">
-      <h1 className="t-page-title import__heading" tabIndex={-1} ref={heading}>{t(TITLE[kind])}</h1>
-      <p className="import__sub">{t('import.keep_connected')}</p>
+      <h1 className="t-page-title import__heading" tabIndex={-1} ref={heading}>{t(title)}</h1>
+      <p className="import__sub">{t(copied ? 'import.copy_ended' : 'import.keep_connected')}</p>
+      {note && <p role="status" className="t-body">{t(note)}</p>}
 
       <section className="import-card" aria-label={t('import.progress_label')}>
         <div className="import-card__top">
           <p className="import-count" aria-live="polite">
-            {scanning
-              ? tCount('import.scanning_found', status.found_so_far, { n: formatNumber(status.found_so_far) })
-              : tCount('import.progress', status.total, { done: formatNumber(status.done), n: formatNumber(status.total) })}
+            {total > 0
+              ? tCount('import.progress', total, { done: formatNumber(done), n: formatNumber(total) })
+              : t(queued ? 'import.waiting' : 'import.scanning')}
           </p>
           <img className="import-art" src={sdCardOnLight} alt="" aria-hidden="true" />
         </div>
-        {scanning && <p className="import-status">{t('import.scanning')}</p>}
+        {queued && total > 0 && <p className="import-status">{t('import.waiting')}</p>}
         <div className="import-progress" role="progressbar" aria-label={t('import.progress_label')}
           aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} data-percent={pct}>
           <div className={`import-progress__fill import-progress__fill--p${pct}`} />
         </div>
+        {total > 0 && <p className="import-fromto">{t('import.progress_hint')}</p>}
         <p className="import-fromto">
-          {name ? t('import.from_to', { source: name }) : t('import.from_to_unknown')}
+          {t('import.from_label')} <bdi>{folderName(job.source)}</bdi>
         </p>
-        {status.current_file && !stopping && (
-          <p className="import-fromto"><FileSentence k="import.current_file" file={status.current_file} /></p>
-        )}
-        <ol className="import-phases" aria-label={t('import.phases_label')}>
-          {phases.map((p, i) => (
-            <li key={p} className={`import-phase${i < at ? ' import-phase--done' : ''}${i === at ? ' import-phase--current' : ''}`}
-              aria-current={i === at ? 'step' : undefined}>
-              {t(PHASE_KEY[p])}
-            </li>
-          ))}
-        </ol>
       </section>
 
-      <ul className="import-rows">
-        <li className="import-row">
-          <div><p className="import-row__name">{t('import.row_originals')}</p>
-            <p className="import-row__hint">{t('import.row_originals_hint')}</p></div>
-          <span className="import-row__value">{formatNumber(status.done)}</span>
-        </li>
-        <li className="import-row">
-          <div><p className="import-row__name">{t('import.row_checksum')}</p>
-            <p className="import-row__hint">{t('import.row_checksum_hint')}</p></div>
-          <span className="import-row__value">{formatNumber(status.done)}</span>
-        </li>
-        <li className="import-row">
-          <div><p className="import-row__name">{t('import.row_analysis')}</p>
-            <p className="import-row__hint">{t('import.row_analysis_hint')}</p></div>
-        </li>
-        <li className="import-row">
-          <div><p className="import-row__name">{t('import.row_second')}</p></div>
-          <span className="import-row__value">{second}</span>
-        </li>
-      </ul>
+      <StepRows job={job} />
 
       {stop.isError && !isStopRace(stop.error) && (
         <p role="alert" className="import-error">{t(describeApiError(stop.error))}</p>
       )}
       <div className="import-actions">
-        {stoppable ? (
+        {canStop(job) ? (
           <>
             <span className="t-small">{t('import.stop_hint')}</span>
             <button type="button" className="btn btn-primary" onClick={onStop} disabled={stopping}>
               {stopping ? t('import.stopping') : t('import.stop')}
             </button>
           </>
-        ) : starting ? <span /> : (
-          <span className="t-small">{t('import.stop_unavailable')}</span>
-        )}
+        ) : queued ? <span /> : <span className="t-small">{t('import.stop_unavailable')}</span>}
       </div>
     </div>
   )

@@ -2,175 +2,174 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { t } from '../i18n'
-import { apiError, json, renderApp, settled } from '../test/harness'
-import { FOLDER, OPTIONS, PARTIAL, SD, batchRow, options, status } from './fixtures'
-import { bodyOf, importBackend } from './testutil'
+import { json, refusal, renderApp, settled } from '../test/harness'
+import { CARD, CARDS, COMPLETE, PARTIAL, QUEUED, RUNNING, job } from './fixtures'
+import { bodyOf, importBackend, posts } from './testutil'
 
 afterEach(() => vi.unstubAllGlobals())
-
-const startButton = () => screen.queryByRole('button', { name: t('import.start_button') })
+const startButton = () => screen.getByRole('button', { name: t('import.start_button') })
 
 describe('StartView', () => {
-  it('shows the empty state, the CLI hint and a refresh that refetches the sources', async () => {
-    let fresh = false
-    const b = importBackend({
-      options: options({ sources: [], settings: { ...OPTIONS.settings, roots_configured: false } }),
-      extra: { 'GET /api/import/sources': () => { fresh = true; return json(200, [SD]) } },
-    })
-    const user = userEvent.setup()
-    renderApp(['/import'])
-    expect(await screen.findByText(t('import.sources_empty'))).toBeInTheDocument()
-    expect(screen.getByText(t('import.sources_cli_hint'))).toBeInTheDocument()
-    expect(screen.getByText(t('nav.import_cli_command'))).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: t('import.sources_refresh') }))
-    expect(await screen.findByRole('radio', { name: /CARD_A/ })).toBeInTheDocument()
-    expect(fresh).toBe(true)
-    expect(b.paths()).toContain('/api/import/sources')
-    expect(screen.queryByText(t('import.sources_empty'))).toBeNull()
-  })
-
-  it('shows the roots hint instead of the CLI hint when import folders are set up', async () => {
-    importBackend({ options: options({ sources: [] }) })
-    renderApp(['/import'])
-    expect(await screen.findByText(t('import.sources_empty'))).toBeInTheDocument()
-    expect(screen.queryByText(t('import.sources_cli_hint'))).toBeNull()
-    expect(screen.getByText(t('import.sources_roots_hint'))).toBeInTheDocument()
-  })
-
-  it('offers sources as one radio group; Start stays disabled until one is chosen', async () => {
+  it('offers exactly the cards the server lists, and no way to type a path', async () => {
     importBackend()
     const user = userEvent.setup()
     renderApp(['/import'])
     const group = await screen.findByRole('radiogroup', { name: t('import.sources_title') })
     const radios = within(group).getAllByRole('radio')
     expect(radios).toHaveLength(2)
+    expect(screen.getByText(CARD.path)).toBeInTheDocument()
+    expect(screen.getAllByRole('textbox')).toEqual([screen.getByLabelText(t('import.label_label'))])
     expect(startButton()).toBeDisabled()
     await user.click(radios[0])
     expect(startButton()).toBeEnabled()
     await user.click(radios[1])
-    expect(radios.filter((r) => (r as HTMLInputElement).checked)).toHaveLength(1)
-    expect(radios[1]).toBeChecked()
+    expect(radios.map((r) => (r as HTMLInputElement).checked)).toEqual([false, true])
   })
 
-  it('lists cameras with "Assign later" and sends the chosen values once, even on a double click', async () => {
+  it('import folders not set up: says so, with the command line way', async () => {
+    importBackend({ cards: { import_enabled: false, cards: [] } })
+    renderApp(['/import'])
+    expect(await screen.findByText(t('import.sources_off'))).toBeInTheDocument()
+    expect(screen.getByText(t('nav.import_cli_command'))).toBeInTheDocument()
+    expect(screen.queryByText(t('import.sources_empty'))).toBeNull()
+    expect(startButton()).toBeDisabled()
+  })
+
+  it('no card found: says so, and Refresh finds one inserted since', async () => {
+    let cards = { import_enabled: true, cards: [] as typeof CARDS.cards }
+    importBackend({ extra: { 'GET /api/imports/cards': () => json(200, cards) } })
+    const user = userEvent.setup()
+    renderApp(['/import'])
+    expect(await screen.findByText(t('import.sources_empty'))).toBeInTheDocument()
+    expect(screen.queryByText(t('nav.import_cli_command'))).toBeNull()
+    cards = CARDS
+    await user.click(await screen.findByRole('button', { name: t('import.sources_refresh') }))
+    expect(await screen.findByRole('radio', { name: /CARD_A/ })).toBeInTheDocument()
+  })
+
+  it('a chosen card that is gone after Refresh is no longer chosen', async () => {
+    let cards = CARDS
+    importBackend({ extra: { 'GET /api/imports/cards': () => json(200, cards) } })
+    const user = userEvent.setup()
+    renderApp(['/import'])
+    await user.click(await screen.findByRole('radio', { name: /CARD_A/ }))
+    cards = { ...CARDS, cards: [CARDS.cards[1]] }
+    await user.click(screen.getByRole('button', { name: t('import.sources_refresh') }))
+    await waitFor(() => expect(screen.getAllByRole('radio')).toHaveLength(1))
+    expect(startButton()).toBeDisabled()
+  })
+
+  it('sends the chosen values once, even on a double click, then follows that import', async () => {
     let release: (r: Response) => void = () => undefined
     const b = importBackend({
-      options: options({ sources: [SD, FOLDER] }),
-      extra: { 'POST /api/import': () => new Promise<Response>((r) => { release = r }) },
+      extra: {
+        'POST /api/imports': () => new Promise<Response>((r) => { release = r }),
+        'GET /api/imports/8': () => json(200, job({ ...RUNNING, id: 8 })),
+      },
     })
     const user = userEvent.setup()
     renderApp(['/import'])
     await user.click(await screen.findByRole('radio', { name: /CARD_A/ }))
     const cam = screen.getByLabelText(t('import.camera_label'))
-    expect(within(cam).getAllByRole('option').map((o) => o.textContent)).toEqual(
-      [t('import.camera_assign_later'), 'C01 - Waterhole', 'C02'])
+    await waitFor(() => expect(within(cam).getAllByRole('option').map((o) => o.textContent)).toEqual(
+      [t('import.camera_assign_later'), 'C01 - Waterhole', 'C02']))
     await user.selectOptions(cam, 'C01')
-    await user.type(screen.getByLabelText(t('import.label_label')), 'Visit 3')
-    await user.selectOptions(screen.getByLabelText(t('import.backup_label')), 'bk-1')
-    const btn = startButton()!
-    await user.dblClick(btn)
-    const posts = b.fetch.mock.calls.filter((c) => c[1]?.method === 'POST')
-    expect(posts).toHaveLength(1)
-    expect(bodyOf(posts[0][1])).toEqual({ source_id: 'src-1', camera: 'C01', label: 'Visit 3', backup_id: 'bk-1' })
-    release(json(202, { kind: 'import', batch_id: 5, job_id: 1 }))
+    await user.type(screen.getByLabelText(t('import.label_label')), ' Visit 3 ')
+    await user.dblClick(startButton())
+    expect(posts(b)).toHaveLength(1)
+    expect(bodyOf(posts(b)[0].init)).toEqual({ source: CARD.path, camera: 'C01', label: 'Visit 3' })
+    release(json(201, { job: job({ id: 8 }), created: true }))
+    expect(await screen.findByText('30 of 120 files looked at')).toBeInTheDocument()
+    expect(b.paths()).toContain('/api/imports/8')
+    expect(screen.queryByText(t('import.already_importing'))).toBeNull()
   })
 
-  it('sends null camera for "Assign later"', async () => {
-    const b = importBackend({ extra: { 'POST /api/import': () => json(202, { kind: 'import', batch_id: 1, job_id: 1 }) } })
+  it('says so when the card already had an import, because the choices made now were not used', async () => {
+    importBackend({
+      extra: {
+        'POST /api/imports': () => json(201, { job: QUEUED, created: false }),
+        'GET /api/imports/5': () => json(200, QUEUED),
+      },
+    })
     const user = userEvent.setup()
     renderApp(['/import'])
     await user.click(await screen.findByRole('radio', { name: /CARD_A/ }))
-    await user.click(startButton()!)
-    await waitFor(() => expect(b.fetch.mock.calls.some((c) => c[1]?.method === 'POST')).toBe(true))
-    const post = b.fetch.mock.calls.find((c) => c[1]?.method === 'POST')!
-    expect(bodyOf(post[1])).toEqual({ source_id: 'src-1', camera: null, label: null, backup_id: null })
+    await user.click(startButton())
+    expect(await screen.findByText(t('import.already_importing'))).toBeInTheDocument()
   })
 
-  it('shows a plain message for a 409 and re-enables the form', async () => {
-    importBackend({ extra: { 'POST /api/import': () => apiError(409, 'project_busy', 'lock at C:\\secret\\.ingest.lock') } })
+  it.each([
+    [403, 'that folder is not in an allowed import folder ([app] import_roots in vanam.toml)', 'import.err_outside_allowed_roots'],
+    [403, 'importing a folder is turned off: no folders are listed', 'import.err_import_off'],
+    [400, 'that folder does not exist', 'import.err_unknown_source'],
+    [500, 'something went wrong in D:\\secret', 'import.err_unexpected'],
+  ] as const)('a refused start (%s %s) shows our own sentence and keeps the form', async (status, detail, key) => {
+    importBackend({ extra: { 'POST /api/imports': () => refusal(status, detail) } })
     const user = userEvent.setup()
     renderApp(['/import'])
     await user.click(await screen.findByRole('radio', { name: /CARD_A/ }))
-    await user.click(startButton()!)
-    const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent(t('import.err_project_busy'))
-    expect(alert.textContent).not.toContain('secret')
+    await user.click(startButton())
+    expect(await screen.findByRole('alert')).toHaveTextContent(t(key))
+    expect(document.body.textContent).not.toMatch(/vanam\.toml\)|secret/)
     expect(startButton()).toBeEnabled()
   })
 
-  it('a role that cannot start sees the page and history but no Start button', async () => {
-    importBackend({
-      options: options({ can_start: false }),
-      batches: { items: [batchRow()], has_more: false },
-    })
+  it('without a camera list the import can still start, and the page says why the list is empty', async () => {
+    importBackend({ extra: { 'GET /api/home': () => refusal(404, 'Not Found') } })
     renderApp(['/import'])
-    expect(await screen.findByText(t('import.protection_note'))).toBeInTheDocument()
-    expect(startButton()).toBeNull()
-    expect(screen.queryByRole('radiogroup')).toBeNull()
-    expect(await screen.findByText(t('import.status_complete'))).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: t('import.view_settings') })).toHaveAttribute('href', '/import/settings')
+    expect(await screen.findByText(t('import.cameras_error'))).toBeInTheDocument()
+    expect(within(screen.getByLabelText(t('import.camera_label'))).getAllByRole('option')).toHaveLength(1)
   })
 
-  it('shows a link to the latest finished import and opens its result', async () => {
-    importBackend({ current: status({ ...PARTIAL, status: 'complete', problems: [], problems_total: 0, needs_acknowledgement: false, counts_by_state: { copied_verified: 10 } }) })
+  it('a role that cannot import sees why, and nothing is asked from the import routes', async () => {
+    const b = importBackend({ role: 'protection' })
+    renderApp(['/import'])
+    expect(await screen.findByText(t('import.role_note'))).toBeInTheDocument()
+    await settled(b)
+    expect(b.paths().filter((p) => p.startsWith('/api/import'))).toEqual([])
+  })
+
+  it('links to the latest finished import', async () => {
+    importBackend({ jobs: [COMPLETE] })
     const user = userEvent.setup()
     renderApp(['/import'])
-    await user.click(await screen.findByRole('button', { name: t('import.latest_view') }))
+    await user.click(await screen.findByRole('link', { name: t('import.latest_view') }))
     expect(await screen.findByRole('heading', { name: t('import.verified_title') })).toBeInTheDocument()
   })
 })
 
 describe('History', () => {
-  it('lists status chip, date, camera, counts, second copy and needs acknowledgement', async () => {
-    importBackend({
-      batches: {
-        has_more: false,
-        items: [
-          batchRow(),
-          batchRow({ id: 4, status: 'partial', camera: null, done: 8, total: 10, needs_acknowledgement: true,
-            second_copy: { verified: 8, total: 10, target_label: 'Backup disk', skipped_reason: null } }),
-        ],
-      },
-    })
+  it('lists status, date, camera, copied files, label and what still needs acknowledgement', async () => {
+    importBackend({ jobs: [COMPLETE, job({ ...PARTIAL, camera: null, second_copy: { verified: 8, total: 10, target_label: null, skipped_reason: null } })] })
     renderApp(['/import'])
-    expect(await screen.findByText(t('import.status_partial'))).toBeInTheDocument()
-    expect(screen.getByText(t('import.needs_ack'))).toBeInTheDocument()
-    expect(screen.getByText(t('import.history_camera_none'))).toBeInTheDocument()
-    expect(screen.getByText(t('import.history_camera', { camera: 'C01' }))).toBeInTheDocument()
-    expect(screen.getByText(/8 of 10 files/)).toBeInTheDocument()
-    expect(screen.getByText(/120 of 120 files/)).toBeInTheDocument()
-    expect(screen.getByText(new RegExp(t('import.second_verified', { verified: 8, total: 10 })))).toBeInTheDocument()
-    expect(screen.getByText(new RegExp(t('import.no_second_copy')))).toBeInTheDocument()
-    expect(screen.getAllByText(/2 Jan 2027/).length).toBe(2)
+    const list = within((await screen.findByText(t('import.history_title'))).closest('section')!)
+    expect(await list.findByText(t('import.status_partial'))).toBeInTheDocument()
+    expect(list.getByText(t('import.needs_ack'))).toBeInTheDocument()
+    expect(list.getByText(t('import.history_camera', { camera: 'C01' }))).toBeInTheDocument()
+    expect(list.getByText(t('import.history_camera_none'))).toBeInTheDocument()
+    expect(list.getByText(/^120 files copied and checked/)).toHaveTextContent(t('import.second_unknown'))
+    expect(list.getByText(/^8 files copied and checked/)).toHaveTextContent('Verified second copy: 8 of 10 files')
+    expect(list.getAllByText('2 Jan 2027')).toHaveLength(2)
+    expect(list.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/import/jobs/5', '/import/jobs/6'])
   })
 
-  it('has an empty state and a has_more note', async () => {
+  it('has an empty state and says what the list leaves out', async () => {
     importBackend()
-    const first = renderApp(['/import'])
-    expect(await screen.findByText(t('import.history_empty'))).toBeInTheDocument()
-    first.unmount()
-    importBackend({ batches: { items: [batchRow()], has_more: true } })
     renderApp(['/import'])
-    expect(await screen.findByText(t('import.history_more'))).toBeInTheDocument()
+    expect(await screen.findByText(t('import.history_empty'))).toBeInTheDocument()
+    expect(screen.getByText(t('import.history_scope'))).toBeInTheDocument()
   })
 })
 
 describe('SettingsView', () => {
-  it('is read-only, shows Not set for nulls and the card sentence', async () => {
-    const b = importBackend({ options: options({ settings: { timezone: null, session_idle_minutes: 30, session_max_hours: null, project_name: 'Demo Reserve', roots_configured: true, project_folder: 'D:\\vanam\\demo', visit_gap_minutes: 45, video_handling: null, species_list: null } }) })
+  it('shows only what the server tells and never "Not set" for what it does not', async () => {
+    const b = importBackend()
     renderApp(['/import/settings'])
-    expect(await screen.findByText(t('import.settings_unchanged'))).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: t('import.settings_title') })).toBeInTheDocument()
-    expect(within(screen.getByRole('main')).getByText('Demo Reserve')).toBeInTheDocument()
-    expect(screen.getAllByText(t('import.settings_not_set')).length).toBeGreaterThanOrEqual(3)
-    expect(screen.getByText('D:\\vanam\\demo')).toBeInTheDocument()
-    expect(screen.getByText(t('import.settings_roots_yes'))).toBeInTheDocument()
-    expect(screen.getByText('45')).toBeInTheDocument()
+    expect(await screen.findByText(t('import.settings_roots_yes'))).toBeInTheDocument()
+    expect(screen.getByText(t('import.settings_elsewhere'))).toBeInTheDocument()
+    expect(screen.queryByText(/^Not set$/)).toBeNull()
     expect(screen.queryByRole('textbox')).toBeNull()
-    expect(screen.queryByRole('button', { name: /save/i })).toBeNull()
-    expect(screen.getByRole('link', { name: t('import.back') })).toHaveAttribute('href', '/import')
     await settled(b)
-    expect(b.paths()).not.toContain('/api/import/current')
+    expect(b.paths()).not.toContain('/api/imports')
   })
 })
-
