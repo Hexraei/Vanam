@@ -11,7 +11,7 @@ git clone https://github.com/Hexraei/vanam.git
 cd vanam
 git checkout ui-ux-design
 uv sync --extra stock                                     # Python 3.11+
-npm --prefix frontend ci; npm --prefix frontend run build # Node 24, build step only
+npm --prefix web ci; npm --prefix web run build # Node 24, build step only
 
 mkdir weights
 curl.exe -L -o weights\MDV6-apa-rtdetr-e.pth "https://zenodo.org/records/15398270/files/MDV6-apa-rtdetr-e.pth?download=1"

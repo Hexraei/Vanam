@@ -1384,3 +1384,19 @@ Date: 2026-12-26
 
 - Main refuses to export mock analysis (409 here). The screen shows a banner in place of the numbers
   and offers no Save button. Reports saved earlier from real results can still be opened.
+
+## D-150: The old `frontend/` is removed
+
+- `web/` is the only UI, so `frontend/` (the old React app and its Playwright specs), its CI job
+  (`frontend-legacy`) and its `.gitignore` line are gone. Nothing in `web/`, `src/`, `scripts/` or
+  `tests/` imported from it or read its dist; the app is built from `web/` into
+  `src/vanam/web/static/`. `scripts/e2e_server.py` no longer writes `frontend/e2e/.card2-path`;
+  it stays, because `scripts/load_bench.py` and the usability pack use it.
+- Server code: none removed. `create_app` only serves the built bundle and the JSON API, and every
+  route is kept, whether or not `web/` calls it yet.
+- E2E coverage: `web/e2e` covers review (keyboard, reject, Can't tell, expired session, restricted
+  thumbnails, no scroll), grid triage, import, a11y (Home, Import, review) and the home security
+  and no-external-URL checks. Not ported, by decision: the old smoke login-page axe scan, the
+  old "ranger logs in and lands on /review" check, and the old "rangers cannot open the cards
+  page API" check (the web import spec covers the protection role).
+- The sdist excludes and `check_dist.py` still refuse `frontend/` paths, as a guard.
