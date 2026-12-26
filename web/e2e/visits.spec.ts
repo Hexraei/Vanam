@@ -1,5 +1,4 @@
 import { test, expect, type Page } from '@playwright/test'
-import { mockPending } from './pending'
 
 // Offline end-to-end checks of the Visits page against the REAL `vanam serve`, its worker and the
 // mock models. The fixture project holds one import that is copied but not prepared ("visits-card").
@@ -10,7 +9,6 @@ const shot = (page: Page, name: string) =>
   page.screenshot({ path: `e2e/screenshots/visits-${name}.png`, animations: 'disabled', fullPage: true })
 
 async function openVisits(page: Page, name = process.env.E2E_USER as string, pw = process.env.E2E_PASSWORD as string) {
-  await mockPending(page)
   await page.goto(`${origin()}/`)
   await page.getByLabel('Username').fill(name)
   await page.getByLabel('Password').fill(pw)
