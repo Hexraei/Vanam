@@ -19,3 +19,5 @@ src/vanam/web/static/
 # measure_vanam.py downloads and output
 weights/
 measure_out/
+web/test-results-demo/
+web/.vercel/

@@ -929,5 +929,9 @@
   "reports.size_bytes_other": "{n} bytes",
   "reports.size_kb": "{n} KB",
   "reports.import_another": "Import another card",
-  "reports.model_checks": "Review model checks"
+  "reports.model_checks": "Review model checks",
+  "demo.banner": "Demo with mock data - nothing is saved on a server",
+  "demo.logins_title": "Demo sign-ins",
+  "demo.logins_hint": "All data here is made up. Pick a role, then sign in. Password for every demo login: {password}",
+  "demo.use_login": "Fill in {name}"
 }
