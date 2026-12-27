@@ -52,3 +52,11 @@ downloads them, and rewrites the manifest; `python scripts/make_eval_attribution
 `ATTRIBUTION.md` and prints per-species counts. Validation lives in `scripts/eval_data.py`
 (licence whitelist: CC0, CC-BY, CC-BY-SA, PD, CDLA-Permissive; required columns; split values;
 unique sha256) with tests in `tests/unit/test_eval_manifest.py`.
+
+## Not available (no openly licensed labelled images found)
+
+`human` (the WCS bucket withholds its human frames, which is the right call for privacy; no
+permissive human class was added), `vehicle`, `honey_badger` (India records on GBIF are
+NC-licensed or museum specimens), and very few `indian_pangolin`, `asiatic_black_bear`,
+`four_horned_antelope`, `rusty_spotted_cat` images (see counts in `MANIFEST.csv`). Field photos
+were not screened for bystanders; iNaturalist research-grade observations are of the animal.

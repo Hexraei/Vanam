@@ -89,7 +89,6 @@ SPECIES = [
      [("canis familiaris", ["idn", "mdg", "bol"])]),
     ("domestic_goat", "Domestic goat", "Capra hircus", None, [("capra aegagrus", ["ken"])]),
     ("domestic_sheep", "Domestic sheep", "Ovis aries", None, [("ovis aries", ["ken"])]),
-    ("human", "Human", "Homo sapiens", None, [("human", ["idn", "lao"])]),
 ]  # fmt: skip
 # Note: WCS "capra aegagrus" frames in Kenya are domestic goats herded near the cameras.
 
@@ -161,7 +160,8 @@ def gbif_candidates(taxon_name: str, limit: int = 2400) -> list[dict]:
             for med in occ.get("media", []):
                 if med.get("type") != "StillImage" or not med.get("identifier"):
                     continue
-                lic = next((v for k, v in LICENCE_URLS if k in (med.get("license") or "")), None)
+                url_lic = med.get("license") or occ.get("license") or ""
+                lic = next((v for k, v in LICENCE_URLS if k in url_lic), None)
                 if lic not in ("CC0-1.0", "CC-BY-4.0"):
                     continue
                 author = (med.get("creator") or med.get("rightsHolder")
@@ -400,10 +400,14 @@ def main() -> None:
     # merge every cached species file in priority order
     order = [s[0] for s in SPECIES] + ["empty"]
     allrows: list[dict] = []
+    seen_sha: set[str] = set()
     for slug in order:
         p = root / "rows" / f"{slug}.json"
         if p.exists():
-            allrows += json.loads(p.read_text())
+            for r in json.loads(p.read_text()):
+                if r["sha256"] not in seen_sha:  # same frame under two classes: keep the first
+                    seen_sha.add(r["sha256"])
+                    allrows.append(r)
     assign_splits(allrows)
     for r in allrows:
         r.pop("_group", None)
