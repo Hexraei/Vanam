@@ -18,11 +18,9 @@ from vanam.video.probe import probe_video
 
 JPEG_QUALITY = 3  # ffmpeg -q:v scale (2 best .. 31 worst); 3 is the run-of-record default
 
-# ffmpeg 8.x refuses to open the mjpeg encoder for limited-range YUV input
-# ("Non full-range YUV is non-standard") unless strictness is relaxed; older ffmpeg
-# wrote the same limited-range JPEGs silently. Keep the historical output bytes and
-# pass -strict unofficial on every mjpeg encode so CI (Ubuntu 26.04, ffmpeg 8.0) and
-# older local installs (4.4+) behave identically.
+# ffmpeg 8.x refuses limited-range YUV in the mjpeg encoder ("Non full-range YUV is
+# non-standard") unless relaxed; older ffmpeg wrote those JPEGs silently. Passed on every
+# encode so old and new ffmpeg produce the same bytes.
 MJPEG_STRICT = ["-strict", "unofficial"]
 
 

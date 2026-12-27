@@ -67,9 +67,8 @@ def create_app(project: Project, static_dir: Path | None = None, *, port: int,
     app.state.web = web
     app.include_router(build_api())
 
-    # Serialize request handling so the shared SQLite connection is never used concurrently
-    # (D-038). An asyncio lock, not a threading lock: the middleware runs on the single event-loop
-    # thread, where a re-entrant threading lock would let every request straight through.
+    # One request at a time on the shared SQLite connection (D-038). An asyncio lock: the
+    # middleware runs on the single event-loop thread, where a threading lock would not exclude.
     gate = asyncio.Lock()
 
     @app.middleware("http")

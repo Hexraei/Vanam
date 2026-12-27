@@ -177,8 +177,8 @@ def species_rows(conn: sqlite3.Connection, events: list[Event]) -> list[SpeciesR
     for ev in events:
         for label in ev.labels:
             by_key.setdefault(canonical_key(label), []).append((ev, label))
-    # The time quality shown is that of the worst photo in the event.
     last = {key: max(found, key=lambda pair: pair[0].start) for key, found in by_key.items()}
+    # The time quality shown is that of the worst photo in the event.
     worst = dict(conn.execute(
         "SELECT ec.event_id, max(CASE c.timestamp_quality WHEN 'exif' THEN 0 WHEN 'container' "
         "THEN 1 WHEN 'fs_fallback' THEN 2 ELSE 3 END) FROM event_capture ec "

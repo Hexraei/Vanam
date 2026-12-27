@@ -111,7 +111,6 @@ def export_report(project: Project, out_dir: Path) -> ReportResult:
         "LEFT JOIN camera c ON c.id=e.camera_id WHERE e.grouping_run_id=? "
         f"AND {EVENT_REPORTABLE_SQL} ORDER BY e.id", (run["id"],)).fetchall()
 
-    # rows: (camera, section, label, source, count)
     counts: dict[tuple[str, str, str, str], int] = {}
     checklist = report_notes(conn, run["id"])
     empty_but_flagged: list[int] = []
