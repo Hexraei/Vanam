@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from vanam.batches import EVENT_REPORTABLE_SQL, report_notes
+from vanam.empty_frames import model_empty_sql
 from vanam.export.csvsafe import safe_cell
 from vanam.project import Project
 from vanam.review import latest_decision
@@ -111,6 +112,11 @@ def export_report(project: Project, out_dir: Path) -> ReportResult:
         "LEFT JOIN camera c ON c.id=e.camera_id WHERE e.grouping_run_id=? "
         f"AND {EVENT_REPORTABLE_SQL} ORDER BY e.id", (run["id"],)).fetchall()
 
+    # D-220: events the empty-frame rule marked empty and nobody acted on get their own line.
+    # They are not detection events and are never dropped silently.
+    model_empty = {r[0] for r in conn.execute(
+        f"SELECT e.id FROM event e WHERE e.grouping_run_id=? AND "
+        f"{model_empty_sql(project.config)}", (run["id"],))}
     counts: dict[tuple[str, str, str, str], int] = {}
     checklist = report_notes(conn, run["id"])
     empty_but_flagged: list[int] = []
@@ -118,6 +124,10 @@ def export_report(project: Project, out_dir: Path) -> ReportResult:
         cam = e["camera_code"] or "(no camera)"
         if e["review_state"] == "archived_auto":
             continue  # archived events are reported in the archive stats, not species
+        if e["id"] in model_empty:
+            key = (cam, "events the model says are empty", "-", "model")
+            counts[key] = counts.get(key, 0) + 1
+            continue
         source, labels = _final_labels(conn, e["id"])
         if e["time_unknown"]:
             counts[(cam, "time-unknown events", "-", "-")] = \
@@ -144,6 +154,14 @@ def export_report(project: Project, out_dir: Path) -> ReportResult:
         checklist.append("some events have no camera; they are grouped under '(no camera)'")
     if any(e["time_unknown"] for e in events):
         checklist.append("some events have unknown capture times (counted separately)")
+
+    n_model_empty = sum(1 for e in events if e["id"] in model_empty
+                        and e["review_state"] != "archived_auto")
+    if n_model_empty:
+        checklist.append(
+            f"{n_model_empty} event(s) were marked empty by the model's empty-frame rule and "
+            "are listed as 'events the model says are empty', not as detection events; "
+            "no person has looked at them unless they were put back in the queue")
 
     if empty_but_flagged:
         checklist.append(

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from typing import Literal
 
+from vanam.empty_frames import model_empty_sql
 from vanam.project import Project
 from vanam.review import (
     _QUEUE_SELECT,
@@ -47,18 +48,20 @@ def _args(proj: Project, role: str | None) -> list:
     return [active_run_id(proj.conn) or -1, 0 if may_view_restricted(role) else 1]
 
 
-def _where(kind: str, label: str | None) -> str:
+def _where(kind: str, label: str | None, proj: Project) -> str:
     if kind not in KINDS:
         raise ReviewError(f"unknown triage kind {kind!r}")
     if kind == "species" and not label:
         raise ReviewError("a species burst needs its label")
-    return f"{_BASE} AND {_KIND_SQL[kind]}" + (f" AND {_TOP} = ?" if kind == "species" else "")
+    # D-220: a bulk species answer never reaches events the empty-frame rule marked empty.
+    extra = f" AND NOT {model_empty_sql(proj.config)} AND {_TOP} = ?" if kind == "species" else ""
+    return f"{_BASE} AND {_KIND_SQL[kind]}{extra}"
 
 
 def summary(proj: Project, *, role: str | None) -> dict:
     """{'empty': n, 'species': [(label, count), ...]} largest bursts first."""
     conn = proj.conn
-    empty = conn.execute(f"SELECT count(*) FROM event e WHERE {_where('empty', None)}",
+    empty = conn.execute(f"SELECT count(*) FROM event e WHERE {_where('empty', None, proj)}",
                          _args(proj, role)).fetchone()[0]
     species = conn.execute(
         f"""SELECT {_TOP} AS label, count(*) AS n FROM event e
@@ -70,7 +73,7 @@ def summary(proj: Project, *, role: str | None) -> dict:
 def triage_events(proj: Project, kind: str, *, role: str | None, label: str | None = None,
                   limit: int = 60, offset: int = 0) -> tuple[int, list[QueueItem]]:
     """(total, one page) in camera then time order, so bursts sit side by side."""
-    where = _where(kind, label)
+    where = _where(kind, label, proj)
     args = _args(proj, role) + ([label] if kind == "species" else [])
     conn = proj.conn
     total = conn.execute(f"SELECT count(*) FROM event e WHERE {where}", args).fetchone()[0]
@@ -86,5 +89,5 @@ def eligible(proj: Project, event_id: int, kind: str, *, role: str | None,
     """Is this event still in the triage set right now (re-checked at save time)?"""
     args = _args(proj, role) + ([label] if kind == "species" else [])
     return proj.conn.execute(
-        f"SELECT 1 FROM event e WHERE e.id = ? AND {_where(kind, label)}",
+        f"SELECT 1 FROM event e WHERE e.id = ? AND {_where(kind, label, proj)}",
         [event_id, *args]).fetchone() is not None

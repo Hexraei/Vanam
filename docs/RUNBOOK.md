@@ -295,6 +295,17 @@ uv run vanam runs
 ```
 While `[model]` uses `mock`, every output is FAKE and is labelled that way.
 
+Empty-frame rule (D-190, D-220; off by default; proxy-set evidence only, not validated on your
+cameras). With `[model] empty_rule = "on"` (needs `classify_input = "frame"` and the stock models;
+mock runs are never marked), `analyze` marks photos the model says are empty: weak animal boxes
+that the whole-frame classifier calls blank. Events whose photos are all marked, and that nobody
+has looked at, leave the "To review" queue and the detection-event counts and appear under the
+"Model says empty" tab of Ranger review, on Home as "Model says empty (N)", and as their own line in
+the range report. Person and vehicle photos are never marked. Open such an event and press "Put
+back in queue" (or answer it as usual) to return it; U undoes the put-back. Nothing is deleted.
+Switching the rule on later needs no new model run: `vanam analyze` marks the photos it already
+analysed. Setting it back to "off" returns everything to the queue.
+
 Burst reuse gate (D-056, off by default; placeholder settings, not validated). With
 `[analysis] reuse_gate = true`, `analyze` sends one frame per static burst to the detector and
 records copies for the rest; the summary prints `detector frames` and `frames reused`. Turning

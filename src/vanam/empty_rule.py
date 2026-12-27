@@ -7,9 +7,9 @@ classifier is a second, independent opinion: it says "blank" with high score on 
 frames. The rule keeps the detector's box unless BOTH hold: the classifier's top-1 for the frame
 is blank at or above `blank_score`, and the best animal box is below `blank_max_conf`.
 
-This module is pure (no models); `vanam eval` applies it to its stored per-photo facts. It is not
-wired into `vanam analyze`: that needs a decision about what the app does with a photo the rule
-clears (see D-190).
+This module is pure (no models). `vanam eval` applies it to its stored per-photo facts, and
+`vanam analyze` applies the same `EmptyRule.says_empty` to each photo when `[model] empty_rule =
+"on"` (D-220, src/vanam/empty_frames.py).
 """
 
 from __future__ import annotations
@@ -44,6 +44,12 @@ class EmptyRule:
                 and top1_score >= self.blank_score and max_animal < self.blank_max_conf):
             return False
         return True
+
+    def says_empty(self, max_animal: float, top1_label: str, top1_score: float, *,
+                   protected: bool = False) -> bool:
+        """True when the photo is "model says empty". A photo showing a person or vehicle
+        (`protected`) is never empty by this rule: it only concerns animal boxes."""
+        return not protected and not self.animal_present(max_animal, top1_label, top1_score)
 
     def as_meta(self) -> dict[str, float | None]:
         return {"alarm_conf": self.alarm_conf, "blank_score": self.blank_score,

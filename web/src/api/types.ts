@@ -77,7 +77,7 @@ export interface ImportBody { source: string; camera?: string | null; label?: st
 /** How a species label is shown. `common` and `scientific` are null for a label the project does not know. */
 export interface LabelView { key: string; common: string | null; scientific: string | null; raw: string }
 export type Priority = 'protection' | 'uncertain' | 'normal' | 'low'
-export type QueueState = 'pending' | 'skipped' | 'needs_label' | 'decided' | 'second_review'
+export type QueueState = 'pending' | 'skipped' | 'needs_label' | 'decided' | 'second_review' | 'model_empty'
 export type EventChip =
   | 'no_images_yet' | 'time_unknown_chip' | 'clock_fallback' | 'partly_analysed' | 'second_review_chip'
 export type QueueSort = 'default' | 'careful_first'
@@ -114,6 +114,10 @@ export interface EventDetail {
   /** The event's place among those waiting in the same list; null once decided. */
   visit_number?: number | null
   visit_total?: number | null
+  /** True while the empty-frame rule marks the event empty and nobody has acted on it. */
+  model_empty?: boolean
+  /** True while a ranger's "there is an animal" on a rule-empty event stands. */
+  put_back?: boolean
 }
 export type DecisionKind = 'confirm' | 'cant_tell' | 'empty' | 'skip'
 export interface DecisionBody {
@@ -392,6 +396,8 @@ export interface PostRoutes {
     params: { event_id: number }; query: { camera?: string | null }; body: DecisionBody
     res: { action_id: number; next_event_id: number | null }
   }
+  '/api/events/{event_id}/put-back': { params: { event_id: number }; res: { event_id: number } }
+  '/api/events/{event_id}/put-back/undo': { params: { event_id: number }; res: { event_id: number } }
   '/api/events/{event_id}/undo': { params: { event_id: number }; body: { action_id: number }; res: { action_id: number } }
   '/api/events/{event_id}/second-review': {
     params: { event_id: number }; body: { labels: string[] }; res: { agrees: boolean; next_event_id: number | null }

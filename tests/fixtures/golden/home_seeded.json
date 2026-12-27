@@ -137,6 +137,7 @@
    "cameras_with_photos": 5,
    "events": 7,
    "events_time_unknown": 4,
+   "model_empty_events": 0,
    "species_labels": 5
   },
   "week": {
@@ -320,6 +321,7 @@
    "cameras_with_photos": 5,
    "events": 7,
    "events_time_unknown": 4,
+   "model_empty_events": 0,
    "species_labels": 5
   },
   "week": {
@@ -503,6 +505,7 @@
    "cameras_with_photos": 5,
    "events": 7,
    "events_time_unknown": 4,
+   "model_empty_events": 0,
    "species_labels": 5
   },
   "week": {
@@ -686,6 +689,7 @@
    "cameras_with_photos": 5,
    "events": 7,
    "events_time_unknown": 4,
+   "model_empty_events": 0,
    "species_labels": 5
   },
   "week": {

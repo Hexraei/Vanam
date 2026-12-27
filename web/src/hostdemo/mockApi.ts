@@ -226,7 +226,7 @@ const historyOf = (role: Role, id: number): { items: HistoryItem[] } => {
 const counts = (role: Role, camera: string | null) => ({
   pending: listFor(role, 'pending', camera).length, skipped: listFor(role, 'skipped', camera).length,
   needs_label: listFor(role, 'needs_label', camera).length, decided: listFor(role, 'decided', camera).length,
-  second_review: listFor(role, 'second_review', camera).length,
+  model_empty: 0, second_review: listFor(role, 'second_review', camera).length,
   restricted_waiting: role === 'ranger'
     ? EVENTS.filter((e) => e.person && (!e.imported || S.importDone) && stateOf(e) === 'pending').length : null,
 })
@@ -286,7 +286,8 @@ function home(role: Role, week: string | null): HomeOut {
         time_quality: 'exif' }
     }).sort((a, b) => b.events - a.events),
     totals: { cameras_registered: CAMERAS.length, cameras_with_photos: cameras.filter((c) => c.band !== 'none').length,
-      events: evs.length, events_time_unknown: 0, species_labels: bySpecies.size },
+      events: evs.length, events_time_unknown: 0, species_labels: bySpecies.size,
+      model_empty_events: 0 },
     week: { days, iso_week: iso, total_events: days.reduce((n, d) => n + (d.events ?? 0), 0),
       label: shiftWeek(monday, 0) ?? iso },
   }

@@ -55,7 +55,8 @@ colour fields, not real wildlife, and the labels are placeholders.
   is flagged loudly and never merged silently. The card is never modified.
 - **Review queue.** Detection events that need a human look, with people and vehicle events first.
   Work by keyboard: Accept, Change species, Nothing there, Set aside, and Undo. Similar events are
-  grouped for bulk review.
+  grouped for bulk review. An optional, off-by-default empty-frame rule (D-220) moves events the
+  model says are empty to a separate "Model says empty" list, where they stay open to a ranger.
 - **Visits.** Photos and video stills of one camera taken close together are grouped into one
   detection event. The time gap is a project setting.
 - **Archive.** Move events you have judged uninteresting out of the way, restore them at any

@@ -424,3 +424,40 @@ describe('grid', () => {
     expect(currentPath()).toBe('/review')
   })
 })
+
+describe('model says empty', () => {
+  it('lists the tab only when it holds something, and shows its events', async () => {
+    mockBackend({ ...base([row(1)]),
+      'GET /api/queue/counts': () => json(200, { ...COUNTS, pending: 1, model_empty: 3 }),
+      [`${Q('model_empty')}&offset=0`]: () => json(200, [row(8, { top: null })]) })
+    renderApp(['/review'])
+    const tab = await screen.findByRole('tab', { name: `${t('review.tab_model_empty')} 3` })
+    await userEvent.click(tab)
+    expect(await screen.findByRole('link', { name: new RegExp(t('review.no_suggestion')) }))
+      .toHaveAttribute('href', '/review/8')
+  })
+
+  it('without any, there is no tab', async () => {
+    mockBackend({ ...base([row(1)]),
+      'GET /api/queue/counts': () => json(200, { ...COUNTS, pending: 1, model_empty: 0 }) })
+    renderApp(['/review'])
+    await screen.findByRole('tab', { name: `${t('review.tab_pending')} 1` })
+    expect(screen.queryByRole('tab', { name: new RegExp(t('review.tab_model_empty')) })).toBeNull()
+  })
+
+  it('"Put back in queue" is sent once, and U takes it back', async () => {
+    const sent: string[] = []
+    let putBack = false
+    mockBackend({ ...base(),
+      'GET /api/events/5?mode=review': () => json(200, event(5, { model_empty: !putBack, put_back: putBack })),
+      'GET /api/events/5/history': () => json(200, { items: [] }),
+      'POST /api/events/5/put-back': () => { sent.push('put'); putBack = true; return json(200, { event_id: 5 }) },
+      'POST /api/events/5/put-back/undo': () => { sent.push('undo'); putBack = false; return json(200, { event_id: 5 }) } })
+    renderApp(['/review/5'])
+    await userEvent.click(await screen.findByRole('button', { name: t('review.put_back') }))
+    expect(await screen.findByText(t('review.put_back_done'))).toBeInTheDocument()
+    await userEvent.keyboard('u')
+    expect(await screen.findByRole('button', { name: t('review.put_back') })).toBeInTheDocument()
+    expect(sent).toEqual(['put', 'undo'])
+  })
+})

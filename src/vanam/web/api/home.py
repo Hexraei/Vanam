@@ -22,6 +22,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
 from vanam.batches import EVENT_REPORTABLE_SQL
+from vanam.empty_frames import model_empty_sql
 from vanam.review import LATEST_DECISION_ID_SQL, RESTRICTED_SQL, may_view_restricted
 from vanam.species import canonical_key, label_view
 from vanam.web.api.deps import require_user, web_of
@@ -129,9 +130,12 @@ def pick_day(conn: sqlite3.Connection, tz: ZoneInfo, now: datetime,
 
 
 def read_events(conn: sqlite3.Connection, tz: ZoneInfo, now: datetime,
-                show_restricted: bool) -> tuple[list[Event], int]:
-    """(events with a usable time, number without one). A fixed number of statements."""
+                show_restricted: bool, empty_sql: str = "0") -> tuple[list[Event], int]:
+    """(events with a usable time, number without one). A fixed number of statements.
+    empty_sql: events the empty-frame rule marked empty are not detection events here; they
+    are counted on their own (D-220)."""
     hide = "" if show_restricted else f"AND NOT {RESTRICTED_SQL}"
+    hide += f" AND NOT {empty_sql}"
     rows = conn.execute(
         f"""SELECT e.id, e.start_utc, e.time_unknown, COALESCE(cam.name, cam.code) AS location,
               {LATEST_DECISION_ID_SQL} AS decision_id,
@@ -169,6 +173,17 @@ def read_events(conn: sqlite3.Connection, tz: ZoneInfo, now: datetime,
         events.append(Event(r["id"], *times, r["location"], tuple(
             label for key, label in by_key.items() if key not in _NO_SPECIES)))
     return events, undated
+
+
+def model_empty_events(conn: sqlite3.Connection, empty_sql: str) -> int:
+    """Events of the active run the empty-frame rule marks empty (never restricted ones)."""
+    if empty_sql == "0":
+        return 0
+    return int(conn.execute(
+        f"""SELECT count(*) FROM event e JOIN grouping_run g ON g.id = e.grouping_run_id
+              AND g.status = 'active'
+            WHERE e.review_state <> 'archived_auto' AND {EVENT_REPORTABLE_SQL}
+              AND {empty_sql}""").fetchone()[0])
 
 
 def species_rows(conn: sqlite3.Connection, events: list[Event]) -> list[SpeciesRow]:
@@ -259,7 +274,7 @@ def week_series(events: list[Event] | None, monday: date) -> WeekOut:
 
 
 def build_home(conn: sqlite3.Connection, tz: ZoneInfo, now: datetime, monday: date | None, *,
-               show_restricted: bool) -> HomeOut:
+               show_restricted: bool, empty_sql: str = "0") -> HomeOut:
     """``monday``: the week to chart; None for the week of the newest photo."""
     hidden = set() if show_restricted else hidden_captures(conn)
     day = pick_day(conn, tz, now, hidden)
@@ -273,7 +288,7 @@ def build_home(conn: sqlite3.Connection, tz: ZoneInfo, now: datetime, monday: da
     today: list[Event] = []
     species: list[SpeciesRow] = []
     if available:
-        events, undated = read_events(conn, tz, now, show_restricted)
+        events, undated = read_events(conn, tz, now, show_restricted, empty_sql)
         today = [e for e in events if e.local.date() == day]
         species = species_rows(conn, today)
     cameras, with_photos = camera_points(conn, tz, now, hidden)
@@ -283,7 +298,9 @@ def build_home(conn: sqlite3.Connection, tz: ZoneInfo, now: datetime, monday: da
         day=day, events_available=available,
         totals=Totals(events=len(today) if available else None, events_time_unknown=undated,
                       species_labels=len(species) if available else None,
-                      cameras_with_photos=with_photos, cameras_registered=len(cameras)),
+                      cameras_with_photos=with_photos, cameras_registered=len(cameras),
+                      model_empty_events=model_empty_events(conn, empty_sql) if available
+                      else 0),
         species=species, week=week_series(events, monday), cameras=cameras,
         latest_photos=[LatestPhoto(camera_code=c.code, camera_name=c.name,
                                    last_photo_local=c.last_photo_local or "",
@@ -299,4 +316,5 @@ def home(request: Request, week: str | None = None,
         return refuse(422, "invalid_request", "week must be an ISO week like 2026-W51")
     web = web_of(request)
     return build_home(web.conn, ZoneInfo(web.project.config.timezone), clock(), monday,
-                      show_restricted=may_view_restricted(user["role"]))
+                      show_restricted=may_view_restricted(user["role"]),
+                      empty_sql=model_empty_sql(web.project.config))

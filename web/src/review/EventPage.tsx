@@ -99,9 +99,14 @@ function EventView({ event: e, mode, camera }: { event: EventDetail; mode: Mode;
     onSuccess: () => { setDraft(emptyDraft); heading.current?.focus() },
     onSettled: () => { busy.current = false; refresh() },
   })
-  const pending = save.isPending || undoOwn.isPending
+  const putBack = useMutation({
+    mutationFn: (undoIt: boolean) => api.post(
+      undoIt ? '/api/events/{event_id}/put-back/undo' : '/api/events/{event_id}/put-back', undefined, { params: { event_id: e.id } }),
+    onSettled: () => { busy.current = false; refresh() },
+  })
+  const pending = save.isPending || undoOwn.isPending || putBack.isPending
   const canJudge = allowed && !e.blind && !pending
-  const error = save.error ?? undoOwn.error
+  const error = save.error ?? undoOwn.error ?? putBack.error
 
   // A closed picker takes the focus with it: put it back next to where the answer is given.
   const pickerOpen = picker !== null
@@ -133,7 +138,14 @@ function EventView({ event: e, mode, camera }: { event: EventDetail; mode: Mode;
     if (second) void navigate(nextPath(e.next_event_id)) // nothing to save: a second review is given or not
     else send('skip')
   }
+  function togglePutBack(undoIt: boolean) {
+    if (busy.current || pending || second || !allowed) return
+    busy.current = true
+    putBack.reset()
+    putBack.mutate(undoIt)
+  }
   function undoStanding() {
+    if (!e.standing && e.put_back === true) { togglePutBack(true); return }
     if (busy.current || pending || second || !allowed || !e.standing) return
     busy.current = true
     save.reset()
@@ -250,6 +262,23 @@ function EventView({ event: e, mode, camera }: { event: EventDetail; mode: Mode;
             <section className="decision" aria-labelledby={`${subId}-d`}>
               <h2 className="review-section" id={`${subId}-d`}>{t(second ? 'review.second_title' : 'review.decision_title')}</h2>
               {e.standing && <Standing standing={e.standing} onUndo={undoStanding} disabled={pending || !allowed} />}
+              {!second && allowed && e.model_empty === true && (
+                <div className="standing" role="group" aria-label={t('review.model_empty_title')}>
+                  <p className="standing__what">{t('review.model_empty_title')}</p>
+                  <p className="t-small review-muted">{t('review.model_empty_note')}</p>
+                  <button type="button" className="action" disabled={pending} onClick={() => togglePutBack(false)}>
+                    <span>{t('review.put_back')}</span>
+                  </button>
+                </div>
+              )}
+              {!second && allowed && e.put_back === true && !e.standing && (
+                <div className="standing" role="group" aria-label={t('review.put_back_done')}>
+                  <p className="standing__what">{t('review.put_back_done')}</p>
+                  <button type="button" className="action" disabled={pending} onClick={() => togglePutBack(true)}>
+                    <kbd aria-hidden="true">U</kbd><span>{t('review.undo')}</span>
+                  </button>
+                </div>
+              )}
               {!allowed ? <p className="t-body review-muted" role="status">{t('review.cannot_decide')}</p> : (<>
               {!second && (
                 <div className="note">

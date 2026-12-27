@@ -50,6 +50,8 @@ class Totals(BaseModel):
     species_labels: int | None
     cameras_with_photos: int
     cameras_registered: int
+    # Events the empty-frame rule marked empty (D-220): not in `events`, counted on their own.
+    model_empty_events: int = 0
 
 
 class SpeciesRow(BaseModel):
@@ -244,5 +246,6 @@ class QueueCounts(BaseModel):
     skipped: int
     needs_label: int
     decided: int
+    model_empty: int  # pending events the empty-frame rule marked empty (0 when the rule is off)
     second_review: int
     restricted_waiting: int | None

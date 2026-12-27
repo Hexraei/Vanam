@@ -20,6 +20,7 @@ from fastapi.responses import JSONResponse
 
 from vanam.config import Config
 from vanam.db.repo import audit, transaction
+from vanam.empty_frames import model_empty_sql
 from vanam.ingest.exif import find_tool
 from vanam.jobs import ACTIVE, STEPS, _fresh_progress
 from vanam.review import RESTRICTED_SQL, active_run_id, may_view_restricted
@@ -254,17 +255,25 @@ def _facts(web: WebApp, run_id: int, batch_id: int, hide: int) -> list[dict]:
     suggested = {r[0] for r in conn.execute(
         "SELECT event_id FROM event_suggestion WHERE event_id IN (SELECT value FROM json_each(?))",
         (ids,))}
+    # D-220: an event the empty-frame rule marked empty is not counted as a visit with an animal;
+    # it keeps its row and is counted on its own.
+    empty = {r[0] for r in conn.execute(
+        f"SELECT e.id FROM event e WHERE e.id IN (SELECT value FROM json_each(?)) "
+        f"AND {model_empty_sql(web.project.config)}", (ids,))}
     out = []
     for number, e in enumerate(events, start=1):
         f, seen = files[e["id"]], frames.get(e["id"])
         unchecked = f["unread"] + (seen["unchecked"] if seen else 0)
-        animal = bool(seen and seen["animal"])
+        model_empty = e["id"] in empty
+        animal = bool(seen and seen["animal"]) and not model_empty
         out.append({
+            "model_empty": model_empty,
             "event": e, "number": number, "photos": f["photos"], "videos": f["videos"],
             "estimated": bool(f["estimated"]), "unchecked": unchecked, "animal": animal,
             "detected": bool(animal or e["has_person"] or e["has_vehicle"]),
-            "suggested": e["id"] in suggested,
-            "no_animal": not (unchecked or animal or e["has_person"] or e["has_vehicle"])})
+            "suggested": e["id"] in suggested and not model_empty,
+            "no_animal": not (unchecked or animal or model_empty or e["has_person"]
+                              or e["has_vehicle"])})
     return out
 
 
@@ -324,6 +333,7 @@ def _row(web: WebApp, user: sqlite3.Row, fact: dict, zone: ZoneInfo) -> dict:
         "time_estimated": fact["estimated"], "review_state": e["review_state"],
         "photos": fact["photos"], "videos": fact["videos"], "unchecked": fact["unchecked"],
         "animal": fact["animal"], "no_animal": fact["no_animal"],
+        "model_empty": fact["model_empty"],
         "uncertain": e["priority_class"] == "uncertain", "suggestions": suggestions,
         "frames": [{"frame_id": f[0], "viewable": _viewable(web, user, f[0]),
                     "label_score": scores.get(f[0])} for f in frames],
@@ -370,6 +380,7 @@ def visits(request: Request, batch_id: int,
         "visits": len(facts), "files": sum(f["photos"] + f["videos"] for f in facts),
         "animal": sum(f["animal"] for f in facts),
         "no_animal": sum(f["no_animal"] for f in facts),
+        "model_empty": sum(f["model_empty"] for f in facts),
         "unchecked": sum(f["unchecked"] > 0 for f in facts),
         "suggested": sum(f["suggested"] for f in facts),
     }

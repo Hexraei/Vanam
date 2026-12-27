@@ -1694,3 +1694,63 @@ The band is not stored, not audited, not used in any decision, count, export or 
 the eval section. It cannot change an event's review state or priority class, cannot filter events
 out of a list, and no endpoint accepts it as input except the sort option. A change of limits in
 vanam.toml takes effect on the next request and touches no data.
+
+
+## D-220: The empty-frame rule can be turned on in the app; marked photos stay reachable
+
+Date: 2026-12-27
+
+- **What it is.** `[model] empty_rule = "on"` makes `vanam analyze` apply D-190's rule
+  (`EmptyRule.says_empty`, the same function `vanam eval` uses; defaults `empty_alarm_conf` 0.4,
+  `empty_blank_score` 0.9, `empty_blank_max_conf` 0.7) to every analysed photo, after detection and
+  classification, and store the verdict. The template writes `empty_rule = "off"`, and a
+  `vanam.toml` without the key is off, so no existing project changes. It is off by default because
+  the evidence is a public proxy set (D-190), not the owner's cameras, and the template's default
+  models are the mock ones. `on` needs `classify_input = "frame"` (the rule reads the whole-frame
+  answer) and refuses to start otherwise. Mock runs never get a verdict: the mock classifier's
+  "blank" is invented.
+- **Stored, not deleted.** Migration 014 adds `frame_empty_rule` (frame, model run, verdict 0/1,
+  the rule values and version `empty-v1` as JSON, time) and `empty_decision` (a ranger's
+  "there is an animal" and its undo). Both are append-only (triggers). The rule's values are stored
+  with each verdict rather than in the run's `params_json`: putting them there would start a new
+  model run, and re-detect every photo, just to turn a post-processing rule on or change a number.
+  Because the verdict only reads stored detections and classifications, `vanam analyze` applies the
+  rule to already-analysed photos without running a model, and running it again changes nothing.
+  Detections and classifications are never touched. A changed rule appends new verdicts; the newest
+  verdict of a photo counts.
+- **What counts as "photo says empty".** The verdict is 1 when no person or vehicle box is at or
+  above `protection_conf`, no capture of the photo is restricted, and the rule says no animal.
+  This includes photos with no box at all, as in the D-190 table. A photo with a person or vehicle
+  is never marked, whatever its animal boxes say; the protection logic is untouched.
+- **What it does to events.** An event is "model says empty" only when every one of its photos has
+  verdict 1, it shows no person or vehicle, and nobody has acted on it (no review action, no
+  put-back). A human answer of any kind therefore always wins over the rule. Such events leave the
+  default queue ("To review" and its next/previous order), the Home detection-event counts, the
+  bulk species grids, the Visits animal counts and the report's per-label counts. They are listed
+  under a "Model says empty" tab of the queue with a count, as a "Model says empty (N)" link on
+  Home, and as their own line in the range report ("events the model says are empty") and a
+  checklist note. The Camtrap DP export gives them no machine species observation (a note says so).
+  Nothing is hidden from a ranger who looks: the tab, the event page and its photos stay open.
+- **Reversible.** On the event page, "Put back in queue" (a ranger may do it, same login, CSRF and
+  photo-visibility rules as a decision) appends `not_empty`; the event returns to the queue. U (or
+  the Undo button) appends `undo_not_empty` and the event is listed under "Model says empty" again.
+  Turning the rule off in `vanam.toml` returns every event to the queue at once; the stored
+  verdicts stay as history.
+- **The trade, stated plainly.** On the tune split the rule cost about one point of recall on
+  camera-trap animal photos (99.5% to 98.6%) and about two on field photos (90.7% to 88.9%), and
+  removed roughly half of the empty-frame false alarms (54.0% to 28.0%). Those are proxy-set
+  numbers (D-190), not validation for the owner's cameras. A missed animal is not lost: its event
+  is one click away in "Model says empty", but a ranger who never opens that tab will not see it.
+- **Sanity run through the app path** (GPU, throwaway project, 112 tune photos, one event each):
+  see docs/MODEL_EVAL.md, "Empty-frame rule in the app".
+
+## D-221: Counts say what they leave out
+
+Date: 2026-12-27
+
+- Home shows "Model says empty (N)" beside the detection-event count, the queue tabs show their
+  own count, the Visits summary has a `model_empty` count, and the range report has a line
+  "events the model says are empty" per camera. None of these numbers are animal counts; they count
+  detection events, and the marked events are not folded into any other number.
+- The rule is not used by auto-archive (D-090, still off by default) and does not change what an
+  audit sample draws.

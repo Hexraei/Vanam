@@ -424,3 +424,26 @@ Caveats: tune camera-trap n=177, so a few points of noise either way. On field p
 mostly "answer is a family or genus", and the species answers are right about half the time. Of 153
 empty-frame false alarms (tune 80, test 73) the rule marks 2 and 0 as confident. The limits are
 development placeholders; they need the owner's own labelled frames.
+
+
+## Empty-frame rule in the app
+
+Sanity run of D-220 through the real app path (not `vanam eval`): a throwaway project outside the
+repo, stock detector and classifier on the GPU, `empty_rule = "on"` with the D-190 values, 112 tune
+photos imported as one card (each photo its own detection event), then `analyze`, `group`, fuse.
+Photos: every third of the tune empties (50), a stride sample of tune animal photos (25 camera trap,
+25 field), and 12 photos from `audit/empty_0..11.jpg` (the empty-frame photos looked at during the
+D-190 diagnosis; the task did not name them, so this is the closest set found).
+
+| photos | n | marked "model says empty" | notes |
+|---|---|---|---|
+| tune empties | 50 | 26 | 43 had an animal box >= 0.4; 8 had a person box at or above protection_conf and were not marked |
+| tune animal, camera trap | 25 | 0 | 25 had a box >= 0.4 |
+| tune animal, field | 25 | 0 | 24 had a box >= 0.4 |
+| diagnosis empties | 12 | 2 | 6 had a person box and were not marked |
+
+So 26 of 50 empties (52%) left the default queue and none of the 50 animal photos were wrongly
+marked; 28 events were listed under "Model says empty". Running `analyze` again wrote no new rows and
+ran no model. Caveats: these are tune-split photos (the rule values were chosen on them, so this
+checks the wiring and not the rule), a sample of 50 each, and the person boxes on empties are the
+detector's own (they are kept in the queue by the protection logic, which the rule does not touch).

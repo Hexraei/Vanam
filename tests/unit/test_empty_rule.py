@@ -88,3 +88,24 @@ def test_report_gets_a_rule_section_only_when_the_run_used_one() -> None:
     meta = {"variant": "fixed", "empty_rule": EmptyRule(0.4, 0.9, 0.7).as_meta()}
     text = build_report(rows, meta, load_species_map())
     assert "## Empty-frame rule" in text and "| tune | camera_trap | 1 |" in text
+
+
+RULE = EmptyRule(alarm_conf=0.4, blank_score=0.9, blank_max_conf=0.7)
+
+
+def test_says_empty_boundaries_are_the_documented_ones() -> None:
+    # alarm_conf 0.4: a box at 0.4 counts, below it the photo is empty
+    assert not RULE.says_empty(0.4, DEER, 0.99)
+    assert RULE.says_empty(0.399, DEER, 0.99)
+    # blank_score 0.9: at 0.9 a weak box is cleared, at 0.899 it is not
+    assert RULE.says_empty(0.6, BLANK, 0.9)
+    assert not RULE.says_empty(0.6, BLANK, 0.8999)
+    # blank_max_conf 0.7: strictly below clears; at 0.7 the box stands
+    assert RULE.says_empty(0.6999, BLANK, 0.99)
+    assert not RULE.says_empty(0.7, BLANK, 0.99)
+
+
+def test_a_photo_with_a_person_or_vehicle_is_never_empty_by_the_rule() -> None:
+    assert RULE.says_empty(0.5, BLANK, 0.99)
+    assert not RULE.says_empty(0.5, BLANK, 0.99, protected=True)
+    assert not RULE.says_empty(0.0, "", 0.0, protected=True)   # not even with no animal box

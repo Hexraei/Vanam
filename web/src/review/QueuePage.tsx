@@ -13,7 +13,7 @@ import { LabelText } from './Suggestions'
 import { useUndo } from './undo'
 
 const PRIORITIES: Priority[] = ['protection', 'uncertain', 'normal', 'low']
-const STATES: QueueState[] = ['pending', 'skipped', 'needs_label', 'decided', 'second_review']
+const STATES: QueueState[] = ['pending', 'skipped', 'needs_label', 'decided', 'model_empty', 'second_review']
 const isSort = (v: string | null): v is QueueSort => v === 'careful_first'
 const isState = (v: string | null): v is QueueState => (STATES as (string | null)[]).includes(v)
 
@@ -83,7 +83,9 @@ export function QueuePage() {
   useSessionRefresh(queue.dataUpdatedAt, state)
   useShortcuts((key) => (key === 'u' || key === 'ctrl+z') && undo.undoLast())
 
-  const states = STATES.filter((s) => s !== 'second_review' || secondWaiting || state === s)
+  // "Model says empty" is listed only when it holds something, or is the one being looked at.
+  const states = STATES.filter((s) => s === 'second_review' ? secondWaiting || state === s
+    : s !== 'model_empty' || (counts?.model_empty ?? 0) > 0 || state === s)
   // Pages are read one after another; an event that moved between two reads must not show twice.
   const rows = [...new Map(queue.data?.pages.flat().map((r) => [r.event_id, r])).values()]
   const groups = PRIORITIES.map((p) => ({ p, rows: rows.filter((r) => r.priority === p) })).filter((g) => g.rows.length > 0)
