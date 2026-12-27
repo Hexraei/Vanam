@@ -30,6 +30,8 @@ test.describe.configure({ mode: 'serial' })
 test.use({ viewport: { width: 1440, height: 1088 } })
 
 test('prepare, inspect a visit, detections, species, review', async ({ page }) => {
+  // Preparing waits its turn behind the analysis of the cards the other tests imported.
+  test.setTimeout(180_000)
   const errors: string[] = []
   const outside: string[] = []
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
@@ -39,7 +41,7 @@ test('prepare, inspect a visit, detections, species, review', async ({ page }) =
   await expect(page.getByRole('heading', { name: 'This import is not prepared yet' })).toBeVisible()
   await shot(page, 'prepare')
   await page.getByRole('button', { name: 'Prepare visits' }).click()
-  await expect(page.getByRole('heading', { name: '5 visits from 10 files' })).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByRole('heading', { name: '5 visits from 10 files' })).toBeVisible({ timeout: 120_000 })
   await expect(page.getByText(/A gap of more than 30 seconds/)).toBeVisible()
   await expect(row(page, '01')).toContainText('3 photos')
   await photosLoaded(page)
