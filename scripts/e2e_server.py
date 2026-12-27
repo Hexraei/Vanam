@@ -35,7 +35,8 @@ def build(workdir: Path):  # noqa: ANN202 - returns (Project, second card root)
     toml.write_text(toml.read_text(encoding="utf-8").replace(
         "# event_gap_seconds = 300", "event_gap_seconds = 30").replace(
         "placeholder_thresholds_accepted = false",
-        "placeholder_thresholds_accepted = true"), encoding="utf-8")
+        "placeholder_thresholds_accepted = true").replace(
+        'classify_input = "frame"', 'classify_input = "crop"'), encoding="utf-8")
     project = open_project(root)
     # Placeholder session limits; the second card is imported from inside workdir.
     project.config = replace(load_config(root), session_idle_minutes=30, session_max_hours=12,

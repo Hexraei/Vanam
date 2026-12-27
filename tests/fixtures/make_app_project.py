@@ -46,6 +46,7 @@ SETTINGS = {
     "placeholder_thresholds_accepted = false": "placeholder_thresholds_accepted = true",
     "# session_idle_minutes = 30": "session_idle_minutes = 30",
     "# session_max_hours = 12": "session_max_hours = 12",
+    'classify_input = "frame"': 'classify_input = "crop"',  # the mock labels the fixtures expect
     "[archive]\n": "[archive]\naudit_sample_photos = 2\n",  # TEST-ONLY value
 }
 
