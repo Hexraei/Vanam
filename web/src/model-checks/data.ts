@@ -4,7 +4,7 @@ import type { CandidateModel, ComparisonResult, ModelName, ModelRole, Role } fro
 import { formatDay } from '../home/format'
 import { t, type CopyKey } from '../i18n'
 
-// --- who may do what (the server checks again; this only decides what to show) ---
+// who may do what (the server checks again; this only decides what to show)
 export const canView = (role: Role): boolean => role === 'range_officer' || role === 'admin'
 export const canActivate = (role: Role): boolean => role === 'admin'
 
@@ -34,7 +34,7 @@ export function useRollback() {
   })
 }
 
-// --- wording ---
+// wording
 export const nameOf = (m: ModelName): string => t('model_checks.named', { name: m.name, version: m.version })
 export const roleName = (r: ModelRole): string =>
   t(r === 'detector' ? 'model_checks.role_detector' : 'model_checks.role_classifier')

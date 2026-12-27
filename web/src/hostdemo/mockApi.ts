@@ -19,7 +19,7 @@ const USER_KEY = 'vanam.demo.user'
 const STATE_KEY = 'vanam.demo.state.v2'
 const HOUR = 3_600_000
 
-// --- the reserve: three cameras named as on the demo cards, with the licensed photos in demo-data/ ----
+// the reserve: three cameras named as on the demo cards, with the licensed photos in demo-data/
 const CAMERAS = [
   ['CAM-01', 'Waterhole', 11.61, 76.41], ['CAM-02', 'NightTrail', 11.64, 76.45], ['CAM-03', 'RoadCrossing', 11.58, 76.47],
 ] as const
@@ -80,7 +80,7 @@ const startUtc = (e: Ev) => new Date(startMs(e)).toISOString().replace(/\.\d+Z$/
 const localText = (ms: number) => new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 19)
 const evOf = (id: number) => EVENTS.find((e) => e.id === id)
 
-// --- the state the visitor changes (kept in memory and in localStorage) ----------------------------
+// the state the visitor changes (kept in memory and in localStorage)
 interface Decision {
   id: number; eventId: number; kind: HistoryItem['kind']; labels: string[]; rejected: string[]
   note: string | null; at: string; by: string; undoesId: number | null; undone: boolean; agrees: boolean | null
@@ -122,7 +122,7 @@ const S: State = (() => {
 })()
 const save = () => { try { window.localStorage.setItem(STATE_KEY, JSON.stringify(S)) } catch { /* private mode */ } }
 
-// --- helpers ----------------------------------------------------------------------------------------
+// helpers
 class Refusal extends Error {
   constructor(readonly status: number, readonly body: unknown) { super('refused') }
 }
@@ -177,7 +177,7 @@ const needEvent = (id: number, role: Role): Ev => {
   return e
 }
 
-// --- screens ----------------------------------------------------------------------------------------
+// screens
 function detail(role: Role, id: number, mode: string, camera: string | null): EventDetail {
   const e = needEvent(id, role)
   const second = mode === 'second_review'
@@ -468,7 +468,7 @@ function modelChecks(): ModelChecksOut {
   }
 }
 
-// --- the router -------------------------------------------------------------------------------------
+// the router
 interface Ctx { m: string[]; q: URLSearchParams; body: any; user: User } // eslint-disable-line @typescript-eslint/no-explicit-any
 type Out = unknown | { __raw: Response }
 const raw = (r: Response): Out => ({ __raw: r })

@@ -70,7 +70,7 @@ export interface CardsOut {
 }
 export interface ImportBody { source: string; camera?: string | null; label?: string | null }
 
-// --- Review and grid triage ---
+// Review and grid triage
 
 /** How a species label is shown. `common` and `scientific` are null for a label the project does not know. */
 export interface LabelView { key: string; common: string | null; scientific: string | null; raw: string }
@@ -123,7 +123,7 @@ interface TriageSummary { empty: number; species: Array<{ raw: string; count: nu
 export interface TriageSaved { event_id: number; action_id: number }
 interface TriageRefused { event_id: number; error: string }
 
-// --- From the generated schema ---------------------------------------------------------------
+// From the generated schema
 
 type Schemas = components['schemas']
 export type HomeOut = Schemas['HomeOut']
@@ -140,7 +140,7 @@ type StartedOut = Schemas['StartedOut']
 /** One import as the batch route sees it: progress, second copy, re-check, what is needed next. */
 export type ImportStatus = Schemas['ImportStatus']
 
-// --- Model checks ---
+// Model checks
 export type ModelRole = 'detector' | 'classifier'
 export interface ModelName { id: number; name: string; version: string }
 export interface ModelInUse {
@@ -200,7 +200,7 @@ export interface ModelChecksOut {
 }
 interface ActiveModelOut { role: ModelRole; active_candidate_id: number }
 
-// --- Visits (src/vanam/web/api/visits.py) ---
+// Visits (src/vanam/web/api/visits.py)
 interface VisitsJob {
   id: number; state: ImportJob['state']
   /** The step that is running or failed. */
@@ -267,7 +267,7 @@ interface VisitDetail {
     boxes: Array<{ category: DetectionCategory; score: number; bbox: Bbox }>
   }>
 }
-// --- Archive (D-090 to D-095) ---
+// Archive (D-090 to D-095)
 export interface ArchiveRow {
   event_id: number; start_utc: string | null; camera: string | null; chips: string[]
   thumb_frame_id: number | null; frame_ids: number[]
@@ -308,7 +308,7 @@ export interface AuditOut extends ArchiveSettings {
 export interface ArchiveRef { event_id: number; archive_id: number }
 interface PageQuery { limit?: number; offset?: number }
 
-// --- Reports ---
+// Reports
 export type ReportKind = 'range' | 'camtrap'
 /** One line of the range report. `count` is a number of detection events. */
 export interface ReportRow { camera: string; section: string; label: string; source: string; count: number }
@@ -331,7 +331,7 @@ interface SavedFields { id: string; created_at: string; by: string; files: Repor
 export type SavedReport = ReportSummary & SavedFields
 export interface ReportListItem extends SavedFields { kind: ReportKind; valid: boolean; checklist_count: number }
 
-// --- The routes the app calls ---------------------------------------------------------------
+// The routes the app calls
 
 export interface GetRoutes {
   '/api/archive/candidates': { query: PageQuery; res: CandidatesOut }
