@@ -116,7 +116,8 @@ def _load(project: Project, detector: Detector | None,
 
 def analyze(project: Project, *, actor: str, detector: Detector | None = None,
             classifier: Classifier | None = None, batch_size: int = 16,
-            retry_errors: bool = False) -> AnalyzeResult:
+            retry_errors: bool = False,
+            hardware_extra: dict[str, object] | None = None) -> AnalyzeResult:
     cfg = project.config
     if cfg.reuse_gate and not numpy_available():
         raise AnalyzeError("[analysis] reuse_gate = true needs numpy, which comes with the "
@@ -137,14 +138,14 @@ def analyze(project: Project, *, actor: str, detector: Detector | None = None,
         raise AnalyzeError(str(e)) from e
     try:
         return _analyze_locked(project, det, cls, det_info, cls_info, actor, batch_size,
-                               retry_errors)
+                               retry_errors, hardware_extra or {})
     finally:
         lock.release()
 
 
 def _analyze_locked(project: Project, det: Detector, cls: Classifier, det_info: ComponentInfo,
                     cls_info: ComponentInfo, actor: str, batch_size: int,
-                    retry_errors: bool) -> AnalyzeResult:
+                    retry_errors: bool, hardware_extra: dict[str, object]) -> AnalyzeResult:
     conn = project.conn
     cfg = project.config
     with transaction(conn):
@@ -211,7 +212,7 @@ def _analyze_locked(project: Project, det: Detector, cls: Classifier, det_info: 
                 "INSERT INTO model_run(started_at, adapter, detector_json, classifier_json, "
                 "params_json, hardware_json, is_mock) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (now_utc(), adapter, det_json, cls_json, params_json,
-                 _canonical({**_hardware(_device_of(det, cls)), "sessions": []}),
+                 _canonical({**_hardware(_device_of(det, cls)), **hardware_extra, "sessions": []}),
                  int(mock))).lastrowid
             assert new_id is not None
             run_id = new_id

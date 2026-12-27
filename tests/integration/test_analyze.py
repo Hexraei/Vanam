@@ -175,7 +175,7 @@ def test_crash_mid_classify_resumes_without_duplicate_classifications(ingested, 
 
 def analyze_fresh_copy(card, tmp_path):
     from vanam.project import init_project, open_project
-    p = open_project(init_project(tmp_path / "fresh", name="fresh"))
+    p = open_project(init_project(tmp_path / "fresh", name="fresh", mock=True))
     try:
         ingest(p, card.root)
         analyze(p, actor="t")

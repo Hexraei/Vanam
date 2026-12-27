@@ -98,13 +98,24 @@ def _open(ctx: typer.Context) -> Project:
 
 @app.command()
 def init(path: Annotated[Path, typer.Argument(help="Folder to create the project in.")],
-         name: Annotated[str, typer.Option(help="Division or project name.")]) -> None:
+         name: Annotated[str, typer.Option(help="Division or project name.")],
+         mock: Annotated[bool, typer.Option(
+             "--mock", help="Use the fake test models instead of the real ones.")] = False,
+         ) -> None:
     """Create a new project folder: config, database and storage folders."""
     try:
-        root = init_project(path, name=name)
+        root = init_project(path, name=name, mock=mock)
     except ProjectError as e:
         raise _fail(str(e)) from e
     typer.echo(f"Created Vanam project at {root}")
+    if mock:
+        typer.echo("MOCK models selected: outputs are fake and cannot be used for reports.")
+    else:
+        from vanam.models.weights import FETCH_COMMAND, detector_state
+
+        if not detector_state(verify=False).present:
+            typer.echo(f"The real models are not installed yet. Run '{FETCH_COMMAND}' once "
+                       "(needs internet) before 'vanam serve' or 'vanam analyze'.")
     typer.echo("Edit vanam.toml to set [UNKNOWN] values (for example the event time gap) "
                "with the division.")
 
@@ -448,6 +459,10 @@ def serve_cmd(ctx: typer.Context,
         raise _fail(f"--host {host!r} is refused: the review app is only served on this "
                     "computer (127.0.0.1 or localhost), never on a network address.")
     proj = _open(ctx)
+    from vanam.models.registry import models_missing_message
+    problem = models_missing_message(proj)
+    if problem:
+        raise _fail(problem)
     try:
         web_app = create_app(proj, port=port)
     except ConfigError as e:
@@ -896,6 +911,81 @@ def compare_models_cmd(ctx: typer.Context,
 
 model_app = typer.Typer(no_args_is_help=True, help="Manual candidate registry and rollback.")
 app.add_typer(model_app, name="model")
+models_app = typer.Typer(no_args_is_help=True, help="Get and check the real model weights.")
+app.add_typer(models_app, name="models")
+sample_app = typer.Typer(no_args_is_help=True, help="Optional demo photos with cached results.")
+app.add_typer(sample_app, name="sample-data")
+
+
+@sample_app.command("load")
+def sample_load_cmd(
+        ctx: typer.Context,
+        demo_data: Annotated[Path | None, typer.Option(
+            "--demo-data", help="The demo-data folder (default: the one in the Vanam source).",
+        )] = None,
+        accept_placeholders: Annotated[bool, typer.Option(
+            "--accept-placeholders", help="Write demo placeholder settings into vanam.toml.",
+        )] = False) -> None:
+    """Import demo cards A-C and load cached results of the real models (no model run)."""
+    from vanam.sample_data import SampleDataError, default_demo_dir, load_sample
+
+    proj = _open(ctx)
+    try:
+        proj, result = load_sample(proj, demo_data or default_demo_dir(), actor=_os_actor(),
+                                   accept_placeholders=accept_placeholders)
+    except (SampleDataError, AnalyzeError, IngestError, ConfigError) as e:
+        raise _fail(str(e)) from e
+    typer.echo(f"Loaded sample data: {result.frames_todo} photos with cached results from "
+               f"{result.detector.name if result.detector else '?'} and "
+               f"{result.classifier.name if result.classifier else '?'}; no model was run.")
+    typer.echo("These are cached sample results, not live analysis. Card D of demo-data is "
+               "left for a live import.")
+
+
+@models_app.command("status")
+def models_status_cmd() -> None:
+    """Show which real model weights are present and match their pinned sha256."""
+    from vanam.models.weights import FETCH_COMMAND, classifier_state, detector_state, weights_dir
+
+    typer.echo(f"Weights folder: {weights_dir()}")
+    states = (detector_state(), classifier_state())
+    for st in states:
+        typer.echo(f"  {st.name:34s} {'OK' if st.verified else 'NOT READY':9s} {st.detail}")
+    if not all(st.verified for st in states):
+        typer.echo(f"Run '{FETCH_COMMAND}' to download what is missing.", err=True)
+        raise typer.Exit(1)
+
+
+@models_app.command("fetch")
+def models_fetch_cmd(
+        only: Annotated[str | None, typer.Option(
+            help="detector or classifier (default: both)")] = None,
+        to: Annotated[Path | None, typer.Option(
+            "--to", help="Weights folder (default: the per-user folder).")] = None) -> None:
+    """Download the real models once (needs internet), verify their sha256, then work offline."""
+    from vanam.models import weights as w
+
+    if only not in (None, "detector", "classifier"):
+        raise _fail("--only must be detector or classifier")
+    dest = to or w.weights_dir()
+    last = [-1]
+
+    def progress(done: int, total: int) -> None:
+        pct = done * 100 // total
+        if pct // 5 != last[0]:
+            last[0] = pct // 5
+            typer.echo(f"  detector {pct}% ({done >> 20} of {total >> 20} MB)")
+
+    try:
+        if only in (None, "detector"):
+            typer.echo(f"Detector (about 1.2 GB) to {dest}")
+            w.fetch_detector(dest, progress=progress)
+        if only in (None, "classifier"):
+            typer.echo(f"Species classifier (about 0.5 GB) to {dest}")
+            w.fetch_classifier(dest)
+    except (w.WeightsError, OSError) as e:
+        raise _fail(f"{e} (rerun the same command to resume)") from e
+    typer.echo("Done. Check with: vanam models status")
 
 
 @model_app.command("scaffold")

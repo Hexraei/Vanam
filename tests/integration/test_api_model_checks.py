@@ -148,15 +148,18 @@ def test_unset_settings_are_null_not_defaults(project):
     assert all(m["last_run"] is None for m in body["in_use"])
 
 
-def test_stock_without_weights_says_not_configured(project, monkeypatch):
+def test_stock_without_weights_says_not_found(project, monkeypatch):
     from dataclasses import replace
     monkeypatch.delenv("VANAM_STOCK_DETECTOR_WEIGHTS", raising=False)
     monkeypatch.delenv("VANAM_STOCK_CLASSIFIER_DIR", raising=False)
     add_user(project, "u-admin", "admin", PASSWORD)
     project.config = replace(project.config, detector="stock", classifier="stock",
-                             stock_detector_weights="weights/x.pth")
+                             stock_detector_weights="weights/x.pth",
+                             stock_classifier_dir="weights/none")
     client = make_client(project, with_import_worker=False)
     login(client, "admin")
+    (project.root / "weights").mkdir()
+    (project.root / "weights" / "x.pth").write_bytes(b"x")
     detector, classifier = client.get(URL).json()["in_use"]
     assert (detector["kind"], detector["weights_configured"]) == ("stock", True)
     assert (classifier["kind"], classifier["weights_configured"]) == ("stock", False)

@@ -21,10 +21,11 @@ def _check(spec: str) -> str:
     raise ValueError(f"unknown model spec {spec!r}; use mock, stock or package:<path>")
 
 
-def _stock_paths(project: Any) -> tuple[Path | None, Path | None]:
-    """Stock weights come from vanam.toml (project-relative) or, for the contract tests and
-    ad-hoc runs, from VANAM_STOCK_DETECTOR_WEIGHTS / VANAM_STOCK_CLASSIFIER_DIR."""
+def _stock_paths(project: Any) -> tuple[Path, Path]:
+    """Stock weights: vanam.toml (project-relative), else VANAM_STOCK_DETECTOR_WEIGHTS /
+    VANAM_STOCK_CLASSIFIER_DIR, else the per-user weights folder `vanam models fetch` fills."""
     from vanam.models.stock import stock_weights_from_env
+    from vanam.models.weights import default_classifier_dir, default_detector_path
 
     det = cls = None
     if project is not None:
@@ -38,7 +39,7 @@ def _stock_paths(project: Any) -> tuple[Path | None, Path | None]:
             if not cls.is_absolute():
                 cls = project.root / cls
     env_det, env_cls = stock_weights_from_env()
-    return (det or env_det, cls or env_cls)
+    return (det or env_det or default_detector_path(), cls or env_cls or default_classifier_dir())
 
 
 def _active_spec(project: Any, role: str, fallback: str) -> str:
@@ -81,11 +82,6 @@ def load_detector(spec: str, project: Any = None) -> Detector:
         from vanam.models.stock import StockDetector
 
         det, _ = _stock_paths(project)
-        if det is None:
-            raise ModelUnavailable(
-                "the stock MDV6-apa-rtdetr-e adapter needs its weights: set "
-                "model.stock_detector_weights in vanam.toml (or "
-                "VANAM_STOCK_DETECTOR_WEIGHTS)")
         return StockDetector(det, device=_device(project))
     from vanam.models.package import load_package
 
@@ -103,10 +99,6 @@ def load_classifier(spec: str, project: Any = None) -> Classifier:
         from vanam.models.stock import StockClassifier
 
         _, cls = _stock_paths(project)
-        if cls is None:
-            raise ModelUnavailable(
-                "the stock SpeciesNet adapter needs its model folder: set "
-                "model.stock_classifier_dir in vanam.toml (or VANAM_STOCK_CLASSIFIER_DIR)")
         return StockClassifier(
             cls, device=_device(project),
             classify_input=getattr(getattr(project, "config", None), "classify_input", "crop"))
@@ -120,3 +112,13 @@ def load_classifier(spec: str, project: Any = None) -> Classifier:
 
 def is_mock(component: Any) -> bool:
     return bool(getattr(component, "is_mock", False))
+
+
+def models_missing_message(project: Any) -> str | None:
+    """Plain text when a stock model is configured but its weights are not on this computer."""
+    from vanam.models.weights import missing_message
+
+    det, cls = _stock_paths(project)
+    cfg = project.config
+    return missing_message(det, cls, need_detector=cfg.detector == "stock",
+                           need_classifier=cfg.classifier == "stock")

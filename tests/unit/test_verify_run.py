@@ -107,7 +107,7 @@ def test_small_details_not_truncated_and_batch_scoped_lookup(project):
 def test_cli_verify_writes_a_run(tmp_path):
     runner = CliRunner()
     proj = tmp_path / "p"
-    assert runner.invoke(app, ["init", str(proj), "--name", "D"]).exit_code == 0
+    assert runner.invoke(app, ["init", str(proj), "--name", "D", "--mock"]).exit_code == 0
     r = runner.invoke(app, ["--project", str(proj), "verify"])
     assert r.exit_code == 0, r.output
     assert "OK:" in r.output
@@ -119,7 +119,7 @@ def test_cli_verify_writes_a_run(tmp_path):
 def _cli_project(tmp_path):
     runner = CliRunner()
     proj = tmp_path / "p"
-    assert runner.invoke(app, ["init", str(proj), "--name", "D"]).exit_code == 0
+    assert runner.invoke(app, ["init", str(proj), "--name", "D", "--mock"]).exit_code == 0
     return runner, proj
 
 

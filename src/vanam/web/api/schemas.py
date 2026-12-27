@@ -36,7 +36,8 @@ def refusals(*codes: int) -> dict[int | str, dict[str, Any]]:
 
 
 class Notice(BaseModel):
-    kind: Literal["partial_batch", "mock_run", "no_verified_copy", "verify_problems"]
+    kind: Literal["partial_batch", "mock_run", "no_verified_copy", "verify_problems",
+                  "models_missing", "cached_sample"]
     severity: Literal["warning", "info"]
     count: int
 

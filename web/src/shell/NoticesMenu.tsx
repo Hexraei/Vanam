@@ -9,7 +9,7 @@ import { t, tCount } from '../i18n'
 import { useDismiss } from './useDismiss'
 
 function noticeText({ kind, count }: Notice): string {
-  if (kind === 'mock_run') return t('notices.mock_run')
+  if (kind === 'mock_run' || kind === 'models_missing' || kind === 'cached_sample') return t(`notices.${kind}`)
   return tCount(`notices.${kind}`, count, { n: formatNumber(count) })
 }
 
@@ -63,7 +63,7 @@ export function NoticesMenu({ open, onOpenChange }: { open: boolean; onOpenChang
                     {t(n.severity === 'warning' ? 'notices.severity_warning' : 'notices.severity_info')}
                   </span>
                   <span className="notice__detail">
-                    {n.kind === 'mock_run' ? noticeText(n) : (
+                    {n.kind === 'mock_run' || n.kind === 'models_missing' || n.kind === 'cached_sample' ? noticeText(n) : (
                       <Link to="/import" onClick={close}>{noticeText(n)}</Link>
                     )}
                   </span>

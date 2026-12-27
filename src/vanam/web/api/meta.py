@@ -8,6 +8,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 
+from vanam.models.registry import models_missing_message
 from vanam.review import queue_ids
 from vanam.web.api.deps import require_csrf, require_user_passive, web_of
 from vanam.web.i18n import catalog
@@ -37,6 +38,7 @@ def status(request: Request,
     web = web_of(request)
     return {
         "mock": _is_mock(web.conn),
+        "models_missing": models_missing_message(web.project) is not None,
         "pending": len(queue_ids(web.project, role=user["role"])),
         "user": {"id": user["id"], "name": user["name"], "role": user["role"],
                  "ui_lang": user["ui_lang"]},

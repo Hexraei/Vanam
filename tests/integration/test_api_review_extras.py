@@ -183,7 +183,8 @@ def test_suggestion_carries_the_model_name(env):
              run))
     login(client, "rani")
     s = client.get(f"/api/events/{normal}").json()["suggestions"][0]
-    assert s["model"] == {"name": "speciesnet", "version": "4.0", "is_mock": True}
+    assert s["model"] == {"name": "speciesnet", "version": "4.0", "is_mock": True,
+                          "cached": False}
     assert "secret" not in json.dumps(s)
 
 

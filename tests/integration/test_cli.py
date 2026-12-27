@@ -19,7 +19,7 @@ def run(*args, input=None):
 
 def test_init_then_ingest_then_verify(tmp_path, card):
     proj = tmp_path / "proj"
-    r = run("init", proj, "--name", "Demo Division")
+    r = run("init", proj, "--name", "Demo Division", "--mock")
     assert r.exit_code == 0, r.output
     assert "Created Vanam project" in r.output
 
@@ -40,15 +40,15 @@ def test_init_then_ingest_then_verify(tmp_path, card):
 
 def test_init_twice_fails_without_changing_anything(tmp_path):
     proj = tmp_path / "proj"
-    assert run("init", proj, "--name", "A").exit_code == 0
-    r = run("init", proj, "--name", "B")
+    assert run("init", proj, "--name", "A", "--mock").exit_code == 0
+    r = run("init", proj, "--name", "B", "--mock")
     assert r.exit_code != 0
     assert "already" in r.output
 
 
 def test_ingest_with_backup_reports_verified_second_copy(tmp_path, card):
     proj = tmp_path / "proj"
-    run("init", proj, "--name", "Demo")
+    run("init", proj, "--name", "Demo", "--mock")
     r = run("--project", proj, "ingest", "--source", card.root,
             "--backup-to", tmp_path / "disk2")
     assert r.exit_code == 0, r.output
@@ -59,7 +59,7 @@ def test_ingest_with_backup_reports_verified_second_copy(tmp_path, card):
 
 def test_verify_exits_nonzero_and_names_the_changed_file(tmp_path, card):
     proj = tmp_path / "proj"
-    run("init", proj, "--name", "Demo")
+    run("init", proj, "--name", "Demo", "--mock")
     run("--project", proj, "ingest", "--source", card.root)
     victim = next(p for p in (proj / "originals").rglob("*") if p.is_file())
     os.chmod(victim, stat.S_IWRITE | stat.S_IREAD)
@@ -72,7 +72,7 @@ def test_verify_exits_nonzero_and_names_the_changed_file(tmp_path, card):
 def test_partial_batch_banner_and_acknowledgement(tmp_path, card, monkeypatch):
     from vanam.ingest import run as run_mod
     proj = tmp_path / "proj"
-    run("init", proj, "--name", "Demo")
+    run("init", proj, "--name", "Demo", "--mock")
     target = card.images[0]
     real = run_mod.sha256_file
     monkeypatch.setattr(run_mod, "sha256_file",
@@ -104,7 +104,7 @@ def test_commands_outside_a_project_explain_how_to_start(tmp_path):
 
 def _project_with_card(tmp_path, card, camera="CAM-01"):
     proj = tmp_path / "proj"
-    run("init", proj, "--name", "Demo")
+    run("init", proj, "--name", "Demo", "--mock")
     run("--project", proj, "camera", "add", camera)
     run("--project", proj, "ingest", "--source", card.root, "--camera", camera)
     pw = "correct horse battery\ncorrect horse battery\n"
@@ -114,7 +114,7 @@ def _project_with_card(tmp_path, card, camera="CAM-01"):
 
 def test_ingest_reports_capture_time_quality(tmp_path, card):
     proj = tmp_path / "proj"
-    run("init", proj, "--name", "Demo")
+    run("init", proj, "--name", "Demo", "--mock")
     r = run("--project", proj, "ingest", "--source", card.root)
     assert "Capture times:" in r.output and "exif" in r.output and "fs_fallback" in r.output
 
@@ -166,7 +166,7 @@ def test_offset_suggest_reports_without_changing(tmp_path, card):
 
 def test_batch_set_camera_and_timestamps_backfill(tmp_path, card):
     proj = tmp_path / "proj"
-    run("init", proj, "--name", "Demo")
+    run("init", proj, "--name", "Demo", "--mock")
     run("--project", proj, "camera", "add", "CAM-09")
     run("--project", proj, "ingest", "--source", card.root)
     r = run("--project", proj, "batch", "set-camera", "1", "CAM-09")
@@ -179,7 +179,7 @@ def test_batch_set_camera_and_timestamps_backfill(tmp_path, card):
 
 def test_analyze_with_mock_models_is_labelled_fake_everywhere(tmp_path, card):
     proj = tmp_path / "proj"
-    run("init", proj, "--name", "Demo")
+    run("init", proj, "--name", "Demo", "--mock")
     run("--project", proj, "ingest", "--source", card.root)
     r = run("--project", proj, "analyze")
     assert r.exit_code == 2, r.output                    # two unreadable images

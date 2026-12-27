@@ -30,7 +30,7 @@ def build(workdir: Path):  # noqa: ANN202 - returns (Project, second card root)
     from vanam.project import init_project, open_project
     from vanam.users import add_user
 
-    root = init_project(workdir / "project", name="E2E Demo")
+    root = init_project(workdir / "project", name="E2E Demo", mock=True)
     toml = root / "vanam.toml"
     toml.write_text(toml.read_text(encoding="utf-8").replace(
         "# event_gap_seconds = 300", "event_gap_seconds = 30").replace(

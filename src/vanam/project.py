@@ -36,14 +36,14 @@ class Project:
         self.conn.close()
 
 
-def init_project(root: str | Path, name: str) -> Path:
+def init_project(root: str | Path, name: str, *, mock: bool = False) -> Path:
     root = Path(root)
     if (root / CONFIG_FILE).exists() or (root / DB_FILE).exists():
         raise ProjectError(f"{root} is already a Vanam project; nothing was changed")
     root.mkdir(parents=True, exist_ok=True)
     for folder in FOLDERS:
         (root / folder).mkdir(exist_ok=True)
-    (root / CONFIG_FILE).write_text(render_default_config(name), encoding="utf-8")
+    (root / CONFIG_FILE).write_text(render_default_config(name, mock=mock), encoding="utf-8")
     conn = connect(root / DB_FILE)
     try:
         migrate(conn)

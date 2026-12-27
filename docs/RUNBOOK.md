@@ -307,19 +307,41 @@ uv run python -I scripts/burst_gate_eval.py --compare-runs --project PROJ --run-
 ```
 Both modes only read. Run data you did not create with `python -I`.
 
-## Use the real models (commands that were run on Windows)
+## Real models are the default (D-170)
 
-New projects stay on the mock models. To try the stock models on a project:
+```
+uv sync --python 3.11 --extra stock
+uv run --python 3.11 vanam models fetch     # once, needs internet; resumable, sha256-checked
+uv run --python 3.11 vanam models status    # what is present and verified
+uv run --python 3.11 vanam init D:\vanam-project --name "My Range"   # real models; --mock for fake
+uv run --python 3.11 vanam -p D:\vanam-project sample-data load --accept-placeholders   # optional
+uv run --python 3.11 vanam -p D:\vanam-project serve
+```
+
+- Weights live in `%LOCALAPPDATA%\vanam\weights` (Windows) or `~/.local/share/vanam/weights`;
+  set `VANAM_WEIGHTS_DIR` to move them, or `stock_detector_weights` / `stock_classifier_dir` in
+  `vanam.toml` to point at files elsewhere. Never commit them.
+- Missing weights: `vanam serve` and `vanam analyze` exit 1 naming the file and `vanam models
+  fetch`. The web app shows a banner if the weights vanish while it runs.
+- `vanam init ... --mock` (or `detector = "mock"` in `vanam.toml`) is the only way to get the fake
+  models. Their runs are labelled MOCK and Reports refuse them. Tests and CI use it.
+- `vanam sample-data load` needs no weights: it replays `demo-data/cache/stock-analysis-v1.json`,
+  recorded once with the real models on demo cards A-C (`scripts/build_sample_cache.py`). The runs
+  are stored as stock-model runs marked `cached_sample`, and the app says so. Card D is left for a
+  live import, which then runs the real models.
+- If a download stops, rerun `vanam models fetch`; it resumes. If a hash does not match, the file is
+  deleted and nothing is loaded.
+
+## Use the real models: manual commands that were run on Windows
+
+Before `vanam models fetch` existed, the stock models were set up by hand:
 
 ```
 uv sync --python 3.11 --extra stock
 # weights go OUTSIDE the repo, e.g. D:\vanam-weights (the Zenodo file is 1.2 GB; check sha256)
 curl -L -o D:/vanam-weights/MDV6-apa-rtdetr-e.pth "https://zenodo.org/records/15398270/files/MDV6-apa-rtdetr-e.pth?download=1"
 KAGGLEHUB_CACHE=D:/vanam-weights/kagglehub uv run --python 3.11 python -c "import kagglehub; print(kagglehub.model_download('google/speciesnet/pyTorch/v4.0.3b/1'))"
-# demo project from the public photos, then serve it
-uv run --python 3.11 python scripts/build_stock_demo_project.py D:/vanam-stock-demo \
-    D:/vanam-weights/MDV6-apa-rtdetr-e.pth <speciesnet folder>
-uv run --python 3.11 vanam -p D:/vanam-stock-demo/project serve --port 8094
+# then: vanam init, vanam sample-data load, vanam serve (see the top of this section)
 ```
 
 The Kaggle download needed no login here. Expect about 11 s per photo on a laptop CPU. Results

@@ -216,7 +216,8 @@ def _suggestion_models(web: WebApp, event_id: int) -> dict[int, dict]:
     the run is passed on (its JSON can hold file locations)."""
     out: dict[int, dict] = {}
     for r in web.conn.execute(
-            "SELECT DISTINCT r.id, r.classifier_json, r.is_mock FROM event_suggestion s "
+            "SELECT DISTINCT r.id, r.classifier_json, r.is_mock, "
+            "r.hardware_json LIKE '%cached_sample%' AS cached FROM event_suggestion s "
             "JOIN model_run r ON r.id = s.model_run_id WHERE s.event_id=?", (event_id,)):
         try:
             info = json.loads(r["classifier_json"]) if r["classifier_json"] else {}
@@ -225,7 +226,7 @@ def _suggestion_models(web: WebApp, event_id: int) -> dict[int, dict]:
         name, version = info.get("name"), info.get("version")
         out[r["id"]] = {"name": name if isinstance(name, str) else None,
                         "version": version if isinstance(version, str) else None,
-                        "is_mock": bool(r["is_mock"])}
+                        "is_mock": bool(r["is_mock"]), "cached": bool(r["cached"])}
     return out
 
 

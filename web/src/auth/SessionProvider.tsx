@@ -41,6 +41,7 @@ export interface SessionValue {
   /** Null while the server does not say. */
   projectName: string | null
   mock: boolean
+  modelsMissing: boolean
   /** Detection events waiting for review that this role may see. */
   pending: number
   logout(): Promise<void>
@@ -93,6 +94,7 @@ function SessionLoader({ logout, onReplaced, children }:
     user: data.user,
     projectName: data.project_name ?? null,
     mock: data.mock,
+    modelsMissing: data.models_missing ?? false,
     pending: data.pending,
     logout,
   } : null, [data, logout])

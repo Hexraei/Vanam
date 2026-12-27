@@ -115,7 +115,8 @@ def _in_use(p: Project) -> list[dict]:
             item["kind"] = (spec if spec in ("mock", "stock")
                             else "package" if spec.startswith("package:") else "unknown")
             if spec == "stock":
-                item["weights_configured"] = weights[role] is not None
+                item["weights_configured"] = (
+                    weights[role].is_file() if role == "detector" else weights[role].is_dir())
         out.append(item)
     return out
 

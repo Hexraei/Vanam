@@ -11,7 +11,7 @@ FOLDERS = ["originals", "frames", "exports", "calibration", "logs", "backups", "
 
 def test_init_creates_layout_config_and_migrated_db(tmp_path):
     root = tmp_path / "division"
-    init_project(root, name="Test Division")
+    init_project(root, name="Test Division", mock=True)
     for folder in FOLDERS:
         assert (root / folder).is_dir()
     assert (root / "vanam.toml").is_file()
@@ -21,15 +21,15 @@ def test_init_creates_layout_config_and_migrated_db(tmp_path):
 
 
 def test_init_refuses_to_overwrite_existing_project(tmp_path):
-    init_project(tmp_path / "p", name="P")
+    init_project(tmp_path / "p", name="P", mock=True)
     (tmp_path / "p" / "vanam.toml").write_text("# edited by operator\n", encoding="utf-8")
     with pytest.raises(ProjectError, match="already"):
-        init_project(tmp_path / "p", name="P")
+        init_project(tmp_path / "p", name="P", mock=True)
     assert (tmp_path / "p" / "vanam.toml").read_text(encoding="utf-8") == "# edited by operator\n"
 
 
 def test_default_config_values(tmp_path):
-    init_project(tmp_path / "p", name="P")
+    init_project(tmp_path / "p", name="P", mock=True)
     cfg = load_config(tmp_path / "p")
     assert cfg.name == "P"
     assert cfg.timezone == "Asia/Kolkata"
@@ -40,7 +40,7 @@ def test_default_config_values(tmp_path):
 
 
 def test_config_rejects_unknown_timezone(tmp_path):
-    init_project(tmp_path / "p", name="P")
+    init_project(tmp_path / "p", name="P", mock=True)
     toml = tmp_path / "p" / "vanam.toml"
     toml.write_text(toml.read_text(encoding="utf-8").replace("Asia/Kolkata", "Mars/Base"),
                     encoding="utf-8")
@@ -49,7 +49,7 @@ def test_config_rejects_unknown_timezone(tmp_path):
 
 
 def test_find_project_root_walks_up(tmp_path):
-    init_project(tmp_path / "p", name="P")
+    init_project(tmp_path / "p", name="P", mock=True)
     nested = tmp_path / "p" / "exports" / "deep"
     nested.mkdir(parents=True)
     assert find_project_root(nested) == (tmp_path / "p").resolve()
@@ -68,7 +68,7 @@ def test_find_project_root_errors_outside_project(tmp_path):
                                        ("crop_burst_window_seconds = 0",
                                         "crop_burst_window_seconds")])
 def test_config_rejects_bad_speed_options(tmp_path, line, msg):
-    init_project(tmp_path / "p", name="p")
+    init_project(tmp_path / "p", name="p", mock=True)
     toml = tmp_path / "p" / "vanam.toml"
     toml.write_text(toml.read_text(encoding="utf-8").replace(
         "[model]\n", f"[model]\n{line}\n", 1), encoding="utf-8")
@@ -77,7 +77,7 @@ def test_config_rejects_bad_speed_options(tmp_path, line, msg):
 
 
 def test_speed_options_default_off(tmp_path):
-    init_project(tmp_path / "p", name="p")
+    init_project(tmp_path / "p", name="p", mock=True)
     cfg = load_config(tmp_path / "p")
     assert cfg.device == "cpu" and cfg.max_crops_per_frame is None
 
@@ -91,7 +91,7 @@ def test_speed_options_default_off(tmp_path):
                                         ("temperature = 1.5", "need fusion.rule"),
                                         ("abstain_below = 0.6", "need fusion.rule")])
 def test_config_rejects_bad_fusion_options(tmp_path, lines, msg):
-    init_project(tmp_path / "p", name="p")
+    init_project(tmp_path / "p", name="p", mock=True)
     toml = tmp_path / "p" / "vanam.toml"
     toml.write_text(toml.read_text(encoding="utf-8").replace(
         "[fusion]\n", f"[fusion]\n{lines}\n", 1), encoding="utf-8")
@@ -100,14 +100,14 @@ def test_config_rejects_bad_fusion_options(tmp_path, lines, msg):
 
 
 def test_fusion_defaults_to_fuse_v1(tmp_path):
-    init_project(tmp_path / "p", name="p")
+    init_project(tmp_path / "p", name="p", mock=True)
     cfg = load_config(tmp_path / "p")
     assert cfg.fusion_rule == "fuse_v1"
     assert cfg.fusion_temperature is None and cfg.fusion_abstain_below is None
 
 
 def test_fusion_v2_options_load(tmp_path):
-    init_project(tmp_path / "p", name="p")
+    init_project(tmp_path / "p", name="p", mock=True)
     toml = tmp_path / "p" / "vanam.toml"
     toml.write_text(toml.read_text(encoding="utf-8").replace(
         "[fusion]\n", '[fusion]\nrule = "fuse_v2"\ntemperature = 1.6\nabstain_below = 0.7\n',

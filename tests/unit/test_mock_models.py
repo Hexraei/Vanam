@@ -63,7 +63,7 @@ def test_registry_flags_mock_and_explains_unavailable_adapters(monkeypatch):
     assert is_mock(load_detector("mock")) and is_mock(load_classifier("mock"))
     with pytest.raises(ModelUnavailable, match="weights"):
         load_detector("stock")
-    with pytest.raises(ModelUnavailable, match="model folder"):
+    with pytest.raises(ModelUnavailable, match="classifier folder"):
         load_classifier("stock")
     with pytest.raises(ModelUnavailable, match="invalid model package"):
         load_classifier("package:models/x/0.1.0")

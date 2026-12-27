@@ -253,7 +253,7 @@ class Checks:
         self.mapped = False
         for d in (self.cards, self.src, self.slot):
             d.mkdir(parents=True)
-        init_project(self.project, name="Synthetic card run")
+        init_project(self.project, name="Synthetic card run", mock=True)
         toml = self.project / "vanam.toml"
         text = toml.read_text(encoding="utf-8")
         for old, new in SETTINGS.items():
