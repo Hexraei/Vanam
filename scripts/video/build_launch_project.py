@@ -13,6 +13,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tests"))
 from fixtures.make_app_project import _configure  # noqa: E402
+
 from vanam.analyze import analyze  # noqa: E402
 from vanam.cameras import add_camera  # noqa: E402
 from vanam.events.fusion import fuse_events  # noqa: E402

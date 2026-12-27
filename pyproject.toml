@@ -77,3 +77,7 @@ check_untyped_defs = true
 # gradio 4.x (a PytorchWildlife dependency Vanam never uses) pins pillow<11, which would
 # downgrade the whole lock to pillow 10.4.0. Override it: Vanam's UI is its own FastAPI app.
 override-dependencies = ["pillow>=11", "ml-dtypes>=0.5.1"]  # >=11: escape gradio 4.x pin
+
+[tool.ruff.lint.per-file-ignores]
+# Media helper scripts: long docstring and data lines are fine here.
+"scripts/video/*" = ["E501"]
