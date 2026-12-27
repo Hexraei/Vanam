@@ -21,3 +21,11 @@ weights/
 measure_out/
 web/test-results-demo/
 web/.vercel/
+
+# Evaluation set: only eval/MANIFEST.csv is committed, never the images (see eval/README.md)
+eval/**/*.jpg
+eval/**/*.jpeg
+eval/**/*.png
+eval/**/*.webp
+eval/images/
+vanam-eval-data/
