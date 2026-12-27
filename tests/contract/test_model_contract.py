@@ -81,6 +81,13 @@ def test_detector_empty_input(detector):
     assert detector.detect([]) == []
 
 
+@pytest.fixture(autouse=True)
+def _strict_image_loading(monkeypatch):
+    """speciesnet and PytorchWildlife set this PIL switch when imported by another test."""
+    from PIL import ImageFile
+    monkeypatch.setattr(ImageFile, "LOAD_TRUNCATED_IMAGES", False)
+
+
 def test_detector_bad_files_yield_errors_not_exceptions(detector, images):
     paths = [images["good"][0], images["corrupt"], images["missing"], images["truncated"],
              images["good"][1]]
