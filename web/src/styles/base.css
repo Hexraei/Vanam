@@ -18,3 +18,5 @@
 }
 .btn:active:not(:disabled) { transform: scale(0.98); }
 .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.btn-secondary { background: var(--color-surface); color: var(--color-primary-action); border-color: var(--color-border); }
+.btn-secondary:hover:not(:disabled) { background: var(--color-sidebar); }
