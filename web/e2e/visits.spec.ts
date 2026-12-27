@@ -44,6 +44,24 @@ test('prepare, inspect a visit, detections, species, review', async ({ page }) =
   await expect(row(page, '01')).toContainText('3 photos')
   await photosLoaded(page)
   await shot(page, 'list')
+  // Regression: review.css once styled each visit <li> as a grid, squeezing the row's cells into one
+  // 110px column so the description, time and files text collided. No two cells may intersect now.
+  for (const width of [1024, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 })
+    const rows = await page.locator('.visit__row').evaluateAll((all) => all.map((r) => {
+      const rowBox = r.getBoundingClientRect()
+      return {
+        row: [rowBox.left, rowBox.right],
+        cells: [...r.children].map((c) => { const b = c.getBoundingClientRect(); return { l: b.left, r: b.right, w: b.width } }),
+      }
+    }))
+    expect(rows.length).toBeGreaterThan(0)
+    for (const { row: [left, right], cells } of rows) {
+      expect(cells.every((c) => c.w > 0 && c.l >= left - 1 && c.r <= right + 1)).toBe(true)
+      for (let i = 1; i < cells.length; i++) expect(cells[i].l).toBeGreaterThanOrEqual(cells[i - 1].r - 1)
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 1088 })
 
   await row(page, '01').focus()
   await page.keyboard.press('Enter')

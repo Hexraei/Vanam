@@ -34,9 +34,9 @@
 .visits__actions { display: flex; justify-content: flex-end; padding-top: var(--space-5); }
 .visits__more { display: flex; align-items: center; justify-content: center; gap: var(--space-3); }
 
-/* The list. A row is one button; opening it lets the photos take the room of its description. */
+/* The list. (Own class: review.css already owns .visit.) A row is one button; opening it lets the photos take the room of its description. */
 .visits-list { margin: 0; padding: 0; list-style: none; }
-.visit { position: relative; border-bottom: 1px solid var(--color-border); }
+.visits-item { position: relative; border-bottom: 1px solid var(--color-border); }
 .visit__row {
   display: grid; grid-template-columns: 122px 216px minmax(0, 1fr) auto 114px; align-items: center; width: 100%;
   min-height: 103px; padding: var(--space-3) 0; border: 0; background: none; color: var(--color-ink);
@@ -53,13 +53,13 @@
 .visit__time { display: grid; justify-items: end; padding: 0 var(--space-3); color: var(--color-secondary); }
 .visit__day { font: 400 14px/20px var(--font-text); }
 .visit__files { padding-left: var(--space-3); }
-.visit--open .visit__row { grid-template-columns: 122px minmax(0, 1fr) auto 114px; padding: 15px 0; }
-.visit--open .visit__number { padding-left: 10px; }
-.visit--open .visit__about { grid-column: 2; grid-row: 2; padding-top: var(--space-2); }
+.visits-item--open .visit__row { grid-template-columns: 122px minmax(0, 1fr) auto 114px; padding: 15px 0; }
+.visits-item--open .visit__number { padding-left: 10px; }
+.visits-item--open .visit__about { grid-column: 2; grid-row: 2; padding-top: var(--space-2); }
 .visit__open { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--space-2); min-width: 0;
   animation: visit-open var(--motion-base) var(--ease-out) both; }
 .visit__open .visit-photo { height: 154px; }
-.visit--open::before { content: ''; position: absolute; left: 0; top: 15px; bottom: 15px; width: 3px; border-radius: 1.5px;
+.visits-item--open::before { content: ''; position: absolute; left: 0; top: 15px; bottom: 15px; width: 3px; border-radius: 1.5px;
   background: var(--color-active); }
 @keyframes visit-open { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 
@@ -97,5 +97,5 @@
 
 @media (max-width: 1180px) {
   .visit__row { grid-template-columns: 84px 170px minmax(0, 1fr) auto 90px; }
-  .visit--open .visit__row { grid-template-columns: 84px minmax(0, 1fr) auto 90px; }
+  .visits-item--open .visit__row { grid-template-columns: 84px minmax(0, 1fr) auto 90px; }
 }

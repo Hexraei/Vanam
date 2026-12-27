@@ -29,7 +29,7 @@ export function VisitItem({ visit, open, onToggle }: { visit: VisitRow; open: bo
   const n = visitNumber(visit.number)
   const clock = clockOf(visit.start_local)
   return (
-    <li className={open ? 'visit visit--open' : 'visit'}>
+    <li className={open ? 'visits-item visits-item--open' : 'visits-item'}>
       <button type="button" className="visit__row" aria-expanded={open}
         aria-labelledby={`${id}n ${id}t ${id}f`} aria-describedby={`${id}d`} onClick={onToggle}>
         <span id={`${id}n`} className="visit__number">{t('visits.number', { n })}</span>
