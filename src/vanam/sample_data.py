@@ -109,6 +109,8 @@ class Recorder:
         rec = self
 
         class _C:
+            applies_geofence = getattr(rec.classifier, "applies_geofence", False)
+
             def info(self) -> ComponentInfo:
                 return rec.classifier.info()
 
@@ -147,6 +149,8 @@ class CachedDetector:
 
 
 class CachedClassifier:
+    applies_geofence = True    # the recorded answers already went through SpeciesNet's filter
+
     def __init__(self, doc: dict) -> None:
         self._info, self._frames = _info(doc["classifier"]), doc["frames"]
 
