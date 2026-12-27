@@ -409,6 +409,32 @@ classifier now decodes each photo once and takes whole photos in batches, so it 
 GPU than the per-box version did. Not a benchmark.
 
 
+## Evaluate on a labelled set
+
+`vanam eval` runs the stock detector and classifier over the labelled public photos in
+`eval/MANIFEST.csv` (fetch them first with `scripts/fetch_eval_data.py`; see `eval/README.md`) and
+scores each photo against its label. It needs no project folder. Point it at the weights the same
+way the contract tests do:
+
+```
+set VANAM_STOCK_DETECTOR_WEIGHTS=D:\vanam-weights\MDV6-apa-rtdetr-e.pth
+set VANAM_STOCK_CLASSIFIER_DIR=D:\vanam-weights\speciesnet
+vanam eval --labels eval/MANIFEST.csv --images-root D:\vanam-eval-data\images --split tune --variant fixed --device cuda --out runs\fixed
+```
+
+- `--variant fixed` classifies the whole frame with the country filter (the app's default);
+  `baseline` classifies a crop of each box with no filter (the earlier behaviour).
+- `--split tune|test|all`. The `test` split is locked: report it, never use it to choose settings.
+- `--limit-per-species N` is for a quick check. `--device cuda` stops with an error if there is no
+  GPU, so a run never claims GPU speed it did not have.
+- The run appends to `results.csv` as it goes. If it stops, run the same command again: finished
+  photos are skipped. A folder holds one variant; use a new `--out` for the other.
+- It writes `results.csv` (one row per photo), `run_meta.json` and `report.md`. The report gives
+  per-species exact and rolled-up recall with counts, camera-trap and field photos separately,
+  top confusions, empty-frame false alarms, and a calibration table. It has no single accuracy
+  number on purpose, and it is not validation for any other site.
+- Exit codes: 0 done, 2 bad input (missing file, unknown option value), 1 the models could not run.
+
 ## Learning-loop commands (M10)
 
 See `docs/PHASE0.md` for order, required labels, authority, commands and limitations.
