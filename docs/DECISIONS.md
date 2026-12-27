@@ -1486,3 +1486,58 @@ Date: 2026-12-27
   photos, not validation; see docs/MODEL_EVAL_SANITY.md. No accuracy is claimed.
 - **Speed.** One decode per photo and one classifier call per chunk of photos instead of one per box;
   `model.device` ("cpu" | "cuda" | "auto") already decides where it runs.
+
+## D-190: Empty-frame false alarms are detector clutter hits; a frame-level blank rule cuts them (eval only)
+
+Date: 2026-12-27
+
+- **Cause, measured on split=tune.** The detector preprocessing is not the cause. `StockDetector`
+  resizes to 640x640 with `T.Resize((640, 640))` + `ToTensor` (stretch, no normalisation), which is
+  exactly what PytorchWildlife's own `RTDETRApacheBase` does (`transform`, `single_image_detection`,
+  `batch_image_detection`), and the checkpoint is loaded the same way (`ema.module`). Re-running the
+  1,025 tune photos with letterbox (keep aspect, grey pad to 640) gave the same numbers: empty-frame
+  false alarms at 0.5 were 54.0% (stretch) and 56.0% (letterbox); camera-trap animal recall at 0.5 was
+  99.5% and 99.0%. So no preprocessing change was made and the adapter version is unchanged. The false
+  boxes are real detector hits on forest clutter (leaves, stems, shadows, a vine, a lens flare): of the
+  81 tune empties with an animal box >= 0.5, the median box covers 0.75% of the frame (animal photos:
+  16%), and the median score is 0.63 (animal photos: 0.96). SpeciesNet's own reference also runs the
+  detector at a low threshold and filters later; it does not give a way to separate these.
+- **Thresholds alone do not fix it.** Any animal box on tune empties (150) vs recall on tune photos
+  with an animal (camera trap n=207, field n=668); at each threshold:
+
+  | threshold | empty false alarms | person on empties | ct recall | field recall |
+  |---|---|---|---|---|
+  | 0.2 | 100% | 17 | 100.0% | 98.1% |
+  | 0.3 | 97.3% | 10 | 99.5% | 97.3% |
+  | 0.4 | 76.7% | 6 | 99.5% | 94.8% |
+  | 0.5 | 54.0% | 5 | 99.5% | 90.7% |
+  | 0.6 | 32.0% | 3 | 98.6% | 85.5% |
+  | 0.7 | 16.0% | 1 | 96.6% | 82.8% |
+  | 0.8 | 6.0% | 0 | 95.2% | 77.8% |
+  | 0.9 | 2.0% | 0 | 87.9% | 62.4% |
+
+  A minimum box area (fraction of the frame) at threshold 0.5: 0.25% gives 49.3% false alarms and
+  loses 2.8 points of field recall; 0.5% gives 35.3% and loses 5.1; 1% gives 24.0% and loses 10.5 and
+  1.4 on camera traps. Every setting that loses more than 2 points of recall was rejected.
+- **The rule.** The whole-frame classifier (D-180) says blank, with a high score, on most of these
+  frames. `EmptyRule` (src/vanam/empty_rule.py): an animal box at or above `alarm_conf` counts, unless
+  the frame's top-1 is blank at >= `blank_score` AND the best animal box is below `blank_max_conf`.
+  A grid over alarm_conf 0.3-0.6, blank_score 0.5-0.95, blank_max_conf 0.6-0.95, minimum area 0-2%,
+  decided on tune only, limited to <= 2 points absolute recall loss against the 0.5 baseline on camera
+  traps and on field photos, gave the lowest false-alarm rate at **alarm_conf 0.4, blank_score 0.9,
+  blank_max_conf 0.7, no area filter**: tune empties 54.0% to 28.0% false alarms (81 to 42 of 150);
+  camera-trap animal photos found 99.5% to 98.6% (206 to 204 of 207); field photos 90.7% to 88.9%
+  (606 to 594 of 668). A minimum area added nothing once the blank rule was in.
+- **Where it applies.** `vanam eval` only (`--alarm-conf 0.4 --blank-empty-score 0.9
+  --blank-empty-max-conf 0.7`; the settings are stored in run_meta.json and the report gets an
+  "Empty-frame rule" section). It is NOT wired into `vanam analyze`, and no config key or template
+  default was added, because every app place that reads detections would then need to agree on what a
+  cleared photo is (the review boxes, the animal flag on visits, fusion, burst reuse copies), and a
+  schema choice (a suppressed flag on detections vs dropping rows) belongs to the owner. The rule is
+  off unless the flags are given.
+- **Not addressed.** Person boxes >= 0.5 on empties (5 of 150 on tune) are unchanged: the rule only
+  concerns animal boxes, protection_conf is deliberately low, and the set has no person
+  photos, so person recall cannot be checked and raising a person threshold would be a guess.
+- **Caveats.** The 150 tune empties are one source (WCS Camera Traps, forest); the rule has four
+  free values chosen on them; the blank answer comes from the same model family as the detections'
+  context. Proxy data, not validation for the owner's cameras.

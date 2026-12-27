@@ -1050,8 +1050,18 @@ def eval_cmd(labels: Annotated[Path, typer.Option("--labels", help="eval/MANIFES
              limit_per_species: Annotated[int | None, typer.Option("--limit-per-species")] = None,
              country: Annotated[str, typer.Option("--country")] = "IND",
              classify_min_conf: Annotated[float, typer.Option("--classify-min-conf")] = 0.1,
+             alarm_conf: Annotated[float | None, typer.Option(
+                 "--alarm-conf", help="Empty-frame rule: animal box score that counts (D-190).")
+             ] = None,
+             blank_empty_score: Annotated[float | None, typer.Option(
+                 "--blank-empty-score", help="Empty-frame rule: frame blank score that clears a "
+                 "weak box. Off when absent.")] = None,
+             blank_empty_max_conf: Annotated[float, typer.Option(
+                 "--blank-empty-max-conf", help="Empty-frame rule: ... when the best box is "
+                 "below this.")] = 0.7,
              ) -> None:
     """Score the stock detector and classifier on a labelled photo set (a public proxy set)."""
+    from vanam.empty_rule import EmptyRule
     from vanam.evaluate import (
         VARIANTS,
         EvalError,
@@ -1071,6 +1081,13 @@ def eval_cmd(labels: Annotated[Path, typer.Option("--labels", help="eval/MANIFES
             raise EvalError(f"unknown device {device!r}; use cuda, cpu or auto")
         if not images_root.is_dir():
             raise EvalError(f"images folder not found: {images_root}")
+        rule = None
+        if alarm_conf is not None or blank_empty_score is not None:
+            try:
+                rule = EmptyRule(alarm_conf=0.5 if alarm_conf is None else alarm_conf,
+                                 blank_score=blank_empty_score, blank_max_conf=blank_empty_max_conf)
+            except ValueError as e:
+                raise EvalError(str(e)) from e
         rows = select_rows(read_manifest(labels), split=split, limit_per_species=limit_per_species)
         if not rows:
             raise EvalError("no photos match this split")
@@ -1086,7 +1103,7 @@ def eval_cmd(labels: Annotated[Path, typer.Option("--labels", help="eval/MANIFES
                               classify_input="frame" if variant == "fixed" else "crop")
         summary = run_eval(rows, images_root=images_root, det=det, cls=cls, variant=variant,
                            out_dir=out, country=country, floor=classify_min_conf, split=split,
-                           species=load_species_map(),
+                           species=load_species_map(), empty_rule=rule,
                            progress=lambda m: typer.echo(f"progress {m}"))
         report = write_report(out)
     except EvalError as e:
