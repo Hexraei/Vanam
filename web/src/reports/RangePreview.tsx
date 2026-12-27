@@ -7,7 +7,7 @@ import { eventsIn, labelsIn, useGenerate, usePreview } from './data'
 import { Checklist, Counts, Head, Problem } from './parts'
 import { SavedList } from './SavedList'
 
-export function totalsOf(s: RangeSummary): Array<[CopyKey, number]> {
+function totalsOf(s: RangeSummary): Array<[CopyKey, number]> {
   return [
     ['reports.total_empty', eventsIn(s.rows, 'events marked empty')],
     ['reports.total_time_unknown', eventsIn(s.rows, 'time-unknown events')],

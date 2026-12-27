@@ -7,7 +7,7 @@ const PRESSABLE = 'button, a, summary, [role="button"]'
  * The key of a page shortcut (single letters in lower case, "ctrl+z" for the usual undo), or null
  * when the key belongs to something else: a text field, a focused control, an open dialog or the browser.
  */
-export function shortcutOf(e: KeyboardEvent): string | null {
+function shortcutOf(e: KeyboardEvent): string | null {
   if (e.defaultPrevented || document.querySelector('[role="dialog"]')) return null
   const target = e.target instanceof Element ? e.target : null
   if (target?.closest(TEXT_INPUT)) return null

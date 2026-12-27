@@ -1,7 +1,7 @@
 /** Formatting helpers. Times from the API are already in the project's time zone; the wall
  * clock in the string is shown as is (no browser time zone conversion). */
 /** Document language; plain "en" is read as en-GB (day first, 24-hour clock) like the design. */
-export const lang = () => {
+const lang = () => {
   const l = document.documentElement.lang || 'en'
   return l === 'en' ? 'en-GB' : l
 }

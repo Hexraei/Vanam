@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
 import type { CameraPoint, HomeOut } from '../api/types'
 
-export type { CameraPoint, HomeOut, LatestPhoto, SpeciesRow } from '../api/types'
+export type { CameraPoint, HomeOut } from '../api/types'
 export type Band = CameraPoint['band']
 
 /** `null` is the default view (the week of the most recent day with photos). */

@@ -6,8 +6,8 @@ import { formatStamp, toLocal } from '../home/format'
 import { t, type CopyKey } from '../i18n'
 
 export type Mode = EventDetail['mode']
-export const QUEUE_PAGE = 200
-export const GRID_PAGE = 60
+const QUEUE_PAGE = 200
+const GRID_PAGE = 60
 
 /** The server's names are in lower case. For display only: what is saved is the `key` or `raw`. */
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)

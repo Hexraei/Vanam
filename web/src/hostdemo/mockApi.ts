@@ -8,8 +8,8 @@ import type {
 } from '../api/types'
 import { isoWeekOf, shiftWeek } from '../home/format'
 
-export const DEMO_PASSWORD = 'demo1234'
-export const DEMO_USERS: User[] = [
+const DEMO_PASSWORD = 'demo1234'
+const DEMO_USERS: User[] = [
   { id: 1, name: 'ranger', role: 'ranger' },
   { id: 2, name: 'range_officer', role: 'range_officer' },
   { id: 3, name: 'protection', role: 'protection' },
@@ -113,7 +113,7 @@ function seed(): State {
     activeCandidate: null,
   }
 }
-let S: State = (() => {
+const S: State = (() => {
   try {
     const raw = window.localStorage.getItem(STATE_KEY)
     if (raw) return JSON.parse(raw) as State
@@ -121,7 +121,6 @@ let S: State = (() => {
   return seed()
 })()
 const save = () => { try { window.localStorage.setItem(STATE_KEY, JSON.stringify(S)) } catch { /* private mode */ } }
-export function resetDemo(): void { S = seed(); save() }
 
 // --- helpers ----------------------------------------------------------------------------------------
 class Refusal extends Error {

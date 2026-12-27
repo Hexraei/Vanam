@@ -6,8 +6,8 @@ import { formatNumber } from '../home/format'
 import { t, tCount, type CopyKey } from '../i18n'
 
 export const POLL_MS = 1000
-export const PAGE = 50
-export const visitsKeys = {
+const PAGE = 50
+const visitsKeys = {
   all: ['visits'] as const,
   batches: ['visits', 'batches'] as const,
   list: (batchId: number, show: VisitsShow) => ['visits', 'list', batchId, show] as const,

@@ -7,7 +7,7 @@ import type { components } from './schema'
 export type Role = 'ranger' | 'range_officer' | 'protection' | 'admin'
 export interface User { id: number; name: string; role: Role }
 
-export interface LoginBody { name: string; password: string }
+interface LoginBody { name: string; password: string }
 export interface LoginOut { user: User; token: string }
 export interface Status {
   /** True once any analysis in this project used the mock models. */
@@ -35,7 +35,7 @@ export interface ImportSummary {
   protection_events?: number
 }
 /** `error` is internal text that may hold paths: never show it, only look for known codes. */
-export interface ImportProblem { file: string; state: string; error: string }
+interface ImportProblem { file: string; state: string; error: string }
 export interface ImportJob {
   id: number
   /** 'cancelled' is what Stop leaves behind. */
@@ -63,7 +63,7 @@ export interface ImportJob {
   /** A second copy or a re-check of this import that is running now. */
   activity?: 'backup' | 'recheck' | null
 }
-export interface Card { path: string; label: string }
+interface Card { path: string; label: string }
 export interface CardsOut {
   import_enabled: boolean
   cards: Card[]
@@ -119,17 +119,15 @@ export interface DecisionBody {
   note?: string
 }
 export type TriageKind = 'empty' | 'species'
-export interface TriageSummary { empty: number; species: Array<{ raw: string; count: number; label: LabelView }> }
+interface TriageSummary { empty: number; species: Array<{ raw: string; count: number; label: LabelView }> }
 export interface TriageSaved { event_id: number; action_id: number }
-export interface TriageRefused { event_id: number; error: string }
+interface TriageRefused { event_id: number; error: string }
 
 // --- From the generated schema ---------------------------------------------------------------
 
 type Schemas = components['schemas']
 export type HomeOut = Schemas['HomeOut']
 export type CameraPoint = Schemas['CameraPoint']
-export type SpeciesRow = Schemas['SpeciesRow']
-export type LatestPhoto = Schemas['LatestPhoto']
 export type Notice = Schemas['Notice']
 export type QueueCounts = Schemas['QueueCounts']
 export type HistoryItem = Schemas['HistoryItem']
@@ -137,8 +135,8 @@ export type HistoryOut = Schemas['HistoryOut']
 /** A folder a second copy may go to. `kind` is always 'folder' for now. */
 export type BackupTarget = Schemas['SourceOut']
 export type SecondCopy = Schemas['SecondCopy']
-export type RecheckSummary = Schemas['RecheckSummary']
-export type StartedOut = Schemas['StartedOut']
+type RecheckSummary = Schemas['RecheckSummary']
+type StartedOut = Schemas['StartedOut']
 /** One import as the batch route sees it: progress, second copy, re-check, what is needed next. */
 export type ImportStatus = Schemas['ImportStatus']
 
@@ -200,10 +198,10 @@ export interface ModelChecksOut {
     placeholders_accepted: boolean
   }
 }
-export interface ActiveModelOut { role: ModelRole; active_candidate_id: number }
+interface ActiveModelOut { role: ModelRole; active_candidate_id: number }
 
 // --- Visits (src/vanam/web/api/visits.py) ---
-export interface VisitsJob {
+interface VisitsJob {
   id: number; state: ImportJob['state']
   /** The step that is running or failed. */
   step: StepName | null
@@ -226,7 +224,7 @@ export interface VisitsBatchesOut {
   video: { ready: boolean; reason: 'ffmpeg_missing' | 'interval_missing' | null }
   batches: VisitsBatch[]
 }
-export type DetectionCategory = 'animal' | 'person' | 'vehicle'
+type DetectionCategory = 'animal' | 'person' | 'vehicle'
 /** x, y, width and height as parts (0 to 1) of the picture. */
 export type Bbox = [number, number, number, number]
 export interface VisitSuggestion {
@@ -234,7 +232,7 @@ export interface VisitSuggestion {
   label: { key: string; common: string | null; scientific: string | null; raw: string }
 }
 /** `viewable: false`: this role may not open the photo (yet). Asking for it would be a 404. */
-export interface VisitFrame { frame_id: number; viewable: boolean; label_score: number | null }
+interface VisitFrame { frame_id: number; viewable: boolean; label_score: number | null }
 export interface VisitRow {
   event_id: number; number: number; camera: string | null
   start_local: string | null; time_unknown: boolean; time_estimated: boolean
@@ -262,7 +260,7 @@ export interface VisitsOut {
   models: { detector: string | null; classifier: string | null; mock: boolean }
   rows: VisitRow[]
 }
-export interface VisitDetail {
+interface VisitDetail {
   event_id: number
   frames: Array<{
     frame_id: number; viewable: boolean; t_offset_s: number | null
@@ -274,7 +272,7 @@ export interface ArchiveRow {
   event_id: number; start_utc: string | null; camera: string | null; chips: string[]
   thumb_frame_id: number | null; frame_ids: number[]
 }
-export interface CandidatesOut {
+interface CandidatesOut {
   total: number; rows: ArchiveRow[]
   /** Left out: events whose photos are not all analysed. */
   not_fully_analysed: number
@@ -287,12 +285,12 @@ export interface ArchivedRow extends ArchiveRow {
   manual: boolean
   can_restore: boolean
 }
-export interface ArchiveSettings {
+interface ArchiveSettings {
   /** Null: not configured. There is no default. */
   audit_sample_photos: number | null
   miss_rate_limit: number | null
 }
-export interface ArchivePolicy extends ArchiveSettings { state: 'off' }
+interface ArchivePolicy extends ArchiveSettings { state: 'off' }
 export type AuditResult = 'empty_confirmed' | 'animal_found' | 'person_found' | 'vehicle_found'
 export interface AuditSample {
   id: number; drawn_at: string; population: number; drawn: number; answered: number; mock: boolean
