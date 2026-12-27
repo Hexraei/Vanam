@@ -469,6 +469,31 @@ def _check_classify(items: Sequence[ClassInput], results: list[ClassifyResult]) 
                                "in [0, 1]")
 
 
+def classify_boxes(cls: Classifier, work: Sequence[tuple[int, int, ClassInput]], *,
+                   classify_input: str, country: str, admin1: str | None,
+                   ) -> list[tuple[int, int, ClassifyResult]]:
+    """Classify the picked boxes of some frames and give each (frame, box) its result.
+
+    work holds (frame key, box key, ClassInput) in frame order. country/admin1 reach the
+    classifier, which applies SpeciesNet's geofence to its top-5 (D-180); a classifier that
+    cannot filter ignores them. In "frame" mode each frame with boxes is classified once, as
+    the whole frame, and every picked box of that frame gets the frame's result (boxes stay the
+    detector's). `vanam eval` calls this too, so an evaluation uses the app's own path."""
+    if classify_input == "frame":
+        frame_items: dict[int, ClassInput] = {}
+        for fid, _, item in work:
+            frame_items.setdefault(fid, ClassInput(item.path, None))
+        items = list(frame_items.values())
+    else:
+        items = [w[2] for w in work]
+    results = cls.classify(items, country=country, admin1=admin1) if items else []
+    _check_classify(items, results)
+    if classify_input == "frame":
+        by_frame = dict(zip(frame_items, results, strict=True))
+        return [(fid, det_id, by_frame[fid]) for fid, det_id, _ in work]
+    return [(fid, det_id, r) for (fid, det_id, _), r in zip(work, results, strict=True)]
+
+
 def _classify_pass(project: Project, cls: Classifier, run_id: int, cls_info: ComponentInfo,
                    batch_size: int, result: AnalyzeResult) -> None:
     conn = project.conn
@@ -510,24 +535,8 @@ def _classify_pass(project: Project, cls: Classifier, run_id: int, cls_info: Com
                 picked = sorted(picked, key=lambda p: (-p[0], p[1]))[:cfg.max_crops_per_burst]
                 picked.sort(key=lambda p: (p[2], p[1]))
             work.extend((fid, det_id, item) for _, det_id, fid, item in picked)
-        # country/admin1 reach the classifier, which applies SpeciesNet's geofence to its
-        # top-5 (D-180); a classifier that cannot filter ignores them. In "frame" mode each
-        # photo with animal boxes is classified once, as the whole frame, and every picked
-        # box of that photo gets the frame's result (boxes stay the detector's).
-        if cfg.classify_input == "frame":
-            frame_items: dict[int, ClassInput] = {}
-            for fid, _, item in work:
-                frame_items.setdefault(fid, ClassInput(item.path, None))
-            items = list(frame_items.values())
-        else:
-            items = [w[2] for w in work]
-        results = cls.classify(items, country=cfg.country, admin1=cfg.admin1) if items else []
-        _check_classify(items, results)
-        if cfg.classify_input == "frame":
-            by_frame = dict(zip(frame_items, results, strict=True))
-            rows = [(fid, det_id, by_frame[fid]) for fid, det_id, _ in work]
-        else:
-            rows = [(fid, det_id, r) for (fid, det_id, _), r in zip(work, results, strict=True)]
+        rows = classify_boxes(cls, work, classify_input=cfg.classify_input,
+                              country=cfg.country, admin1=cfg.admin1)
         frame_errors: dict[int, list[str]] = {}
         with transaction(conn):
             for fid, det_id, r in rows:

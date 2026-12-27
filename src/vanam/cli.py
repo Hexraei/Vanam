@@ -1039,6 +1039,63 @@ def benchmark_cmd(ctx: typer.Context,
     typer.echo(json.dumps(result, sort_keys=True, indent=2))
 
 
+@app.command("eval")
+def eval_cmd(labels: Annotated[Path, typer.Option("--labels", help="eval/MANIFEST.csv")],
+             images_root: Annotated[Path, typer.Option("--images-root")],
+             out: Annotated[Path, typer.Option("--out", help="Result folder (resumable).")],
+             split: Annotated[str, typer.Option("--split", help="tune, test or all")] = "all",
+             variant: Annotated[str, typer.Option(
+                 "--variant", help="baseline (crops, no country filter) or fixed")] = "fixed",
+             device: Annotated[str, typer.Option("--device", help="cuda, cpu or auto")] = "auto",
+             limit_per_species: Annotated[int | None, typer.Option("--limit-per-species")] = None,
+             country: Annotated[str, typer.Option("--country")] = "IND",
+             classify_min_conf: Annotated[float, typer.Option("--classify-min-conf")] = 0.1,
+             ) -> None:
+    """Score the stock detector and classifier on a labelled photo set (a public proxy set)."""
+    from vanam.evaluate import (
+        VARIANTS,
+        EvalError,
+        load_species_map,
+        read_manifest,
+        run_eval,
+        select_rows,
+        write_report,
+    )
+    from vanam.models.registry import ModelUnavailable
+    from vanam.models.stock import StockClassifier, StockDetector, stock_weights_from_env
+
+    try:
+        if variant not in VARIANTS:
+            raise EvalError(f"unknown variant {variant!r}; use baseline or fixed")
+        if device not in ("cuda", "cpu", "auto"):
+            raise EvalError(f"unknown device {device!r}; use cuda, cpu or auto")
+        if not images_root.is_dir():
+            raise EvalError(f"images folder not found: {images_root}")
+        rows = select_rows(read_manifest(labels), split=split, limit_per_species=limit_per_species)
+        if not rows:
+            raise EvalError("no photos match this split")
+    except EvalError as e:
+        raise _fail(str(e), 2) from e
+    try:
+        det_w, cls_dir = stock_weights_from_env()
+        if det_w is None or cls_dir is None:
+            raise ModelUnavailable("set VANAM_STOCK_DETECTOR_WEIGHTS and "
+                                   "VANAM_STOCK_CLASSIFIER_DIR to the stock weights")
+        det = StockDetector(det_w, device=device)
+        cls = StockClassifier(cls_dir, device=device,
+                              classify_input="frame" if variant == "fixed" else "crop")
+        summary = run_eval(rows, images_root=images_root, det=det, cls=cls, variant=variant,
+                           out_dir=out, country=country, floor=classify_min_conf, split=split,
+                           species=load_species_map(),
+                           progress=lambda m: typer.echo(f"progress {m}"))
+        report = write_report(out)
+    except EvalError as e:
+        raise _fail(str(e), 2) from e
+    except (ModelUnavailable, OSError, RuntimeError) as e:
+        raise _fail(str(e)) from e
+    typer.echo(f"done {summary.done} photos ({summary.skipped} already done); report: {report}")
+
+
 @app.command("second-review-sample")
 def second_review_sample_cmd(ctx: typer.Context, size: int, seed: int) -> None:
     """Draw and persist a seeded second-review sample (already-assigned events excluded)."""

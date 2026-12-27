@@ -1,0 +1,40 @@
+slug,common_name,scientific_name,class,order,family,genus,exact_labels,in_speciesnet
+chital,Chital,Axis axis,mammalia,artiodactyla,cervidae,axis,mammalia;artiodactyla;cervidae;axis;axis,yes
+wild_boar,Wild boar,Sus scrofa,mammalia,artiodactyla,suidae,sus,mammalia;artiodactyla;suidae;sus;scrofa,yes
+sambar,Sambar,Rusa unicolor,mammalia,artiodactyla,cervidae,rusa,mammalia;artiodactyla;cervidae;rusa;unicolor,yes
+indian_peafowl,Indian peafowl,Pavo cristatus,aves,galliformes,phasianidae,pavo,aves;galliformes;phasianidae;pavo;cristatus,yes
+grey_langur,Grey langur,Semnopithecus entellus,mammalia,primates,cercopithecidae,semnopithecus,mammalia;primates;cercopithecidae;semnopithecus;entellus|mammalia;primates;cercopithecidae;semnopithecus;dussumieri,yes
+rhesus_macaque,Rhesus macaque,Macaca mulatta,mammalia,primates,cercopithecidae,macaca,mammalia;primates;cercopithecidae;macaca;mulatta,yes
+golden_jackal,Golden jackal,Canis aureus,mammalia,carnivora,canidae,canis,mammalia;carnivora;canidae;canis;aureus,yes
+jungle_cat,Jungle cat,Felis chaus,mammalia,carnivora,felidae,felis,mammalia;carnivora;felidae;felis;chaus,yes
+indian_hare,Indian hare,Lepus nigricollis,mammalia,lagomorpha,leporidae,lepus,,no
+nilgai,Nilgai,Boselaphus tragocamelus,mammalia,artiodactyla,bovidae,boselaphus,mammalia;artiodactyla;bovidae;boselaphus;tragocamelus,yes
+muntjac,Muntjac (barking deer),Muntiacus muntjak,mammalia,artiodactyla,cervidae,muntiacus,mammalia;artiodactyla;cervidae;muntiacus;muntjak|mammalia;artiodactyla;cervidae;muntiacus;vaginalis,yes
+blackbuck,Blackbuck,Antilope cervicapra,mammalia,artiodactyla,bovidae,antilope,,no
+indian_porcupine,Indian crested porcupine,Hystrix indica,mammalia,rodentia,hystricidae,hystrix,mammalia;rodentia;hystricidae;hystrix;indica,yes
+indian_grey_mongoose,Indian grey mongoose,Herpestes edwardsi,mammalia,carnivora,herpestidae,herpestes,mammalia;carnivora;herpestidae;herpestes;edwardsii,yes
+sloth_bear,Sloth bear,Melursus ursinus,mammalia,carnivora,ursidae,melursus,mammalia;carnivora;ursidae;melursus;ursinus,yes
+tiger,Tiger,Panthera tigris,mammalia,carnivora,felidae,panthera,mammalia;carnivora;felidae;panthera;tigris,yes
+leopard,Leopard,Panthera pardus,mammalia,carnivora,felidae,panthera,mammalia;carnivora;felidae;panthera;pardus,yes
+asian_elephant,Asian elephant,Elephas maximus,mammalia,proboscidea,elephantidae,elephas,mammalia;proboscidea;elephantidae;elephas;maximus,yes
+gaur,Gaur,Bos frontalis,mammalia,artiodactyla,bovidae,bos,mammalia;artiodactyla;bovidae;bos;gaurus,yes
+dhole,Dhole,Cuon alpinus,mammalia,carnivora,canidae,cuon,mammalia;carnivora;canidae;cuon;alpinus,yes
+striped_hyena,Striped hyena,Hyaena hyaena,mammalia,carnivora,hyaenidae,hyaena,mammalia;carnivora;hyaenidae;hyaena;hyaena,yes
+indian_fox,Indian fox,Vulpes bengalensis,mammalia,carnivora,canidae,vulpes,,no
+common_palm_civet,Common palm civet,Paradoxurus hermaphroditus,mammalia,carnivora,viverridae,paradoxurus,mammalia;carnivora;viverridae;paradoxurus;hermaphroditus,yes
+small_indian_civet,Small Indian civet,Viverricula indica,mammalia,carnivora,viverridae,viverricula,mammalia;carnivora;viverridae;viverricula;indica,yes
+indian_pangolin,Indian pangolin,Manis crassicaudata,mammalia,pholidota,manidae,manis,mammalia;pholidota;manidae;manis;crassicaudata,yes
+chinkara,Chinkara,Gazella bennettii,mammalia,artiodactyla,bovidae,gazella,,no
+bonnet_macaque,Bonnet macaque,Macaca radiata,mammalia,primates,cercopithecidae,macaca,mammalia;primates;cercopithecidae;macaca;radiata,yes
+red_junglefowl,Red junglefowl,Gallus gallus,aves,galliformes,phasianidae,gallus,aves;galliformes;phasianidae;gallus;gallus,yes
+grey_junglefowl,Grey junglefowl,Gallus sonneratii,aves,galliformes,phasianidae,gallus,aves;galliformes;phasianidae;gallus;sonneratii,yes
+wild_water_buffalo,Wild water buffalo,Bubalus bubalis,mammalia,artiodactyla,bovidae,bubalus,mammalia;artiodactyla;bovidae;bubalus;bubalis|mammalia;artiodactyla;bovidae;bubalus;arnee,yes
+smooth_coated_otter,Smooth-coated otter,Lutrogale perspicillata,mammalia,carnivora,mustelidae,lutrogale,mammalia;carnivora;mustelidae;lutrogale;perspicillata,yes
+four_horned_antelope,Four-horned antelope,Tetracerus quadricornis,mammalia,artiodactyla,bovidae,tetracerus,mammalia;artiodactyla;bovidae;tetracerus;quadricornis,yes
+rusty_spotted_cat,Rusty-spotted cat,Prionailurus rubiginosus,mammalia,carnivora,felidae,prionailurus,mammalia;carnivora;felidae;prionailurus;rubiginosus,yes
+asiatic_black_bear,Asiatic black bear,Ursus thibetanus,mammalia,carnivora,ursidae,ursus,mammalia;carnivora;ursidae;ursus;thibetanus,yes
+clouded_leopard,Clouded leopard,Neofelis nebulosa,mammalia,carnivora,felidae,neofelis,mammalia;carnivora;felidae;neofelis;nebulosa,yes
+domestic_cattle,Domestic cattle,Bos taurus,mammalia,artiodactyla,bovidae,bos,mammalia;artiodactyla;bovidae;bos;taurus,yes
+domestic_dog,Domestic dog,Canis lupus familiaris,mammalia,carnivora,canidae,canis,mammalia;carnivora;canidae;canis;familiaris,yes
+domestic_goat,Domestic goat,Capra hircus,mammalia,artiodactyla,bovidae,capra,mammalia;artiodactyla;bovidae;capra;aegagrus hircus,yes
+domestic_sheep,Domestic sheep,Ovis aries,mammalia,artiodactyla,bovidae,ovis,mammalia;artiodactyla;bovidae;ovis;aries,yes
