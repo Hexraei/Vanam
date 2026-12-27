@@ -32,8 +32,8 @@ USERS = {
 }
 # TEST-ONLY cards of good pictures (name -> how many). One card per browser test, so that every
 # test imports a card nobody has imported before.
-CARDS = {"card-verify": 6, "card-locked": 8, "card-tabs": 400, "card-expiry": 400,
-         "card-stop": 400, "card-recheck": 6, "card-backup": 6, "card-ack": 8,
+CARDS = {"card-verify": 6, "card-locked": 8, "card-tabs": 1500, "card-expiry": 400,
+         "card-stop": 1500, "card-recheck": 6, "card-backup": 6, "card-ack": 8,
          "card-archive": 12}
 # Copied but not prepared: the photo times (seconds) of the card for the Visits page.
 VISITS_LABEL = "visits-card"

@@ -72,8 +72,13 @@ async function holdLocked(file: string) {
     if (child.exitCode !== null || Date.now() > until) throw new Error(`could not lock the file:\n${out}`)
     await new Promise((r) => setTimeout(r, 100))
   }
-  return () => {
+  return async () => {
+    // Closing its input lets the helper give the file back by itself. Stopping it at once would
+    // skip that on Linux (the file would stay unreadable), so only a helper that does not leave
+    // in time is stopped.
     child.stdin?.end()
+    const left = new Promise<void>((done) => child.once('exit', () => done()))
+    if (child.exitCode === null) await Promise.race([left, new Promise((r) => setTimeout(r, 10_000))])
     if (child.pid !== undefined && child.exitCode === null) {
       if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
       else child.kill('SIGTERM')
@@ -158,7 +163,7 @@ test.describe('import', () => {
       await expect(matches(page)).toHaveCount(0)
       await shot(page, '5-attention')
     } finally {
-      release()
+      await release()
     }
     await page.getByRole('button', { name: 'Retry import' }).click()
     // The same import goes on: its result covers the seven files copied before and the eighth.
@@ -276,7 +281,7 @@ test.describe('import', () => {
       expect(w2.errors).toEqual([])
       await other.close()
     } finally {
-      release()
+      await release()
     }
   })
 

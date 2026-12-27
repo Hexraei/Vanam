@@ -25,6 +25,9 @@ if os.name == "nt":
     sys.stdin.read()
     k32.CloseHandle(handle)
 else:
+    import signal
+
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # still give the file back
     mode = os.stat(path).st_mode
     os.chmod(path, 0)
     print("locked", flush=True)
