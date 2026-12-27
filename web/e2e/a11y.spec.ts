@@ -37,7 +37,10 @@ test('Home has no axe violations', async ({ page }) => {
 test('Import has no axe violations', async ({ page }) => {
   await signIn(page)
   await page.getByRole('link', { name: 'Import SD card', exact: true }).click()
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(page).toHaveURL(/\/import$/)
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1, name: 'Import SD card' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Import history' })).toBeVisible()
   expect(await scan(page, 'import')).toEqual([])
 })
 
