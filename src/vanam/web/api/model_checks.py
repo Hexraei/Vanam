@@ -252,7 +252,6 @@ def overview(request: Request, user: sqlite3.Row = Depends(require_viewer)) -> d
             "benchmarks_unreadable": unreadable, "settings": _settings(p)}
 
 
-# the admin's switch
 
 def _conflict(code: str, message: str) -> JSONResponse:
     return JSONResponse({"error": {"code": code, "message": message}}, status_code=409)

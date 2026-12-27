@@ -607,7 +607,6 @@ def main() -> int:
             cls_batch = cls_cache["__batch__"] = [t1, tb]
             save_json(cls_file, cls_cache)
 
-    # policies
     R = []
 
     def add(r):
