@@ -453,11 +453,13 @@ def build_report(rows: Sequence[dict[str, str]], meta: dict, species: dict[str, 
             if st == "camera_trap":
                 e = empty_stats(sel)
                 if e["n"]:
+                    na, nn = e["animal"], e["animal_named"]
                     w(f"Empty frames: {e['n']}. Animal false alarms (>= {ALARM_CONF}): "
-                      f"{e['animal']} ({_pct(e['animal'], e['n'])}); in {e['animal_named']} of those "
-                      f"the classifier then named an animal rather than blank. Person >= {ALARM_CONF}: "
-                      f"{e['person']} ({_pct(e['person'], e['n'])}). Vehicle >= {ALARM_CONF}: "
-                      f"{e['vehicle']} ({_pct(e['vehicle'], e['n'])}). Errors: {e['error']}.")
+                      f"{na} ({_pct(na, e['n'])}); in {nn} of those the classifier then "
+                      "named an animal rather than blank. "
+                      f"Person >= {ALARM_CONF}: {e['person']} ({_pct(e['person'], e['n'])}). "
+                      f"Vehicle >= {ALARM_CONF}: {e['vehicle']} "
+                      f"({_pct(e['vehicle'], e['n'])}). Errors: {e['error']}.")
                     w("")
             pairs = confusion_pairs(sel, species)
             if pairs:
