@@ -1,0 +1,515 @@
+[
+ {
+  "id": 1,
+  "card": "A",
+  "file": "IMG_0001.JPG",
+  "author": "Iamjadhao (Wikimedia Commons user)",
+  "licence": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Painganga-Wildlife-Sanctuary_13.jpg",
+  "note": "tiger at water edge (Painganga WLS, Maharashtra)"
+ },
+ {
+  "id": 2,
+  "card": "A",
+  "file": "IMG_0002.JPG",
+  "author": "Iamjadhao (Wikimedia Commons user)",
+  "licence": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Painganga-Wildlife-Sanctuary_12.jpg",
+  "note": "chital herd, multi-animal frame"
+ },
+ {
+  "id": 3,
+  "card": "A",
+  "file": "IMG_0003.JPG",
+  "author": "Iamjadhao (Wikimedia Commons user)",
+  "licence": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Painganga-Wildlife-Sanctuary_Leopard.jpg",
+  "note": "leopard drinking, hard/ambiguous, expect uncertain"
+ },
+ {
+  "id": 4,
+  "card": "A",
+  "file": "IMG_0004.JPG",
+  "author": "Iamjadhao (Wikimedia Commons user)",
+  "licence": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Painganga-Wildlife-Sanctuary_peacock.jpg",
+  "note": "peacock display (bird)"
+ },
+ {
+  "id": 5,
+  "card": "A",
+  "file": "IMG_0005.JPG",
+  "author": "Dasdhritiman (Wikimedia Commons user)",
+  "licence": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Royal_Bengal_tiger.jpg",
+  "note": "tiger close-up, burned-in 2011 timestamp differs from staged EXIF"
+ },
+ {
+  "id": 6,
+  "card": "B",
+  "file": "IMG_0001.JPG",
+  "author": "Rohitjahnavi (Wikimedia Commons user)",
+  "licence": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Leopard_Tengapani_3.jpg",
+  "note": "leopard night burst frame 1 (NCF, Tengapani)"
+ },
+ {
+  "id": 7,
+  "card": "B",
+  "file": "IMG_0002.JPG",
+  "author": "Rohitjahnavi (Wikimedia Commons user)",
+  "licence": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Leopard_Tengapani.jpg",
+  "note": "burst frame 2"
+ },
+ {
+  "id": 8,
+  "card": "B",
+  "file": "IMG_0003.JPG",
+  "author": "Rohitjahnavi (Wikimedia Commons user)",
+  "licence": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Leopard_Tengapani_1.jpg",
+  "note": "burst frame 3"
+ },
+ {
+  "id": 9,
+  "card": "B",
+  "file": "IMG_0004.JPG",
+  "author": "Rohitjahnavi (Wikimedia Commons user)",
+  "licence": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Leopard_Tengapani_4.jpg",
+  "note": "burst frame 4"
+ },
+ {
+  "id": 10,
+  "card": "B",
+  "file": "IMG_0005.JPG",
+  "author": "Dasdhritiman (Wikimedia Commons user)",
+  "licence": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Leopard_at_Night.jpg",
+  "note": "single leopard, night, own event"
+ },
+ {
+  "id": 11,
+  "card": "B",
+  "file": "IMG_0006.JPG",
+  "author": "Winterline (Wikimedia Commons user)",
+  "licence": "CC BY-SA 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Leopard_in_Garhwal.jpg",
+  "note": "IR leopard, Garhwal, hard"
+ },
+ {
+  "id": 12,
+  "card": "B",
+  "file": "IMG_0007.JPG",
+  "author": "Dayanichakravarthy (Wikimedia Commons user)",
+  "licence": "CC BY-SA 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Binturong_(Arctictis_binturong)_camera_trapped_at_a_feeding_platform_on_a_fruiting_Ficus_at_Pakke_tiger_reserve.JPG",
+  "note": "binturong IR, Pakke"
+ },
+ {
+  "id": 13,
+  "card": "B",
+  "file": "IMG_0008.JPG",
+  "author": "Prashanthns (Wikimedia Commons user)",
+  "licence": "CC BY-SA 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Hystrix_brachyura.JPG",
+  "note": "porcupine, small 369px source"
+ },
+ {
+  "id": 14,
+  "card": "B",
+  "file": "IMG_0009.JPG",
+  "author": "Vickey Chauhan (Wikimedia Commons user)",
+  "licence": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Sloth_Bear_with_color_aberration_having_white_patch_on_back_.jpg",
+  "note": "sloth bear, small/dark, expect uncertain"
+ },
+ {
+  "id": 15,
+  "card": "B",
+  "file": "IMG_0010.JPG",
+  "author": "Timothy",
+  "licence": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Camera_Trap_Nokrek_West_Garo_Oct24_A7CR_03595.jpg",
+  "note": "no EXIF on purpose: shows filesystem-time fallback; no-animal frame"
+ },
+ {
+  "id": 16,
+  "card": "C",
+  "file": "IMG_0001.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: car; original capture 2014-08-09 17:54:42; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 17,
+  "card": "C",
+  "file": "IMG_0002.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: car; original capture 2014-08-09 17:54:43; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 18,
+  "card": "C",
+  "file": "IMG_0003.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: car; original capture 2014-08-09 17:54:44; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 19,
+  "card": "C",
+  "file": "IMG_0004.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: deer; original capture 2015-03-12 22:40:18; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 20,
+  "card": "C",
+  "file": "IMG_0005.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: deer; original capture 2015-03-12 22:40:20; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 21,
+  "card": "C",
+  "file": "IMG_0006.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: deer; original capture 2015-03-12 22:40:21; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 22,
+  "card": "C",
+  "file": "IMG_0007.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: cow; original capture 2013-11-14 08:30:30; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 23,
+  "card": "C",
+  "file": "IMG_0008.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: cow; original capture 2013-11-14 08:30:31; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 24,
+  "card": "C",
+  "file": "IMG_0009.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: cow; original capture 2013-11-14 08:30:31; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 25,
+  "card": "C",
+  "file": "IMG_0010.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: dog; original capture 2011-07-24 09:32:22; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 26,
+  "card": "C",
+  "file": "IMG_0011.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: dog; original capture 2011-07-24 09:32:23; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 27,
+  "card": "C",
+  "file": "IMG_0012.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: dog; original capture 2011-07-24 09:32:24; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 28,
+  "card": "C",
+  "file": "IMG_0013.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: fox; original capture 2014-12-08 18:34:22; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 29,
+  "card": "C",
+  "file": "IMG_0014.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: fox; original capture 2014-12-08 18:34:24; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 30,
+  "card": "C",
+  "file": "IMG_0015.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: fox; original capture 2014-12-08 18:34:25; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 31,
+  "card": "C",
+  "file": "IMG_0016.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: deer; original capture 2014-06-20 05:01:23; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 32,
+  "card": "C",
+  "file": "IMG_0017.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: deer; original capture 2014-06-20 05:01:24; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 33,
+  "card": "C",
+  "file": "IMG_0018.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: deer; original capture 2014-06-20 05:01:24; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 34,
+  "card": "C",
+  "file": "IMG_0019.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: car; original capture 2014-08-16 18:33:16; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 35,
+  "card": "C",
+  "file": "IMG_0020.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: car; original capture 2014-08-16 18:33:18; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 36,
+  "card": "C",
+  "file": "IMG_0021.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: car; original capture 2014-08-16 18:33:18; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 37,
+  "card": "C",
+  "file": "IMG_0022.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: empty; original capture 2012-05-21 12:02:56; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 38,
+  "card": "C",
+  "file": "IMG_0023.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: empty; original capture 2012-05-21 12:02:57; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 39,
+  "card": "C",
+  "file": "IMG_0024.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: empty; original capture 2012-05-21 12:02:58; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 40,
+  "card": "C",
+  "file": "IMG_0025.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: empty; original capture 2011-07-04 04:17:10; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 41,
+  "card": "C",
+  "file": "IMG_0026.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: empty; original capture 2011-07-04 04:17:11; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 42,
+  "card": "C",
+  "file": "IMG_0027.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: empty; original capture 2011-07-04 04:17:12; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 43,
+  "card": "C",
+  "file": "IMG_0028.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: empty; original capture 2013-10-17 05:43:53; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 44,
+  "card": "C",
+  "file": "IMG_0029.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: empty; original capture 2013-10-17 05:43:55; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 45,
+  "card": "C",
+  "file": "IMG_0030.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: empty; original capture 2013-10-17 05:43:56; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 46,
+  "card": "C",
+  "file": "IMG_0031.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: car; original capture 2014-08-10 06:10:38; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 47,
+  "card": "C",
+  "file": "IMG_0032.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: car; original capture 2014-08-10 06:10:40; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 48,
+  "card": "C",
+  "file": "IMG_0033.JPG",
+  "author": "Rights holder: Justin Brown (NPS/USGS; Beery et al.)",
+  "licence": "CDLA-Permissive-1.0",
+  "url": "https://lila.science/datasets/caltech-camera-traps/",
+  "note": "dataset label: car; original capture 2014-08-10 06:10:40; staged EXIF shifts the sequence to Mar 2026 keeping frame gaps"
+ },
+ {
+  "id": 49,
+  "card": "D",
+  "file": "IMG_0001.JPG",
+  "author": "Bernard Gagno",
+  "licence": "CC BY 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Bengal_tiger_in_Kanha_National_Park_02.jpg",
+  "note": "clean Indian-species imagery; second card to show new card adds events without reopening reviewed ones"
+ },
+ {
+  "id": 50,
+  "card": "D",
+  "file": "IMG_0002.JPG",
+  "author": "Bernard Gagno",
+  "licence": "CC BY 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Indian_leopard_in_Kanha_National_Park_04.jpg",
+  "note": "clean Indian-species imagery; second card to show new card adds events without reopening reviewed ones"
+ },
+ {
+  "id": 51,
+  "card": "D",
+  "file": "IMG_0003.JPG",
+  "author": "Bernard Gagno",
+  "licence": "CC BY 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Sambar_in_Kanha_National_Park.jpg",
+  "note": "clean Indian-species imagery; second card to show new card adds events without reopening reviewed ones"
+ },
+ {
+  "id": 52,
+  "card": "D",
+  "file": "IMG_0004.JPG",
+  "author": "Bernard Gagno",
+  "licence": "CC BY 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Barasinghas_in_Kanha_National_Park_01.jpg",
+  "note": "clean Indian-species imagery; second card to show new card adds events without reopening reviewed ones"
+ },
+ {
+  "id": 53,
+  "card": "D",
+  "file": "IMG_0005.JPG",
+  "author": "Altaipanther (Wikimedia Commons user)",
+  "licence": "Public domain",
+  "url": "https://commons.wikimedia.org/wiki/File:Axis_axis_Kanha_1.jpg",
+  "note": "clean Indian-species imagery; second card to show new card adds events without reopening reviewed ones"
+ },
+ {
+  "id": 54,
+  "card": "D",
+  "file": "IMG_0006.JPG",
+  "author": "Bernard Gagno",
+  "licence": "CC BY 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Golden_jackal_in_Kanha_National_Park_03.jpg",
+  "note": "clean Indian-species imagery; second card to show new card adds events without reopening reviewed ones"
+ },
+ {
+  "id": 55,
+  "card": "D",
+  "file": "IMG_0007.JPG",
+  "author": "Soumendra Kumar Sahoo",
+  "licence": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:A_group_of_dholes_in_Bandipur_national_park.jpg",
+  "note": "clean Indian-species imagery; second card to show new card adds events without reopening reviewed ones"
+ },
+ {
+  "id": 56,
+  "card": "D",
+  "file": "IMG_0008.JPG",
+  "author": "Ravus Prasoon (Wikimedia Commons user)",
+  "licence": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Mother_gray_langur_in_kanha_national_park.jpg",
+  "note": "clean Indian-species imagery; second card to show new card adds events without reopening reviewed ones"
+ },
+ {
+  "id": 57,
+  "card": "D",
+  "file": "IMG_0009.JPG",
+  "author": "shankar s.",
+  "licence": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:This_majestic_tusker_appears_in_the_photos_of_many_travelers_(49694712232).jpg",
+  "note": "used as clean Indian-species imagery; elephant photo is from Chitwan, Nepal"
+ }
+]

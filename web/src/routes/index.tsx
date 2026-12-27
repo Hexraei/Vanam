@@ -11,6 +11,8 @@ import { ReviewLayout } from '../review/ReviewLayout'
 import { ActiveView } from '../model-checks/ActiveView'
 import { ModelChecksPage } from '../model-checks/ModelChecksPage'
 import { ReleaseView } from '../model-checks/ReleaseView'
+import { Credits } from '../hostdemo/Credits'
+import { IS_DEMO } from '../hostdemo/flag'
 import { Login } from './Login'
 import { NotBuilt } from './NotBuilt'
 import { RequireAuth } from './RequireAuth'
@@ -34,6 +36,7 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      {IS_DEMO && <Route path="/credits" element={<Credits />} />}
       <Route element={<RequireAuth />}>
         <Route element={<Shell />}>
           <Route path="/" element={<Home />} />

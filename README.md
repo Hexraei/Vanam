@@ -30,6 +30,8 @@
 
 **Live demo (mock data, no server):** https://vanam-demo.vercel.app - sign in with the demo logins shown on the page. Everything in it is synthetic and nothing is stored on a server.
 
+The hosted demo shows real, licensed wildlife photos from `demo-data/` (resized JPEG copies, 57 pictures). The model suggestions, counts and decisions are mock data. Authors, licences and source links for every picture are listed on the demo's **Photo credits** page (https://vanam-demo.vercel.app/credits) and in `demo-data/MANIFEST.csv` and `demo-data/ATTRIBUTION.md`. Rebuild the pictures with `cd web && uv run --python 3.11 --with pillow python scripts/gen_demo_images.py`.
+
 ## Screenshots
 
 All screenshots show a **synthetic demo project with mock models**. The photos are generated

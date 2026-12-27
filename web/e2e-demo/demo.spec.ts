@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 const ROLES = ['ranger', 'range_officer', 'protection', 'admin'] as const
 const SCREENS = ['/', '/import', '/import/settings', '/review', '/review/grid?kind=empty', '/visits', '/archive',
   '/archive/list', '/archive/audit', '/archive/policy', '/reports', '/reports/camtrap', '/model-checks',
-  '/model-checks/active', '/history', '/cameras', '/field-guide']
+  '/model-checks/active', '/history', '/cameras', '/field-guide', '/credits']
 
 /** Collects everything the walk must keep clean: console errors, failed requests, unanswered mock routes. */
 function watch(page: Page) {
@@ -74,7 +74,7 @@ test('import: a fake card runs to the end', async ({ page }) => {
   const problems = watch(page)
   await login(page, 'range_officer')
   await page.goto('/import')
-  await page.getByRole('radio', { name: /CARD_C/ }).check()
+  await page.getByRole('radio', { name: /CARD_D/ }).check()
   await page.getByRole('combobox', { name: 'Camera' }).selectOption({ index: 2 })
   await page.getByRole('button', { name: 'Start import' }).click()
   await expect(page.getByText('Every copy matches')).toBeVisible({ timeout: 20_000 })
@@ -89,5 +89,24 @@ test('reports: preview, generate and download a mock file', async ({ page }) => 
   await expect(page.locator('#main h1')).toBeVisible()
   const blob = await page.evaluate(async () => (await fetch('/api/reports/range-20261226T101112-123456/files/range_report.csv')).text())
   expect(blob).toContain('camera,section,label,source,count')
+  expect(problems).toEqual([])
+})
+
+test('pictures are real licensed photos, bundled, with a credits page', async ({ page }) => {
+  const problems = watch(page)
+  await login(page, 'range_officer')
+  await page.goto('/review/grid?kind=empty')
+  const first = page.locator('#main img[src^="/api/frames/"]').first()
+  await expect(first).toBeVisible()
+  const res = await page.request.get('/api/frames/1')
+  expect(res.headers()['content-type']).toBe('image/jpeg')
+  expect((await res.body()).length).toBeGreaterThan(20_000)
+  const ids = await page.$$eval('img', (imgs) => imgs.filter((i) => i.naturalWidth > 0).length)
+  expect(ids).toBeGreaterThan(0)
+  await page.getByRole('link', { name: 'Photo credits' }).click()
+  await expect(page.getByRole('heading', { name: 'Photo credits', level: 1 })).toBeVisible()
+  await expect(page.getByText('Licence: CC BY-SA 4.0').first()).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Source page' })).toHaveCount(57)
+  await expect(page.getByText('DEMO IMAGE')).toHaveCount(0)
   expect(problems).toEqual([])
 })

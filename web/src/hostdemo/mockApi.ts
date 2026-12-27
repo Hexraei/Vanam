@@ -7,7 +7,6 @@ import type {
   Status, User, VisitRow, VisitsBatch,
 } from '../api/types'
 import { isoWeekOf, shiftWeek } from '../home/format'
-import { IMAGE_COUNT, subjectBox } from './frames'
 
 export const DEMO_PASSWORD = 'demo1234'
 export const DEMO_USERS: User[] = [
@@ -17,48 +16,64 @@ export const DEMO_USERS: User[] = [
   { id: 4, name: 'admin', role: 'admin' },
 ]
 const USER_KEY = 'vanam.demo.user'
-const STATE_KEY = 'vanam.demo.state.v1'
+const STATE_KEY = 'vanam.demo.state.v2'
 const HOUR = 3_600_000
 
-// --- the invented reserve --------------------------------------------------------------------------
+// --- the reserve: three cameras named as on the demo cards, with the licensed photos in demo-data/ ----
 const CAMERAS = [
-  ['CAM-01', 'Waterhole North', 11.61, 76.41], ['CAM-02', 'Ridge Trail', 11.64, 76.45],
-  ['CAM-03', 'Salt Lick', 11.58, 76.47], ['CAM-04', 'River Crossing', 11.56, 76.40],
-  ['CAM-05', 'Bamboo Grove', 11.63, 76.38], ['CAM-06', 'Old Fire Line', 11.60, 76.50],
-  ['CAM-07', 'Grassland Edge', 11.66, 76.43],
+  ['CAM-01', 'Waterhole', 11.61, 76.41], ['CAM-02', 'NightTrail', 11.64, 76.45], ['CAM-03', 'RoadCrossing', 11.58, 76.47],
 ] as const
 const sp = (raw: string, common: string, scientific: string): LabelView => ({ key: raw, common, scientific, raw })
 const SPECIES: LabelView[] = [
-  sp('chital', 'chital', 'Axis axis'), sp('sambar', 'sambar', 'Rusa unicolor'), sp('gaur', 'gaur', 'Bos gaurus'),
-  sp('wild boar', 'wild boar', 'Sus scrofa'), sp('indian peafowl', 'Indian peafowl', 'Pavo cristatus'),
-  sp('asian elephant', 'Asian elephant', 'Elephas maximus'), sp('hanuman langur', 'Hanuman langur', 'Semnopithecus entellus'),
-  sp('jungle cat', 'jungle cat', 'Felis chaus'), sp('leopard', 'leopard', 'Panthera pardus'),
+  sp('tiger', 'tiger', 'Panthera tigris'), sp('leopard', 'leopard', 'Panthera pardus'), sp('chital', 'chital', 'Axis axis'),
+  sp('indian peafowl', 'Indian peafowl', 'Pavo cristatus'), sp('binturong', 'binturong', 'Arctictis binturong'),
+  sp('porcupine', 'porcupine', 'Hystrix brachyura'), sp('sloth bear', 'sloth bear', 'Melursus ursinus'),
+  sp('deer', 'deer', 'Cervidae'), sp('cow', 'cow', 'Bos taurus'), sp('dog', 'dog', 'Canis familiaris'),
+  sp('fox', 'fox', 'Vulpes'), sp('sambar', 'sambar', 'Rusa unicolor'), sp('barasingha', 'barasingha', 'Rucervus duvaucelii'),
+  sp('golden jackal', 'golden jackal', 'Canis aureus'), sp('dhole', 'dhole', 'Cuon alpinus'),
+  sp('hanuman langur', 'gray langur', 'Semnopithecus'), sp('asian elephant', 'Asian elephant', 'Elephas maximus'),
 ]
-const PERSON = sp('person', 'person', 'Homo sapiens')
-const byRaw = (raw: string) => SPECIES.find((s) => s.raw === raw) ?? PERSON
+// The restricted class (hidden from rangers): vehicles in the card C road sequences.
+const VEHICLE = sp('vehicle', 'vehicle', 'vehicle')
+const byRaw = (raw: string) => SPECIES.find((s) => s.raw === raw) ?? VEHICLE
 
 interface Ev {
   id: number; cam: string; hoursAgo: number; top: LabelView | null; priority: QueueRow['priority']
   person: boolean; empty: boolean; imported: boolean; secondReview: boolean; batch: number
   frames: number[]; chips: EventChip[]
 }
-const CYCLE = ['chital', 'sambar', 'gaur', 'wild boar', 'indian peafowl', 'asian elephant', 'hanuman langur',
-  'jungle cat', 'leopard', 'chital', 'sambar']
-const EVENTS: Ev[] = Array.from({ length: 33 }, (_, k): Ev => {
-  const id = k + 1
-  const person = id % 11 === 0
-  const empty = id >= 24 && id <= 30
-  const priority: Ev['priority'] = person ? 'protection' : id % 7 === 0 ? 'uncertain' : id % 9 === 0 ? 'low' : 'normal'
-  const n = id % 3 === 0 ? 3 : id % 3 === 1 ? 2 : 1
-  const frames = Array.from({ length: empty ? 1 : n },
-    (_, f) => ((id - 1 + f * 7) % IMAGE_COUNT) + 1)
-  return {
-    id, cam: CAMERAS[id % 6][0], hoursAgo: id > 30 ? 1 + (id - 30) : 3 + k * 3.4, person, empty,
-    top: empty ? null : person ? PERSON : byRaw(CYCLE[k % CYCLE.length]), priority, imported: id > 30,
-    secondReview: id === 17 || id === 18, batch: id <= 16 ? 11 : 12, frames,
-    chips: id % 13 === 0 ? ['clock_fallback'] : id % 17 === 0 ? ['partly_analysed'] : [],
-  }
-})
+// One row per detection event: [camera, batch, species (null = no animal), first frame, frame count, priority, chips, hours ago].
+// Frames are numbered A 1-5, B 6-15, C 16-48, D 49-57. Bursts and sequences stay together in one event.
+type Row = [string, number, string | null, number, number, Ev['priority'], EventChip[], number]
+const ROWS: Row[] = [
+  // card A, CAM-01 (batch 11)
+  ['CAM-01', 11, 'tiger', 1, 1, 'normal', [], 70], ['CAM-01', 11, 'chital', 2, 1, 'normal', [], 64],
+  ['CAM-01', 11, 'leopard', 3, 1, 'uncertain', [], 58], ['CAM-01', 11, 'indian peafowl', 4, 1, 'normal', [], 52],
+  ['CAM-01', 11, 'tiger', 5, 1, 'normal', [], 46],
+  // card B, CAM-02 (batch 12): the 4-frame burst is one event
+  ['CAM-02', 12, 'leopard', 6, 4, 'normal', [], 40], ['CAM-02', 12, 'leopard', 10, 1, 'normal', [], 36],
+  ['CAM-02', 12, 'leopard', 11, 1, 'uncertain', [], 33], ['CAM-02', 12, 'binturong', 12, 1, 'normal', [], 30],
+  ['CAM-02', 12, 'porcupine', 13, 1, 'low', [], 27], ['CAM-02', 12, 'sloth bear', 14, 1, 'uncertain', [], 24],
+  ['CAM-02', 12, null, 15, 1, 'low', ['clock_fallback'], 21],
+  // card C, CAM-03 (batch 13): three-frame sequences; the vehicle ones are protection events
+  ['CAM-03', 13, 'vehicle', 16, 3, 'protection', [], 20], ['CAM-03', 13, 'deer', 19, 3, 'normal', [], 18],
+  ['CAM-03', 13, 'cow', 22, 3, 'normal', [], 16], ['CAM-03', 13, 'dog', 25, 3, 'normal', [], 14],
+  ['CAM-03', 13, 'fox', 28, 3, 'normal', [], 12], ['CAM-03', 13, 'deer', 31, 3, 'normal', [], 10],
+  ['CAM-03', 13, 'vehicle', 34, 3, 'protection', [], 9], ['CAM-03', 13, null, 37, 3, 'low', [], 8],
+  ['CAM-03', 13, null, 40, 3, 'low', [], 7], ['CAM-03', 13, null, 43, 3, 'low', [], 6],
+  ['CAM-03', 13, 'vehicle', 46, 3, 'protection', [], 5],
+  // card D, second CAM-01 card (batch 14): appears when the demo import finishes
+  ['CAM-01', 14, 'tiger', 49, 1, 'normal', [], 4], ['CAM-01', 14, 'leopard', 50, 1, 'normal', [], 3.6],
+  ['CAM-01', 14, 'sambar', 51, 1, 'normal', [], 3.2], ['CAM-01', 14, 'barasingha', 52, 1, 'normal', [], 2.8],
+  ['CAM-01', 14, 'chital', 53, 1, 'normal', [], 2.4], ['CAM-01', 14, 'golden jackal', 54, 1, 'normal', [], 2],
+  ['CAM-01', 14, 'dhole', 55, 1, 'normal', [], 1.6], ['CAM-01', 14, 'hanuman langur', 56, 1, 'normal', [], 1.2],
+  ['CAM-01', 14, 'asian elephant', 57, 1, 'normal', [], 0.8],
+]
+const EVENTS: Ev[] = ROWS.map(([cam, batch, raw, first, n, priority, chips, hoursAgo], k): Ev => ({
+  id: k + 1, cam, hoursAgo, top: raw === null ? null : byRaw(raw), priority, person: raw === 'vehicle', empty: raw === null,
+  imported: batch === 14, secondReview: k + 1 === 15 || k + 1 === 18, batch,
+  frames: Array.from({ length: n }, (_, f) => first + f), chips,
+}))
 const BASE = Date.now()
 const startMs = (e: Ev) => BASE - e.hoursAgo * HOUR
 const startUtc = (e: Ev) => new Date(startMs(e)).toISOString().replace(/\.\d+Z$/, 'Z')
@@ -85,12 +100,13 @@ function seed(): State {
   const d = (id: number, eventId: number, kind: Decision['kind'], labels: string[], by = 'range_officer'): Decision =>
     ({ id, eventId, kind, labels, rejected: [], note: null, at: ago(40 - id), by, undoesId: null, undone: false, agrees: null })
   return {
-    decisions: [d(1, 22, 'accept', ['chital']), d(2, 23, 'correct', ['sambar']), d(3, 21, 'skip', []),
-      d(4, 20, 'reject', []), d(5, 29, 'mark_empty', []), d(6, 30, 'mark_empty', [])],
-    nextId: 100, archived: [{ archiveId: 1, eventId: 30, at: ago(12), by: 'range_officer' }], restoredCount: 0,
+    decisions: [d(1, 2, 'accept', ['chital']), d(2, 17, 'accept', ['fox']), d(3, 11, 'skip', []),
+      d(4, 8, 'reject', []), d(5, 20, 'mark_empty', []), d(6, 21, 'mark_empty', [])],
+    nextId: 100, archived: [{ archiveId: 1, eventId: 21, at: ago(12), by: 'range_officer' }], restoredCount: 0,
     runs: [
       { id: 1, source: 'DEMO:/cards/CARD_A', camera: 'CAM-01', label: 'visit 1', startedAt: BASE - 60 * HOUR, cancelledAt: null, secondCopy: true, recheckedAt: null, acknowledged: false },
-      { id: 2, source: 'DEMO:/cards/CARD_B', camera: 'CAM-04', label: 'visit 2', startedAt: BASE - 30 * HOUR, cancelledAt: null, secondCopy: false, recheckedAt: null, acknowledged: false },
+      { id: 2, source: 'DEMO:/cards/CARD_B', camera: 'CAM-02', label: 'visit 2', startedAt: BASE - 30 * HOUR, cancelledAt: null, secondCopy: false, recheckedAt: null, acknowledged: false },
+      { id: 3, source: 'DEMO:/cards/CARD_C', camera: 'CAM-03', label: 'visit 3', startedAt: BASE - 22 * HOUR, cancelledAt: null, secondCopy: false, recheckedAt: null, acknowledged: false },
     ],
     importDone: false, preparedAt: null, samples: [],
     reports: [{ id: 'range-20261226T101112-123456', kind: 'range', at: ago(30), by: 'range_officer' }],
@@ -144,9 +160,8 @@ function suggestionsOf(e: Ev) {
     model: { name: 'demo-classifier', version: '1', is_mock: true },
   }))
 }
-const boxesOf = (e: Ev, img: number) => e.empty ? [] : [{
-  detection_id: e.id * 100 + img, category: e.person ? 'person' : 'animal', conf: 0.9, bbox: [...subjectBox(img)],
-}]
+// The demo draws no detection boxes: they would have to be made up, and the photos are real.
+const boxesOf = (): Array<{ detection_id: number; category: string; conf: number; bbox: number[] }> => []
 function nextAfter(role: Role, id: number, camera: string | null, state: QueueState): number | null {
   const list = listFor(role, state, camera).filter((e) => e.id !== id)
   return list[0]?.id ?? null
@@ -173,7 +188,7 @@ function detail(role: Role, id: number, mode: string, camera: string | null): Ev
   return {
     id, priority: e.priority, camera: e.cam, start_utc: startUtc(e), end_utc: null, chips: e.chips,
     blind: e.frames.length === 0, mode: second ? 'second_review' : 'review',
-    frames: e.frames.map((f, i) => ({ id: f, t_offset_s: i * 2, boxes: boxesOf(e, f) })),
+    frames: e.frames.map((f, i) => ({ id: f, t_offset_s: i * 2, boxes: boxesOf() })),
     suggestions: second ? [] : suggestionsOf(e),
     standing: st ? { id: st.id, action: st.kind as StandingAction, labels: st.labels, note: st.note } : null,
     next_event_id: nextAfter(role, id, camera, second ? 'second_review' : 'pending'),
@@ -259,8 +274,8 @@ function home(role: Role, week: string | null): HomeOut {
     const lastMs = mine.length ? Math.max(...mine.map(startMs)) : null
     const age = lastMs === null ? null : (BASE - lastMs) / HOUR
     return { id: i + 1, code, name, lat, lon, last_photo_local: lastMs === null ? null : localText(lastMs),
-      time_quality: lastMs === null ? null : code === 'CAM-06' ? 'fallback' : 'exif',
-      band: age === null ? 'none' : code === 'CAM-06' ? 'unknown' : age < 24 ? 'day' : age < 168 ? 'week' : 'older' }
+      time_quality: lastMs === null ? null : 'exif',
+      band: age === null ? 'none' : age < 24 ? 'day' : age < 168 ? 'week' : 'older' }
   })
   const bySpecies = new Map<string, Ev[]>()
   for (const e of evs) if (e.top) bySpecies.set(e.top.raw, [...(bySpecies.get(e.top.raw) ?? []), e])
@@ -282,13 +297,16 @@ function home(role: Role, week: string | null): HomeOut {
 }
 
 // Import
-const TOTAL_FILES = 48
+const filesOf = (batch: number) => EVENTS.filter((e) => e.batch === batch).reduce((n, e) => n + e.frames.length, 0)
+const eventsOf = (batch: number) => EVENTS.filter((e) => e.batch === batch).length
 const RUN_MS = 7000
 function runView(r: Run): { job: ImportJob; status: ImportStatus } {
+  const TOTAL_FILES = filesOf(10 + r.id)
+  const NEW_EVENTS = eventsOf(10 + r.id)
   const elapsed = (r.cancelledAt ?? Date.now()) - r.startedAt
   const cancelled = r.cancelledAt !== null && elapsed < RUN_MS
   const done = !cancelled && elapsed >= RUN_MS
-  if (done && r.id > 2 && !S.importDone) { S.importDone = true; save() }
+  if (done && r.id > 3 && !S.importDone) { S.importDone = true; save() }
   const st = (a: number, b: number): ImportStep['state'] =>
     cancelled && elapsed < b ? (elapsed >= a ? 'failed' : 'pending') : elapsed >= b ? 'done' : elapsed >= a ? 'running' : 'pending'
   const seen = Math.min(TOTAL_FILES, Math.floor((TOTAL_FILES * Math.min(elapsed, 3000)) / 3000))
@@ -308,7 +326,7 @@ function runView(r: Run): { job: ImportJob; status: ImportStatus } {
     created_at: started, started_at: started, finished_at: finished, error: null, waiting: null, batch_id: batch,
     steps, can_retry: false, problems: [],
     summary: done ? { copied: TOTAL_FILES, already_had: 0, not_media: 0, problems: 0, not_processed: 0, partial: false,
-      new_events: r.id > 2 ? 3 : 14, events_in_review: r.id > 2 ? 3 : 14, events_not_fully_analysed: 0 } : null,
+      new_events: NEW_EVENTS, events_in_review: NEW_EVENTS, events_not_fully_analysed: 0 } : null,
   }
   const status: ImportStatus = {
     batch_id: batch, status: cancelled ? 'interrupted' : done ? 'complete' : 'running', kind: done || cancelled ? null : 'import',
@@ -330,24 +348,26 @@ function visitRows(role: Role, batch: number): VisitRow[] {
     .map((e, i): VisitRow => {
       const sg = suggestionsOf(e)
       const best = e.frames[0] && !e.empty ? { frame_id: e.frames[0], viewable: true,
-        category: e.person ? 'person' as const : 'animal' as const, score: 0.9, bbox: subjectBox(e.frames[0]) } : null
+        category: e.person ? 'vehicle' as const : 'animal' as const, score: 0.9, bbox: null } : null
       return {
         event_id: e.id, number: i + 1, camera: e.cam, start_local: localText(startMs(e)), time_unknown: false,
         time_estimated: false, review_state: stateOf(e), photos: e.frames.length, videos: 0, unchecked: 0,
         animal: !e.empty && !e.person, no_animal: e.empty, uncertain: e.priority === 'uncertain',
         suggestions: sg.slice(0, 1).map((s) => ({ id: s.id, score: s.score, rule: 'demo', label: s.label })),
         frames: e.frames.map((f) => ({ frame_id: f, viewable: true, label_score: 0.8 })), best,
-        ...(role === 'ranger' ? {} : { has_person: e.person, has_vehicle: false }),
+        ...(role === 'ranger' ? {} : { has_person: false, has_vehicle: e.person }),
       }
     })
 }
 function visitBatches(role: Role): VisitsBatch[] {
   const prep = S.preparedAt !== null ? Date.now() - S.preparedAt : null
   const busy = prep !== null && prep < 4000
-  return [11, 12].map((id) => {
+  const cards: Record<number, [string, string, number]> = { 11: ['CARD_A', 'CAM-01', 60], 12: ['CARD_B', 'CAM-02', 30],
+    13: ['CARD_C', 'CAM-03', 22], 14: ['CARD_D', 'CAM-01', 1] }
+  return (S.importDone ? [11, 12, 13, 14] : [11, 12, 13]).map((id) => {
     const needs = id === 12 && S.preparedAt === null
-    return { id, label: id === 11 ? 'CARD_A' : 'CARD_B', camera: id === 11 ? 'CAM-01' : 'CAM-04',
-      started_at: new Date(BASE - (id === 11 ? 60 : 30) * HOUR).toISOString(), status: 'complete',
+    return { id, label: cards[id][0], camera: cards[id][1],
+      started_at: new Date(BASE - cards[id][2] * HOUR).toISOString(), status: 'complete',
       files: EVENTS.filter((e) => e.batch === id).reduce((n, e) => n + e.frames.length, 0),
       visits: busy && id === 12 ? 0 : visitRows(role, id).length, videos_waiting: 0, needs_prepare: needs,
       blocked: needs ? null : busy && id === 12 ? 'running' : 'nothing_to_prepare',
@@ -392,7 +412,7 @@ function summary(kind: ReportKind, role: Role): ReportSummary {
   }
   for (const e of evs) {
     const s = standing(e)
-    if (e.person) add(e.cam, 'person/vehicle events', 'person', '-')
+    if (e.person) add(e.cam, 'person/vehicle events', 'vehicle', '-')
     else if (s?.kind === 'mark_empty') add(e.cam, 'events marked empty', '-', 'human')
     else if (s && s.labels.length) s.labels.forEach((l) => add(e.cam, 'detection events by label', byRaw(l).common ?? l, 'human'))
     else if (e.top) add(e.cam, 'detection events by label', e.top.common ?? e.top.raw, 'machine')
@@ -460,7 +480,7 @@ const ROUTES: Array<[string, RegExp, (c: Ctx) => Out]> = [
   ['GET', /^\/api\/home$/, (c) => home(c.user.role, c.q.get('week'))],
   // import
   ['GET', /^\/api\/imports\/cards$/, () => ({ import_enabled: true, cards: [
-    { path: 'DEMO:/cards/CARD_C', label: 'CARD_C (demo)' }, { path: 'DEMO:/cards/CARD_D', label: 'CARD_D (demo)' }] })],
+    { path: 'DEMO:/cards/CARD_D', label: 'CARD_D (demo)' }] })],
   ['GET', /^\/api\/imports$/, () => ({ jobs: [...S.runs].reverse().map((r) => runView(r).job) })],
   ['GET', /^\/api\/imports\/(\d+)$/, (c) => runView(runOf(Number(c.m[1]))).job],
   ['POST', /^\/api\/imports$/, (c) => {
@@ -552,7 +572,7 @@ const ROUTES: Array<[string, RegExp, (c: Ctx) => Out]> = [
   ['GET', /^\/api\/visits\/(\d+)$/, (c) => {
     const e = needEvent(Number(c.m[1]), c.user.role)
     return { event_id: e.id, frames: e.frames.map((f, i) => ({ frame_id: f, viewable: true, t_offset_s: i * 2,
-      boxes: e.empty ? [] : [{ category: e.person ? 'person' : 'animal', score: 0.9, bbox: subjectBox(f) }] })) }
+      boxes: [] })) }
   }],
   // archive
   ['GET', /^\/api\/archive\/candidates$/, (c) => {

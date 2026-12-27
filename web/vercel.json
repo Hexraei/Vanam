@@ -5,8 +5,8 @@
   "buildCommand": "npm run build:demo",
   "outputDirectory": "dist",
   "rewrites": [
-    { "source": "/api/frames/:id/thumb", "destination": "/frames/:id.svg" },
-    { "source": "/api/frames/:id", "destination": "/frames/:id.svg" },
+    { "source": "/api/frames/:id/thumb", "destination": "/frames/:id-t.jpg" },
+    { "source": "/api/frames/:id", "destination": "/frames/:id.jpg" },
     { "source": "/(.*)", "destination": "/index.html" }
   ],
   "headers": [

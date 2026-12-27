@@ -933,5 +933,17 @@
   "demo.banner": "Demo with mock data - nothing is saved on a server",
   "demo.logins_title": "Demo sign-ins",
   "demo.logins_hint": "All data here is made up. Pick a role, then sign in. Password for every demo login: {password}",
-  "demo.use_login": "Fill in {name}"
+  "demo.use_login": "Fill in {name}",
+  "demo.credits_link": "Photo credits",
+  "demo.credits_title": "Photo credits",
+  "demo.credits_intro": "The pictures in this demo are real photographs from the demo-data pack. Only the model suggestions, counts and decisions are mock data. Each picture was resized and saved again as a smaller JPEG; nothing else was changed. Photos from Wikimedia Commons keep the licence listed here (CC BY-SA photos stay CC BY-SA). Caltech Camera Traps photos are used under the CDLA-Permissive-1.0 licence (Beery, Van Horn and Perona, Recognition in Terra Incognita, ECCV 2018; images from NPS and USGS).",
+  "demo.credits_back": "Back to the demo",
+  "demo.credits_card_A": "Card A, CAM-01 Waterhole: camera-trap photos from India",
+  "demo.credits_card_B": "Card B, CAM-02 NightTrail: camera-trap photos from India",
+  "demo.credits_card_C": "Card C, CAM-03 RoadCrossing: camera-trap photos from the USA (not Indian species)",
+  "demo.credits_card_D": "Card D, CAM-01 Waterhole second card: field photographs, not camera-trap images",
+  "demo.credits_item": "Picture {n} ({file})",
+  "demo.credits_author": "Author: {author}",
+  "demo.credits_licence": "Licence: {licence}",
+  "demo.credits_source": "Source page"
 }

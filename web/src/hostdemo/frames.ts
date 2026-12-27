@@ -1,7 +1,5 @@
-/** Number of synthetic placeholder pictures in public-demo/frames (see scripts/gen-demo-images.mjs). */
-export const IMAGE_COUNT = 30
+/** Number of licensed demo pictures in public-demo/frames (see scripts/gen_demo_images.py). */
+export const IMAGE_COUNT = 57
 
-/** Where the placeholder subject sits in picture `n`, as parts of the picture: [left, top, width, height]. */
-export function subjectBox(n: number): [number, number, number, number] {
-  return [0.14 + ((n * 7) % 5) * 0.08, 0.22 + ((n * 3) % 4) * 0.07, 0.34, 0.4]
-}
+/** Where each card's pictures start in the frame numbering (A: 1-5, B: 6-15, C: 16-48, D: 49-57). */
+export const CARD_FIRST = { A: 1, B: 6, C: 16, D: 49 } as const

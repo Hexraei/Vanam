@@ -13,3 +13,8 @@
   font: 500 14px/20px var(--font-text);
 }
 .demo-logins__pick:hover { border-color: var(--color-forest); }
+.demo-banner__link { margin-left: var(--space-4); color: #fff; text-decoration: underline; }
+.demo-credits__main { max-width: 880px; margin: 0 auto; padding: var(--space-5); }
+.demo-credits__list { list-style: none; margin: var(--space-3) 0 var(--space-5); padding: 0; display: grid; gap: var(--space-3); }
+.demo-credits__item { display: flex; gap: var(--space-3); align-items: flex-start; font: 400 14px/20px var(--font-text); }
+.demo-credits__thumb { width: 96px; height: 64px; object-fit: cover; border-radius: var(--radius-12); flex: none; }
