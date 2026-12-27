@@ -30,14 +30,15 @@
 [Development](#development-and-testing) · [Documentation](#documentation) ·
 [Honest limits](#honest-limits) · [Licensing](#licensing) · [Contributing](#contributing-and-security-reports)
 
-**Live demo (mock data, no server):** https://vanam-demo.vercel.app - sign in with the demo logins shown on the page. Everything in it is synthetic and nothing is stored on a server.
+**Live demo (mock data, no server):** https://vanam-demo.vercel.app - sign in with the demo logins shown on the page. The pictures are real; the model suggestions, counts and decisions are fake mock data, and nothing is stored on a server.
 
 The hosted demo shows real, licensed wildlife photos from `demo-data/` (resized JPEG copies, 57 pictures). The model suggestions, counts and decisions are mock data. Authors, licences and source links for every picture are listed on the demo's **Photo credits** page (https://vanam-demo.vercel.app/credits) and in `demo-data/MANIFEST.csv` and `demo-data/ATTRIBUTION.md`. Rebuild the pictures with `cd web && uv run --python 3.11 --with pillow python scripts/gen_demo_images.py`.
 
 ## Screenshots
 
-All screenshots show a **synthetic demo project with mock models**. The photos are generated
-colour fields, not real wildlife, and the labels are placeholders.
+The screenshots show a demo project with **real, licensed wildlife photos** (credits in
+`demo-data/ATTRIBUTION.md`) and **mock models**, so the species labels in them are placeholders and
+sometimes wrong. They do not show what the real models suggest.
 
 | | |
 |---|---|
@@ -57,6 +58,9 @@ colour fields, not real wildlife, and the labels are placeholders.
   Work by keyboard: Accept, Change species, Nothing there, Set aside, and Undo. Similar events are
   grouped for bulk review. An optional, off-by-default empty-frame rule (D-220) moves events the
   model says are empty to a separate "Model says empty" list, where they stay open to a ranger.
+  Each row shows a small "Confident suggestion" or "Needs a careful look" chip, and the queue can
+  sort careful ones first. Nothing is hidden or accepted for you. An optional local species list
+  (off by default) offers Indian species when the model only answers "deer family" or "cat family".
 - **Visits.** Photos and video stills of one camera taken close together are grouped into one
   detection event. The time gap is a project setting.
 - **Archive.** Move events you have judged uninteresting out of the way, restore them at any
@@ -240,6 +244,10 @@ screenshots in this README against a running demo project.
   published MegaDetector and SpeciesNet models, which `vanam models fetch` downloads once. Without
   the weights the app refuses to analyse; it never silently runs fake models. Nobody has measured
   how they do on your cameras or species.
+- **Measured only on a public proxy set.** `vanam eval` scored the real models on 2,024 public
+  images, mostly daytime field photos plus camera-trap frames from other countries, and none from
+  your cameras. The write-up, with per-species results, failures and the bad rows removed, is in
+  [docs/MODEL_EVAL.md](docs/MODEL_EVAL.md). It is observation, not a measure of accuracy for you.
 - **Not tested on a real SD card.** Imports so far use folders and a synthetic card.
 - **Tamil is out of scope** for now. The interface is English only.
 - **Not built yet:** the Detection history, Camera traps and Field guide screens (they appear in the
