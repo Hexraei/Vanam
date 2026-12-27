@@ -2,7 +2,7 @@
 
 import json
 
-from vanam.web.i18n import CATALOG_DIR, catalog, lang_from_cookies, t
+from vanam.web.i18n import CATALOG_DIR, catalog, t
 
 
 def test_english_catalog_has_no_empty_strings():
@@ -25,6 +25,3 @@ def test_tamil_catalog_is_explicitly_placeholder_and_falls_back_to_english():
 def test_missing_language_falls_back_to_english():
     assert catalog("xx") == catalog("en")
     assert t("xx", "accept") == t("en", "accept")
-    assert lang_from_cookies({"vanam_lang": "xx"}) == "en"
-    assert lang_from_cookies({"vanam_lang": "ta"}) == "ta"
-    assert lang_from_cookies({}) == "en"

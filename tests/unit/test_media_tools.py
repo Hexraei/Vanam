@@ -42,7 +42,7 @@ def test_a_tool_in_the_current_folder_is_never_used(tmp_path, monkeypatch, ran, 
     monkeypatch.chdir(card)
     monkeypatch.setenv("PATH", str(card) if entry == "absolute" else entry)
     monkeypatch.delenv("NoDefaultCurrentDirectoryInExePath", raising=False)
-    assert not exif.ffprobe_available() and probe.ffprobe_path() is None
+    assert probe.ffprobe_path() is None
     assert exif.read_video_creation_time(card / "v.mp4") is None
     assert probe.probe_video(card / "v.mp4") is None
     with pytest.raises(frames.FrameError):

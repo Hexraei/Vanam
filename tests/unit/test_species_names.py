@@ -1,6 +1,17 @@
 """M8: species names table (spec 2.2) - verified scientific/English, Tamil pending."""
 
-from vanam.data import species_names
+import csv
+from functools import lru_cache
+from pathlib import Path
+
+import vanam.data
+
+
+@lru_cache(maxsize=1)
+def species_names():
+    path = Path(vanam.data.__file__).parent / "species_names.csv"
+    with path.open(encoding="utf-8") as f:
+        return list(csv.DictReader(f))
 
 
 def test_table_loads_with_expected_columns():

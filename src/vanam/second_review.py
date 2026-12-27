@@ -23,13 +23,6 @@ def _eligible(p: Project) -> list[int]:
     return eligible
 
 
-def sample_reviews(p: Project, *, size: int, seed: int) -> list[int]:
-    if size < 1:
-        raise ReviewError('positive sample size required')
-    eligible = _eligible(p)
-    return random.Random(seed).sample(eligible, min(size, len(eligible)))
-
-
 def draw_sample(p: Project, *, size: int, seed: int, user_id: int | None) -> list[int]:
     """Draw and persist a seeded sample from eligible events not already assigned."""
     if size < 1:

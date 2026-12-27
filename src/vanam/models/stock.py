@@ -48,7 +48,6 @@ from vanam.models.api import (
 MDV6_VERSION = "MDV6-apa-rtdetr-e"
 MDV6_SHA256 = "8017129225455be75998195453282f1984aa1c46ebb77b05dd7db97f1bf79117"
 MDV6_SOURCE = "https://zenodo.org/records/15398270 (MDV6-apa-rtdetr-e.pth)"
-SPECIESNET_VERSION = "5.0.6"
 SPECIESNET_SOURCE = "https://github.com/google/cameratrapai (kaggle.com/models/google/speciesnet)"
 
 # Detector returns everything above this floor; Vanam's own thresholds decide what matters.

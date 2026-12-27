@@ -53,10 +53,6 @@ def find_tool(name: str) -> str | None:
 LOCAL_FILES_ONLY = ("-protocol_whitelist", "file")
 
 
-def ffprobe_available() -> bool:
-    return find_tool("ffprobe") is not None
-
-
 def parse_ffprobe_creation_time(output: str) -> str | None:
     try:
         value = json.loads(output)["format"]["tags"]["creation_time"]

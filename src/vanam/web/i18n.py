@@ -14,7 +14,6 @@ from pathlib import Path
 
 CATALOG_DIR = Path(__file__).parent / "i18n"
 DEFAULT_LANG = "en"
-LANG_COOKIE = "vanam_lang"
 
 
 @lru_cache(maxsize=8)
@@ -38,8 +37,3 @@ def _load(lang: str) -> dict[str, str]:
 
 def t(lang: str, key: str) -> str:
     return catalog(lang).get(key, key)
-
-
-def lang_from_cookies(cookies: dict[str, str]) -> str:
-    lang = cookies.get(LANG_COOKIE, DEFAULT_LANG)
-    return lang if (CATALOG_DIR / f"{lang}.json").is_file() else DEFAULT_LANG

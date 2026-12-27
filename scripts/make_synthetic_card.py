@@ -290,18 +290,6 @@ def free_drive_letter() -> str | None:
     return None
 
 
-@contextlib.contextmanager
-def subst_drive(letter: str, target: Path) -> Iterator[str]:
-    """Map ``letter:`` to ``target`` with ``subst``; removes only that mapping on exit."""
-    if os.path.exists(f"{letter}:\\"):
-        raise RuntimeError(f"{letter}: is already in use")
-    subprocess.run(["subst", f"{letter}:", str(target)], check=True, capture_output=True)
-    try:
-        yield f"{letter}:\\"
-    finally:
-        subprocess.run(["subst", f"{letter}:", "/d"], capture_output=True)
-
-
 def _writable(func, path, _exc) -> None:  # type: ignore[no-untyped-def]
     with contextlib.suppress(OSError):
         os.chmod(path, stat.S_IWRITE)

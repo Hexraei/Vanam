@@ -28,7 +28,6 @@ from vanam.export.report import ExportError, _check_not_mock, _latest_grouping_r
 from vanam.project import Project
 from vanam.review import latest_decision
 
-PROFILE_VERSION = "1.0.2"
 SCHEMA_DIR = Path(__file__).parent / "schemas"
 PERSON_VEHICLE = {"person": "human", "vehicle": "vehicle", "blank": "blank"}
 
