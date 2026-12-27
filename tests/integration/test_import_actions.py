@@ -32,7 +32,7 @@ BATCH = "/api/import/batches"
 def env(tmp_path):
     """A project with one user per role, a card root, and a second-copy root on 'another disk'.
     The worker does not run by itself; run() does its work."""
-    root = init_project(tmp_path / "project", name="Actions")
+    root = init_project(tmp_path / "project", name="Actions", mock=True)
     second = tmp_path / "disk2"
     second.mkdir()
     toml = root / "vanam.toml"

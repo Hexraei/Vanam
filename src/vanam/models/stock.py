@@ -176,7 +176,7 @@ def verify_weights(path: Path, expected_sha256: str | None) -> str:
         raise ModelUnavailable(
             f"the weights at {path.name} do not match the expected sha256 "
             f"(expected {expected[:12]}..., found {actual[:12]}...); refusing to load them. "
-            "Download the file again (docs/RUNBOOK.md, stock models).")
+            "Run 'vanam models fetch' to download it again.")
     return actual
 
 
@@ -188,9 +188,8 @@ class StockDetector(Detector):
         weights = Path(weights)
         if not weights.is_file():
             from vanam.models.registry import ModelUnavailable
-            raise ModelUnavailable(
-                f"MDV6 weights not found at {weights}. Download MDV6-apa-rtdetr-e.pth once "
-                "(see docs/RUNBOOK.md, stock models) and set model.stock_detector_weights.")
+            from vanam.models.weights import missing_message
+            raise ModelUnavailable(missing_message(weights, Path(), need_classifier=False))
         verify_weights(weights, expected_sha256)
         self._weights = weights
         self.device = resolve_device(device)
@@ -302,10 +301,8 @@ class StockClassifier(Classifier):
         model_dir = Path(model_dir)
         if not model_dir.is_dir():
             from vanam.models.registry import ModelUnavailable
-            raise ModelUnavailable(
-                f"SpeciesNet model folder not found at {model_dir}. Download the SpeciesNet "
-                "model once (see docs/RUNBOOK.md, stock models) and set "
-                "model.stock_classifier_dir.")
+            from vanam.models.weights import missing_message
+            raise ModelUnavailable(missing_message(Path(), model_dir, need_detector=False))
         try:
             from speciesnet import SpeciesNetClassifier
         except ImportError as e:

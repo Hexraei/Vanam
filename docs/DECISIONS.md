@@ -1486,3 +1486,38 @@ Date: 2026-12-27
   photos, not validation; see docs/MODEL_EVAL_SANITY.md. No accuracy is claimed.
 - **Speed.** One decode per photo and one classifier call per chunk of photos instead of one per box;
   `model.device` ("cpu" | "cuda" | "auto") already decides where it runs.
+
+## D-170: The real models are the default; mock is opt-in
+
+Date: 2026-12-27
+
+- Owner requirement: one project, with the real models loaded, mock data not the default, an app
+  that actually works. `vanam init` now writes `detector = "stock"` and `classifier = "stock"`;
+  `vanam init --mock` (or setting both to `mock`) is the only way to fake models. A config without
+  the keys also means `stock`. Tests, CI and e2e fixtures pass `mock=True` / `--mock` explicitly.
+- Weights are per user, outside every project: `VANAM_WEIGHTS_DIR`, else `%LOCALAPPDATA%\vanam\weights`,
+  else `~/.local/share/vanam/weights`. `vanam.toml` paths and the old env variables still win.
+  `vanam models fetch` downloads the detector (Zenodo, parallel range requests, resumable) and the
+  SpeciesNet classifier (kagglehub), checks both against pinned sha256, and installs only on a match.
+  `vanam models status` lists them (exit 1 if not all verified). Weights are never committed.
+- Missing weights never fall back to mock: `serve` and `analyze` exit 1 with plain ASCII text naming
+  the missing file and `vanam models fetch`. The web app reports `models_missing` in `/api/status`
+  and `/api/notices`, shown as a banner and a notice; Model checks says the weights were not found.
+- Chosen behaviour: `serve` refuses to start rather than start in a broken state.
+
+## D-171: Sample data is a separate, optional path with cached real results
+
+Date: 2026-12-27
+
+- `vanam sample-data load` imports demo cards A-C and replays the stock models' recorded answers
+  (`demo-data/cache/stock-analysis-v1.json`, keyed by photo sha256, with the model names and
+  versions recorded) through the normal analysis, grouping and fusion steps. No model runs and no
+  weights are needed, so the sample opens in seconds.
+- The run is stored with `adapter = stock`, `is_mock = 0` and `hardware_json.cached_sample`; the
+  detector and classifier JSON are the stock models'. The app shows an info notice and "(cached
+  sample result)" next to the model name. Because the model and settings match, a later live
+  analysis skips these photos and only analyses new ones.
+- The cache is made by `scripts/build_sample_cache.py` (real models, about 10 minutes CPU). It is
+  an observation of one run on public demo photos, not evidence of accuracy.
+- `--accept-placeholders` writes demo placeholder settings (event gap, session limits, accepted
+  placeholder thresholds) into `vanam.toml`; without it the command lists what is missing.

@@ -18,7 +18,8 @@ def build_schema() -> dict:
     from vanam.web.app import create_app
 
     with tempfile.TemporaryDirectory(prefix="vanam-openapi-") as tmp:
-        project = open_project(init_project(Path(tmp) / "project", name="OpenAPI Export"))
+        root = init_project(Path(tmp) / "project", name="OpenAPI Export", mock=True)
+        project = open_project(root)
         # Any values do: they are required to build the app and do not appear in the schema.
         project.config = replace(project.config, session_idle_minutes=30, session_max_hours=12)
         app = create_app(project, port=8090, with_import_worker=False)

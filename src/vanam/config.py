@@ -85,9 +85,10 @@ audit_sample_size = 30
 frame_interval_seconds = 1.0
 
 [model]
-# "mock" | "stock" | "package:<path>". Mock outputs are fake and cannot be exported.
-detector = "mock"
-classifier = "mock"
+# "stock" (default: the real MegaDetector + SpeciesNet) | "package:<path>" | "mock" (fake
+# outputs for tests; cannot be exported). Weights come from 'vanam models fetch'.
+detector = "stock"
+classifier = "stock"
 # Geographic filter applied to the species result (SpeciesNet's geofence): ISO 3166-1
 # alpha-3 country code; admin1 is optional and must be exactly 2 characters (US state code).
 country = "IND"
@@ -99,9 +100,9 @@ classify_input = "frame"
 # Detections below this score are not sent to the classifier. Development placeholder, not
 # validated: set from Phase 0 calibration data.
 classify_min_conf = 0.1
-# Stock model weights (needed only when detector/classifier = "stock"). Project-relative.
-# Download once, offline from then on; see docs/RUNBOOK.md. No default: absent means the
-# stock adapter is unavailable, never a silent swap to another model.
+# Stock model weights. Absent means the per-user folder that 'vanam models fetch' fills
+# (set VANAM_WEIGHTS_DIR to move it). Set these only to use files from somewhere else;
+# project-relative. A missing file stops analysis; it never swaps in another model.
 # stock_detector_weights = "weights/MDV6-apa-rtdetr-e.pth"
 # stock_classifier_dir = "weights/speciesnet"
 # Where the stock models run: "cpu" (default), "cuda" (an NVIDIA GPU; refused if absent) or
@@ -207,9 +208,13 @@ class Config:
         return None
 
 
-def render_default_config(name: str) -> str:
+def render_default_config(name: str, *, mock: bool = False) -> str:
     safe = name.replace("\\", "\\\\").replace('"', '\\"')
-    return DEFAULT_CONFIG_TEMPLATE.format(name=safe)
+    text = DEFAULT_CONFIG_TEMPLATE.format(name=safe)
+    if mock:
+        text = text.replace('detector = "stock"', 'detector = "mock"', 1)
+        text = text.replace('classifier = "stock"', 'classifier = "mock"', 1)
+    return text
 
 
 def load_config(root: str | Path) -> Config:
@@ -403,8 +408,8 @@ def load_config(root: str | Path) -> Config:
         else float(fusion.get("suggest_min_score")),
         video_container_time=container,
         earliest_plausible=earliest,
-        detector=str(model.get("detector", "mock")),
-        classifier=str(model.get("classifier", "mock")),
+        detector=str(model.get("detector", "stock")),
+        classifier=str(model.get("classifier", "stock")),
         country=str(model.get("country", "IND")),
         split_buffer_hours=None if buffer_hours is None else float(buffer_hours),
         split_seed=seed,

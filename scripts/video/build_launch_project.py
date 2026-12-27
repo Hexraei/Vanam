@@ -32,7 +32,7 @@ for dst, src in MAP.items():
     shutil.copytree(SRC / src, CARDS / dst)
 (BACKUP / "second-disk").mkdir(parents=True)
 pw = {n: "Launch-" + secrets.token_urlsafe(9) for n in ("ranger", "range_officer", "protection", "admin")}
-init_project(ROOT, name="Vanam Demo Division")
+init_project(ROOT, name="Vanam Demo Division", mock=True)
 _configure(ROOT, CARDS)
 p = open_project(ROOT)
 try:

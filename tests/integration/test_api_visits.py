@@ -30,7 +30,7 @@ SETTINGS = {"# event_gap_seconds = 300": "event_gap_seconds = 30",
 
 
 def make_project(tmp_path, settings=SETTINGS):
-    root = init_project(tmp_path / "project", name="Visits test")
+    root = init_project(tmp_path / "project", name="Visits test", mock=True)
     toml = root / "vanam.toml"
     text = toml.read_text(encoding="utf-8")
     for old, new in settings.items():

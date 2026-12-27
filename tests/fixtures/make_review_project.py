@@ -34,7 +34,7 @@ def build(root: Path) -> None:
     from vanam.project import init_project, open_project
     from vanam.users import add_user
 
-    init_project(root, name="E2E Review Division")
+    init_project(root, name="E2E Review Division", mock=True)
     _configure(root, None)
     project = open_project(root)
     try:

@@ -9,13 +9,19 @@ from fixtures.make_fixtures import Card, build_card
 from vanam.project import Project, init_project, open_project
 
 
+@pytest.fixture(autouse=True)
+def _no_installed_weights(tmp_path_factory, monkeypatch):
+    """CI has no weights, and a developer's installed ones must not change what a test sees."""
+    monkeypatch.setenv("VANAM_WEIGHTS_DIR", str(tmp_path_factory.mktemp("no-weights") / "w"))
+
+
 class SimulatedCrash(BaseException):  # noqa: N818 - mimics a killed process
     """Raised from a fault seam. BaseException so no per-file `except Exception` catches it."""
 
 
 @pytest.fixture
 def project(tmp_path) -> Project:
-    root = init_project(tmp_path / "project", name="Test Division")
+    root = init_project(tmp_path / "project", name="Test Division", mock=True)
     proj = open_project(root)
     yield proj
     proj.close()

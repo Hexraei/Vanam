@@ -30,7 +30,7 @@ class Killed(BaseException):
 
 @pytest.fixture
 def proj(tmp_path):
-    root = init_project(tmp_path / "project", name="Import test")
+    root = init_project(tmp_path / "project", name="Import test", mock=True)
     toml = root / "vanam.toml"
     toml.write_text(toml.read_text(encoding="utf-8").replace(
         "# event_gap_seconds = 300", "event_gap_seconds = 30").replace(
@@ -176,7 +176,7 @@ def test_card_with_no_camera_set_does_not_merge_media(proj, tmp_path):
 def test_restart_after_crash_duplicates_nothing(proj, tmp_path, monkeypatch, where):
     card = build_card(tmp_path / "card", seed=1)
     # Reference: the same card imported cleanly in another project.
-    ref_root = init_project(tmp_path / "ref", name="ref")
+    ref_root = init_project(tmp_path / "ref", name="ref", mock=True)
     (ref_root / "vanam.toml").write_text(
         (proj.root / "vanam.toml").read_text(encoding="utf-8"), encoding="utf-8")
     ref = open_project(ref_root)

@@ -103,7 +103,7 @@ def build(root: Path, cards: Path | None = None) -> None:
     from vanam.project import init_project, open_project
     from vanam.users import add_user
 
-    init_project(root, name="E2E Test Division")
+    init_project(root, name="E2E Test Division", mock=True)
     if cards is not None:
         cards.mkdir(parents=True, exist_ok=True)
         for seed, (name, count) in enumerate(CARDS.items(), start=1):
