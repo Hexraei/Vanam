@@ -12,6 +12,8 @@
 ![Offline first](https://img.shields.io/badge/offline-first-2E7D32)
 ![Status: early / proposal](https://img.shields.io/badge/status-early%20%2F%20proposal-orange)
 
+![Vanam: offline review desk for forest camera-trap photos](docs/images/hero.png)
+
 ![Vanam home screen](docs/images/02-home.png)
 
 </div>
