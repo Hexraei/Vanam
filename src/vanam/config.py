@@ -69,6 +69,14 @@ suggest_min_score = 0.2
 # temperature = 1.0
 # abstain_below = 0.6
 
+[review]
+# A suggestion shows the "confident" band when its label is a species (not a family, order or
+# blank) and its model score and its lead over the runner-up both reach these limits; otherwise
+# it shows "needs a careful look". Only a presentation hint: every event still goes to a
+# person. Development placeholders chosen on a public proxy set, not validated for your cameras.
+confident_score = 0.60
+confident_margin = 0.60
+
 [archive]
 # Frames whose detector finds nothing above this confidence are archivable.
 # Development placeholder, not validated: calibrate per division in Phase 0 (vanam calibrate).
@@ -196,6 +204,8 @@ class Config:
     import_roots: tuple[Path, ...] = ()
     backup_roots: tuple[Path, ...] = ()
     classify_input: str = "crop"
+    confident_score: float = 0.60
+    confident_margin: float = 0.60
 
     def kind_for(self, path: str | Path) -> str | None:
         """'image', 'video', or None for unsupported file types."""
@@ -290,6 +300,15 @@ def load_config(root: str | Path) -> Config:
     if fusion_rule == "fuse_v1" and (temperature is not None or abstain_below is not None):
         raise ConfigError('fusion.temperature and fusion.abstain_below need fusion.rule = '
                           '"fuse_v2"; fuse_v1 would silently ignore them')
+
+    review = data.get("review", {})
+    band_limits: dict[str, float] = {}
+    for key, default in (("confident_score", 0.60), ("confident_margin", 0.60)):
+        val = review.get(key, default)
+        if (isinstance(val, bool) or not isinstance(val, int | float)
+                or not 0.0 <= float(val) <= 1.0):
+            raise ConfigError(f"review.{key} must be a number between 0 and 1")
+        band_limits[key] = float(val)
 
     split = data.get("split", {})
     split_fractions: dict[str, float | None] = {}
@@ -418,6 +437,8 @@ def load_config(root: str | Path) -> Config:
         stock_classifier_dir=model.get("stock_classifier_dir"),
         device=device,
         classify_input=classify_input,
+        confident_score=band_limits["confident_score"],
+        confident_margin=band_limits["confident_margin"],
         max_crops_per_frame=max_crops,
         max_crops_per_burst=burst_cap,
         crop_burst_window_seconds=None if burst_win is None else float(burst_win),

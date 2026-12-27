@@ -332,3 +332,88 @@ def test_overlong_decision_labels_answer_422(webenv):
     resp = client.post(f"/api/events/{eid}/second-review", headers=h,
                        json={"labels": ["x" * 201]})
     assert resp.status_code == 422
+
+
+# ---- confidence band (D-211) -------------------------------------------------------------
+SPECIES_LABEL = "u;mammalia;artiodactyla;cervidae;axis;axis;chital"
+FAMILY_LABEL = "u;mammalia;artiodactyla;cervidae;;;cervidae family"
+
+
+def set_event_scores(project, eid, label, s1, s2):
+    """Make the event's animal box classify as label at s1 with a runner-up at s2."""
+    with project.conn:   # test fixture only: classification rows are immutable in the app
+        project.conn.execute("DROP TRIGGER IF EXISTS classification_no_delete")
+        det = project.conn.execute(
+            "SELECT d.id FROM detection d JOIN frame f ON f.id=d.frame_id "
+            "JOIN capture c ON c.media_id=f.media_id JOIN event_capture ec ON ec.capture_id=c.id "
+            "WHERE ec.event_id=? AND d.category='animal'", (eid,)).fetchone()[0]
+        project.conn.execute("DELETE FROM classification WHERE detection_id=?", (det,))
+        for rank, (lab, sc) in enumerate(((label, s1), ("other", s2)), start=1):
+            project.conn.execute(
+                "INSERT INTO classification(detection_id, rank, label, score, label_set_id) "
+                "VALUES (?, ?, ?, ?, 'mock-labels-v1')", (det, rank, lab, sc))
+        project.conn.execute("UPDATE event_suggestion SET label=? WHERE event_id=? AND rank=1",
+                             (label, eid))
+        project.conn.execute("UPDATE event SET analysis_coverage='complete' WHERE id=?", (eid,))
+
+
+def test_queue_confidence_band_confident_careful_and_none(webenv):
+    project, client = webenv
+    login(client, "perumal")
+    eid = event_id(project, "normal")
+    # mock label "deer" is not a species-level label: careful, never confident
+    rows = {r["event_id"]: r for r in client.get("/api/queue").json()}
+    assert rows[eid]["confidence_band"] == "careful"
+    assert rows[event_id(project, "protection")]["confidence_band"] is None
+    set_event_scores(project, eid, SPECIES_LABEL, 0.95, 0.02)
+    assert {r["event_id"]: r["confidence_band"]
+            for r in client.get("/api/queue").json()}[eid] == "confident"
+    set_event_scores(project, eid, SPECIES_LABEL, 0.95, 0.50)      # narrow lead
+    assert {r["event_id"]: r["confidence_band"]
+            for r in client.get("/api/queue").json()}[eid] == "careful"
+    set_event_scores(project, eid, FAMILY_LABEL, 0.99, 0.0)        # rolled-up label
+    assert {r["event_id"]: r["confidence_band"]
+            for r in client.get("/api/queue").json()}[eid] == "careful"
+
+
+def test_queue_careful_first_only_reorders_within_priority(webenv):
+    project, client = webenv
+    login(client, "perumal")
+    eid = event_id(project, "normal")
+    set_event_scores(project, eid, SPECIES_LABEL, 0.95, 0.02)
+    plain = [r["event_id"] for r in client.get("/api/queue").json()]
+    sorted_ = [r["event_id"] for r in client.get("/api/queue?sort=careful_first").json()]
+    assert sorted(plain) == sorted(sorted_) and len(plain) == 2
+    assert sorted_[0] == event_id(project, "protection")        # priority classes still lead
+    assert client.get("/api/queue?sort=nonsense").status_code == 422
+
+
+def test_queue_confidence_band_changes_no_stored_data(webenv):
+    project, client = webenv
+    login(client)
+    before = [project.conn.execute(f"SELECT count(*) FROM {t}").fetchone()[0]
+              for t in ("review_action", "event_suggestion", "classification", "audit_log")]
+    client.get("/api/queue?sort=careful_first")
+    after = [project.conn.execute(f"SELECT count(*) FROM {t}").fetchone()[0]
+             for t in ("review_action", "event_suggestion", "classification", "audit_log")]
+    assert before == after
+
+
+def test_band_is_careful_when_coverage_partial_or_boxes_disagree(webenv):
+    project, client = webenv
+    login(client, "perumal")
+    eid = event_id(project, "normal")
+    set_event_scores(project, eid, SPECIES_LABEL, 0.95, 0.02)
+
+    def band():
+        return {r["event_id"]: r["confidence_band"]
+                for r in client.get("/api/queue").json()}[eid]
+    assert band() == "confident"
+    with project.conn:
+        project.conn.execute("UPDATE event SET analysis_coverage='partial' WHERE id=?", (eid,))
+    assert band() == "careful"
+    with project.conn:
+        project.conn.execute("UPDATE event SET analysis_coverage='complete' WHERE id=?", (eid,))
+        project.conn.execute("UPDATE event_suggestion SET label=? WHERE event_id=? AND rank=1",
+                             ("some;other;label;x;y;z;q", eid))
+    assert band() == "careful"      # top suggestion is not the best box's own answer

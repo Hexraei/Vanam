@@ -31,6 +31,7 @@ from importlib import resources
 from pathlib import Path
 
 from vanam.analyze import classify_boxes
+from vanam.confidence_eval import routing_section
 from vanam.empty_rule import EmptyRule, empty_rule_table, rule_from_meta
 from vanam.models.api import Classifier, ClassifyResult, ClassInput, Detector, DetectResult
 
@@ -548,6 +549,7 @@ def build_report(rows: Sequence[dict[str, str]], meta: dict, species: dict[str, 
     rule = rule_from_meta(meta.get("empty_rule"))
     if rule is not None:
         w("\n".join(empty_rule_section(rows, rule)))
+    out.extend(routing_section(rows))
     return "\n".join(out) + "\n"
 
 

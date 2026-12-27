@@ -1,6 +1,6 @@
 import { useId, useRef, type KeyboardEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import type { Priority, QueueRow, QueueState } from '../api/types'
+import type { Priority, QueueRow, QueueSort, QueueState } from '../api/types'
 import { useSessionRefresh } from '../auth/SessionProvider'
 import { formatNumber } from '../home/format'
 import { t, tCount } from '../i18n'
@@ -14,6 +14,7 @@ import { useUndo } from './undo'
 
 const PRIORITIES: Priority[] = ['protection', 'uncertain', 'normal', 'low']
 const STATES: QueueState[] = ['pending', 'skipped', 'needs_label', 'decided', 'second_review']
+const isSort = (v: string | null): v is QueueSort => v === 'careful_first'
 const isState = (v: string | null): v is QueueState => (STATES as (string | null)[]).includes(v)
 
 function Row({ row, to }: { row: QueueRow; to: string }) {
@@ -29,8 +30,11 @@ function Row({ row, to }: { row: QueueRow; to: string }) {
               {tCount('review.photos', row.photo_count, { n: formatNumber(row.photo_count) })}
             </span>
           )}
-          {row.chips.length > 0 && (
-            <span className="chips">{row.chips.map((c) => <span key={c} className="chip">{t(`review.chip_${c}`)}</span>)}</span>
+          {(row.chips.length > 0 || row.confidence_band) && (
+            <span className="chips">
+              {row.confidence_band && <span className="chip">{t(`review.band_${row.confidence_band}`)}</span>}
+              {row.chips.map((c) => <span key={c} className="chip">{t(`review.chip_${c}`)}</span>)}
+            </span>
           )}
         </span>
         <span className="visit__time">{timeText(row.start_utc)}</span>
@@ -70,7 +74,8 @@ export function QueuePage() {
   const asked = search.get('state')
   const state = isState(asked) ? asked : 'pending'
   const camera = search.get('camera')
-  const queue = useQueue(state, camera)
+  const sort: QueueSort = isSort(search.get('sort')) ? 'careful_first' : 'default'
+  const queue = useQueue(state, camera, sort)
   const cameras = useQueueCameras().data ?? []
   const secondWaiting = useSecondReviewWaiting()
   const counts = useQueueCounts(camera).data
@@ -85,10 +90,11 @@ export function QueuePage() {
   const first = groups[0]?.rows[0]
   const pathOf = (r: QueueRow) => eventPath(r.event_id, state === 'second_review' ? state : 'review', camera)
 
-  function show(next: { state?: QueueState; camera?: string | null }) {
+  function show(next: { state?: QueueState; camera?: string | null; sort?: QueueSort }) {
     const s = next.state ?? state
     const c = next.camera === undefined ? camera : next.camera
-    setSearch({ ...(s === 'pending' ? {} : { state: s }), ...(c ? { camera: c } : {}) }, { replace: true })
+    const o = next.sort ?? sort
+    setSearch({ ...(s === 'pending' ? {} : { state: s }), ...(c ? { camera: c } : {}), ...(o === 'default' ? {} : { sort: o }) }, { replace: true })
   }
   function onTabKey(e: KeyboardEvent) {
     const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
@@ -120,6 +126,13 @@ export function QueuePage() {
             <option value="">{t('review.all_cameras')}</option>
             {/* The filter in use stays listed after the last event of its camera is decided. */}
             {[...new Set([...cameras, ...(camera ? [camera] : [])])].map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </label>
+        <label className="queue-bar__camera">
+          <span className="t-small">{t('review.sort_label')}</span>
+          <select className="review-input" value={sort} onChange={(e) => show({ sort: e.target.value as QueueSort })}>
+            <option value="default">{t('review.sort_default')}</option>
+            <option value="careful_first">{t('review.sort_careful_first')}</option>
           </select>
         </label>
         {first && <Link className="btn review-btn" to={pathOf(first)}>{t('review.start')}</Link>}
