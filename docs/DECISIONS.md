@@ -1463,3 +1463,26 @@ Date: 2026-12-27
   cannot fetch a report. The web client's `api.download` sends the token. A plain `<a href>` to a
   report file will answer 403: do not add one.
 - Report ids and file names come from fixed patterns; nothing a request says reaches a path.
+
+## D-180: The stock classifier gets the country filter and, by default, the whole frame
+
+Date: 2026-12-27
+
+- **Geofence.** `StockClassifier` now applies SpeciesNet's own geofence and taxonomic roll-up to its
+  top-5 for `model.country` / `model.admin1`, using the taxonomy and geofence tables in the model
+  folder (offline). The processed label comes first; labels blocked for that country are dropped.
+  Before this, `country` was accepted and ignored. `admin1` must be exactly 2 characters
+  (`ConfigError` otherwise). New runs record `geofence = "speciesnet-v1"` in `params_json`, so
+  results made without the filter are never reused as filtered ones.
+- **Whole frame.** New `[model] classify_input = "frame" | "crop"`. `frame` classifies the whole photo
+  once (as `SpeciesNet.predict` does) and gives that result to every picked animal box of the photo;
+  the detector's boxes still give localisation and counts. Version string `...+vanam-frame-v1`;
+  `crop` keeps the earlier behaviour and `...+vanam-crop-v1`. New projects get `frame`; a
+  `vanam.toml` without the key means `crop`, so existing projects do not change under their feet.
+- **Reason.** The published SpeciesNet model is a full-image model. Feeding it tight detector crops
+  gave it inputs it was not trained on (a second top/bottom trim, then a non-aspect stretch). On 12
+  demo photos, whole-frame input fixed 2 of 3 leopard frames that came back jaguar, the peacock that
+  came back human, and a US deer that came back domestic cattle. That is an observation on 12
+  photos, not validation; see docs/MODEL_EVAL_SANITY.md. No accuracy is claimed.
+- **Speed.** One decode per photo and one classifier call per chunk of photos instead of one per box;
+  `model.device` ("cpu" | "cuda" | "auto") already decides where it runs.

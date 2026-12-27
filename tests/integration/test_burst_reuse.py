@@ -65,6 +65,12 @@ def write_burst_card(root: Path) -> Path:
 def burst_project(project, tmp_path):
     add_camera(project, "C1")
     ingest(project, write_burst_card(tmp_path / "burst_card"), camera="C1")
+    # These tests count classifier inputs per box, which is what "crop" mode sends (the
+    # default "frame" mode sends one whole-frame input per photo, tested in test_analyze).
+    toml = project.root / "vanam.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace(
+        'classify_input = "frame"', 'classify_input = "crop"'), encoding="utf-8")
+    project.config = load_config(project.root)
     return project
 
 

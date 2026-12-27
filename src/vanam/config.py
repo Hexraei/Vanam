@@ -88,9 +88,14 @@ frame_interval_seconds = 1.0
 # "mock" | "stock" | "package:<path>". Mock outputs are fake and cannot be exported.
 detector = "mock"
 classifier = "mock"
-# Geographic filter passed to the classifier (ISO country code; admin1 is optional).
+# Geographic filter applied to the species result (SpeciesNet's geofence): ISO 3166-1
+# alpha-3 country code; admin1 is optional and must be exactly 2 characters (US state code).
 country = "IND"
-# admin1 = "TN"
+# admin1 = "CA"
+# What the species model sees: "frame" classifies the whole photo once and gives that label
+# to the photo's animal detections (what the published model was trained on, D-180); "crop"
+# classifies each detector box (the earlier behaviour). Results of the two are kept apart.
+classify_input = "frame"
 # Detections below this score are not sent to the classifier. Development placeholder, not
 # validated: set from Phase 0 calibration data.
 classify_min_conf = 0.1
@@ -190,6 +195,7 @@ class Config:
     session_max_hours: int | None = None
     import_roots: tuple[Path, ...] = ()
     backup_roots: tuple[Path, ...] = ()
+    classify_input: str = "crop"
 
     def kind_for(self, path: str | Path) -> str | None:
         """'image', 'video', or None for unsupported file types."""
@@ -312,6 +318,14 @@ def load_config(root: str | Path) -> Config:
     device = model.get("device", "cpu")
     if device not in ("cpu", "cuda", "auto"):
         raise ConfigError('model.device must be "cpu", "cuda" or "auto"')
+    classify_input = model.get("classify_input", "crop")
+    if classify_input not in ("frame", "crop"):
+        raise ConfigError('model.classify_input must be "frame" or "crop"')
+    admin1 = model.get("admin1")
+    if admin1 is not None and (not isinstance(admin1, str) or len(admin1) != 2):
+        raise ConfigError(
+            "model.admin1 must be exactly 2 characters (for example a US state code such as "
+            f'"CA"), got {admin1!r}; remove it to filter by country only')
     max_crops = model.get("max_crops_per_frame")
     if max_crops is not None and (isinstance(max_crops, bool) or not isinstance(max_crops, int)
                                   or max_crops < 1):
@@ -398,11 +412,12 @@ def load_config(root: str | Path) -> Config:
         split_val=split_fractions["val"],
         split_calibration=split_fractions["calibration"],
         split_test_frozen=split_fractions["test_frozen"],
-        admin1=model.get("admin1"),
+        admin1=admin1,
         classify_min_conf=None if min_conf is None else float(min_conf),
         stock_detector_weights=model.get("stock_detector_weights"),
         stock_classifier_dir=model.get("stock_classifier_dir"),
         device=device,
+        classify_input=classify_input,
         max_crops_per_frame=max_crops,
         max_crops_per_burst=burst_cap,
         crop_burst_window_seconds=None if burst_win is None else float(burst_win),

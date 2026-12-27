@@ -381,6 +381,33 @@ against about 24.6 s per frame on the same laptop's CPU. Best 2 boxes per burst 
 your own cameras before relying on it). `scripts/measure_vanam.py`
 (docs/MEASURE.md) re-measures on any machine.
 
+### NVIDIA RTX 50xx (Blackwell, sm_120): CUDA 12.8 build of torch
+
+The locked torch (PyPI) is a CPU build on Windows and has no kernels for RTX 50xx cards. Use a
+separate virtual environment with the cu128 wheels and run it WITHOUT letting uv re-sync (a sync
+puts the locked CPU torch back). CI stays on CPU and has no GPU extra. Commands (PowerShell, from
+the project checkout; checked on an RTX 5050 laptop, torch 2.11.0+cu128):
+
+```
+uv venv --python 3.11 C:\vanam-gpu-venv
+uv pip install --python C:\vanam-gpu-venv\Scripts\python.exe --index-url https://download.pytorch.org/whl/cu128 torch torchvision
+uv pip install --python C:\vanam-gpu-venv\Scripts\python.exe -e ".[stock]"
+C:\vanam-gpu-venv\Scripts\python.exe -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+```
+
+Then set `device = "auto"` (or `"cuda"`, which refuses to start without a GPU) under `[model]` and
+run vanam from that environment, never with a plain `uv run`:
+
+```
+$env:VIRTUAL_ENV = "C:\vanam-gpu-venv"
+uv run --active --no-sync vanam analyze ...
+# or directly: C:\vanam-gpu-venv\Scripts\vanam.exe analyze ...
+```
+
+One laptop, one run, 20 photos: detector about 0.13 s/photo on the GPU against 6.8 s on CPU. The
+classifier now decodes each photo once and takes whole photos in batches, so it gains more from the
+GPU than the per-box version did. Not a benchmark.
+
 
 ## Learning-loop commands (M10)
 

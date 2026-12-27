@@ -147,7 +147,8 @@ grouping, review, restricted-role view, edge-case handling. It is not an accurac
 - **Models:** stock adapters stay the default. A fine-tuned detector reported by a peer scored
   AP 0.735 vs stock 0.740 on one frozen 2000-image set and does not replace stock; that result
   is reported by the peer and was not reproduced here. No India-specific accuracy exists.
-  The stock classifier path applies no geofence (the `country` setting does not filter).
+  The stock classifier applies SpeciesNet's geofence and roll-up for `country`/`admin1` (D-180), and by default
+  classifies the whole frame (`classify_input = "frame"`); older projects keep `crop` until the setting is added.
 - **Licences:** D-043 corrected 29 Nov: yolov5 is GPL-3.0, ultralytics AGPL-3.0 (not imported
   by Vanam); MDV6 weights are CC BY 4.0 on Zenodo. Obligations depend on modification and combination and are
   not resolved here. Do not ship bundles or installers of the stock extra; keep source notices. Not
