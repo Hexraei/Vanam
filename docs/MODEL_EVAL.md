@@ -311,3 +311,35 @@ The 6 removed empty frames each contain an animal (one is a black bear). The det
 Rows with a small kept n (porcupine 4 kept, rusty-spotted cat 6, small Indian civet 9, black bear 3) are anecdotes, not recall estimates.
 
 Reports with exclusions applied (per-species tables per split and source, confusions, calibration; the header states how many rows were removed): `D:\vanam-eval-data\runs\fixed_clean\report.md` and `...\baseline_clean\report.md`. Rescoring without exclusions (`fixed_all`, `baseline_all`) reproduces the original reports exactly, apart from the new header line stating that exclusions were not applied.
+
+## Empty frames after the fix
+
+Decision record: D-190 in docs/DECISIONS.md. Everything was chosen on the tune split; the test split was run once
+with the final settings.
+
+**Cause.** Not preprocessing: the detector adapter stretches to 640x640 like PytorchWildlife's own RT-DETR path,
+and a letterbox variant gave the same numbers on tune (false alarms 56.0% vs 54.0%). The boxes are real detector
+hits on forest clutter: small (median 0.75% of the frame vs 16% for animals) with middling scores (median 0.63 vs
+0.96). A bare threshold trades false alarms for lost animals (table in D-190: 0.7 gives 16% false alarms but
+loses 3 points on camera traps and 8 on field photos).
+
+**Rule (eval only).** An animal box >= 0.4 counts, unless the whole-frame classifier's top-1 is blank at >= 0.9
+and the best box is below 0.7. Run with `vanam eval --alarm-conf 0.4 --blank-empty-score 0.9
+--blank-empty-max-conf 0.7`. Before = plain animal box >= 0.5 (the first run's definition). "Found" = any animal box
+counts, not species accuracy. n = photos.
+
+| split | source | empty n | false alarms before | after | animal n | found before | found after |
+|---|---|---|---|---|---|---|---|
+| tune | camera trap | 150 | 54.0% (81) | 28.0% (42) | 207 | 99.5% (206) | 98.6% (204) |
+| tune | field photo | 0 | n/a | n/a | 668 | 90.7% (606) | 88.9% (594) |
+| test | camera trap | 150 | 49.3% (74) | 24.0% (36) | 197 | 99.0% (195) | 98.0% (193) |
+| test | field photo | 0 | n/a | n/a | 652 | 90.8% (592) | 90.2% (588) |
+
+Person boxes >= 0.5 on empties: 5 (tune) and 4 (test) of 150, unchanged (the rule is about animal boxes; there is
+no person truth in this set to check person recall).
+
+Caveats: proxy set, not validation. All empties are one source (WCS Camera Traps, forest). The four values were
+fitted on 150 tune empties. The test numbers move the same way (49.3% to 24.0%) but 36 of 150 test empties are
+still false alarms. Recall of the old app setting (any box >= 0.1) was 100% camera trap and 99.0% field on tune, so
+against that floor the loss is larger than shown. The rule is not in `vanam analyze` yet (D-190). Per-run
+reports: `D:\vanam-eval-data\runs\empty-fix-tune\` and `empty-fix-test\`.

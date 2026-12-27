@@ -31,6 +31,7 @@ from importlib import resources
 from pathlib import Path
 
 from vanam.analyze import classify_boxes
+from vanam.empty_rule import EmptyRule, empty_rule_table, rule_from_meta
 from vanam.models.api import Classifier, ClassifyResult, ClassInput, Detector, DetectResult
 
 ALARM_CONF = 0.5
@@ -296,7 +297,8 @@ class RunSummary:
 def run_eval(rows: Sequence[dict[str, str]], *, images_root: Path, det: Detector,
              cls: Classifier, variant: str, out_dir: Path, country: str = "IND",
              floor: float = 0.1, chunk: int = CHUNK, species: dict[str, Species] | None = None,
-             split: str = "all", progress: Callable[[str], None] | None = None) -> RunSummary:
+             split: str = "all", progress: Callable[[str], None] | None = None,
+             empty_rule: EmptyRule | None = None) -> RunSummary:
     """Run every row not already in out_dir/results.csv; append each chunk as it finishes."""
     species = species or load_species_map()
     if variant not in VARIANTS:
@@ -307,10 +309,12 @@ def run_eval(rows: Sequence[dict[str, str]], *, images_root: Path, det: Detector
             "alarm_conf": ALARM_CONF, "split": split, "device": device_name(det),
             "detector": det.info().version, "classifier": cls.info().version,
             "python": platform.python_version(), "platform": platform.platform()}
+    if empty_rule is not None:
+        meta["empty_rule"] = empty_rule.as_meta()
     if meta_path.is_file():
         old = json.loads(meta_path.read_text("utf-8"))
-        for k in ("variant", "country", "classify_min_conf"):
-            if old.get(k) != meta[k]:
+        for k in ("variant", "country", "classify_min_conf", "empty_rule"):
+            if old.get(k) != meta.get(k):
                 raise EvalError(f"{out_dir} holds a {k}={old.get(k)!r} run; use a new --out folder")
     meta_path.write_text(json.dumps(meta, indent=2, sort_keys=True), "utf-8")
     results_path = out_dir / "results.csv"
@@ -420,6 +424,29 @@ def empty_stats(rows: Sequence[dict[str, str]]) -> dict[str, int]:
             "error": sum(r["outcome"] == "error" for r in e)}
 
 
+def empty_rule_section(rows: Sequence[dict[str, str]], rule: EmptyRule) -> list[str]:
+    """Before/after table for the empty-frame rule (docs/DECISIONS.md D-190)."""
+    out = ["## Empty-frame rule", "",
+           f"Rule: an animal box at or above {rule.alarm_conf} counts"
+           + (f", unless the frame's top-1 is blank at >= {rule.blank_score} and the best box is "
+              f"below {rule.blank_max_conf}." if rule.blank_score is not None else "."),
+           f"Before = a plain animal box >= {ALARM_CONF}. Animal photos 'found' = any animal box "
+           "counts (not species accuracy). Person boxes are not changed by the rule.", "",
+           "| split | source | empty n | false alarms before | after | person >= 0.5 on empties "
+           "| animal n | found before | after |",
+           "|---|---|---|---|---|---|---|---|---|"]
+    for (split, st), c in sorted(empty_rule_table(rows, rule, before_conf=ALARM_CONF).items()):
+        en, an = c.get("empty_n", 0), c.get("animal_n", 0)
+        out.append(
+            f"| {split} | {st} | {en} | {_pct(c.get('empty_alarm_before', 0), en)} "
+            f"({c.get('empty_alarm_before', 0)}) | {_pct(c.get('empty_alarm_after', 0), en)} "
+            f"({c.get('empty_alarm_after', 0)}) | {c.get('person_on_empty', 0)} | {an} | "
+            f"{_pct(c.get('animal_found_before', 0), an)} ({c.get('animal_found_before', 0)}) | "
+            f"{_pct(c.get('animal_found_after', 0), an)} ({c.get('animal_found_after', 0)}) |")
+    out.append("")
+    return out
+
+
 def summary_line(rows: Sequence[dict[str, str]]) -> dict[str, int]:
     a = [r for r in rows if r["truth"] != "empty"]
     c = Counter(r["outcome"] for r in a)
@@ -518,6 +545,9 @@ def build_report(rows: Sequence[dict[str, str]], meta: dict, species: dict[str, 
             w("")
             w("\n".join(calibration_table(sel)))
             w("")
+    rule = rule_from_meta(meta.get("empty_rule"))
+    if rule is not None:
+        w("\n".join(empty_rule_section(rows, rule)))
     return "\n".join(out) + "\n"
 
 
