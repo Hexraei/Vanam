@@ -130,7 +130,7 @@ describe('Review release', () => {
     await userEvent.click(await button('model_checks.confirm_yes'))
     const heading = await screen.findByRole('heading', { name: 'field-net 2 is in use' })
     expect(currentPath()).toBe('/model-checks/active')
-    expect(heading).toHaveFocus()
+    await waitFor(() => expect(heading).toHaveFocus())
     expect(JSON.parse(posts(b)[0][1].body)).toEqual({ evaluation_id: 7 })
   })
 

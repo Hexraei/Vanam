@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { Role, VisitRow, VisitsBatch, VisitsBatchesOut, VisitsOut } from '../api/types'
 import { t } from '../i18n'
@@ -143,7 +143,7 @@ describe('detections and species', () => {
     await visitRow('01')
     await userEvent.click(screen.getByRole('link', { name: t('visits.detections_title') }))
     const heading = await screen.findByRole('heading', { name: t('visits.detections_title') })
-    expect(heading).toHaveFocus()
+    await waitFor(() => expect(heading).toHaveFocus())
     expect(await screen.findByText('0.91')).toBeInTheDocument()
     expect(screen.getByText(/megadetector v6.*not a probability of being correct/)).toBeInTheDocument()
     expect(screen.getByText('1 visit has no detected animal. It still needs review.')).toBeInTheDocument()
@@ -160,7 +160,8 @@ describe('detections and species', () => {
     expect(screen.getByText('0.80')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: t('visits.start_review') })).toHaveAttribute('href', '/review')
     await userEvent.click(screen.getByRole('link', { name: t('visits.back') }))
-    expect(await screen.findByRole('heading', { name: t('visits.detections_title') })).toHaveFocus()
+    const back = await screen.findByRole('heading', { name: t('visits.detections_title') })
+    await waitFor(() => expect(back).toHaveFocus())
   })
 
   it('gives counts of visits with people only when the server sends them', async () => {

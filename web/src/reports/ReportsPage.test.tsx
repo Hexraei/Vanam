@@ -101,7 +101,7 @@ describe('range report preview', () => {
     renderApp(['/reports'])
     await user.click(await screen.findByRole('button', { name: t('reports.save_range') }))
     const heading = await screen.findByRole('heading', { name: t('reports.range_ready') })
-    expect(heading).toHaveFocus()
+    await waitFor(() => expect(heading).toHaveFocus())
     expect(currentPath()).toBe(`/reports/saved/${RANGE_ID}`)
     const post = b.fetch.mock.calls.find((c) => (c[1] as RequestInit).method === 'POST')!
     expect(JSON.parse(String((post[1] as RequestInit).body))).toEqual({ kind: 'range' })
@@ -187,7 +187,8 @@ describe('Camtrap DP', () => {
     expect(screen.getByText('1 deployment')).toBeInTheDocument()
     expect(screen.getByText(NOTE)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: t('reports.create_package') }))
-    expect(await screen.findByRole('heading', { name: t('reports.camtrap_ready') })).toHaveFocus()
+    const camtrapHeading = await screen.findByRole('heading', { name: t('reports.camtrap_ready') })
+    await waitFor(() => expect(camtrapHeading).toHaveFocus())
     expect(screen.getAllByRole('button', { name: /^Download / })).toHaveLength(4)
   })
 
