@@ -43,12 +43,13 @@ export function Row({ name, hint, value, to }: { name: string; hint: string; val
 }
 
 /** A photo from the server. When it cannot be opened, says so instead of showing nothing. */
-export function Photo({ src, alt, className, onReady }:
-  { src: string; alt: string; className: string; onReady?(ok: boolean): void }) {
+export function Photo({ src, alt, className, lazy = false, onReady }:
+  { src: string; alt: string; className: string; lazy?: boolean; onReady?(ok: boolean): void }) {
   const [failed, setFailed] = useState(false)
   if (failed) return <span className={`${className} archive-photo--failed`}>{t('archive.photo_failed')}</span>
   return (
-    <img className={className} src={src} alt={alt} onLoad={() => onReady?.(true)}
+    <img className={className} src={src} alt={alt} loading={lazy ? 'lazy' : undefined} decoding={lazy ? 'async' : undefined}
+      onLoad={() => onReady?.(true)}
       onError={() => { setFailed(true); onReady?.(false) }} />
   )
 }

@@ -34,7 +34,6 @@ export function useRollback() {
   })
 }
 
-// wording
 export const nameOf = (m: ModelName): string => t('model_checks.named', { name: m.name, version: m.version })
 export const roleName = (r: ModelRole): string =>
   t(r === 'detector' ? 'model_checks.role_detector' : 'model_checks.role_classifier')

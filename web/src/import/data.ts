@@ -8,7 +8,6 @@ import type { CopyKey } from '../i18n'
 export const canImport = (role: Role): boolean => role !== 'protection'
 export const canAcknowledge = (role: Role): boolean => role === 'range_officer' || role === 'admin'
 
-// reading
 const POLL_MS = 1000
 const importKeys = {
   all: ['import'] as const,
@@ -104,7 +103,6 @@ export function useJob(id: number | null) {
   return query
 }
 
-// writing
 /** Refetches everything on the Import page, plus what the toolbar shows. */
 function useInvalidateAll() {
   const queryClient = useQueryClient()
@@ -173,7 +171,6 @@ export function useAcknowledge() {
   })
 }
 
-// what a job says
 export type Outcome = 'queued' | 'running' | 'complete' | 'partial' | 'failed' | 'cancelled'
 /** "complete" is claimed only when the server's own summary says that no file was left behind. */
 export function outcomeOf(j: ImportJob): Outcome {

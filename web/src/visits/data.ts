@@ -82,7 +82,6 @@ export function describeError(e: unknown): CopyKey {
   return PREPARE_ERROR[e.code] ?? 'visits.err_unexpected'
 }
 
-// words
 export const visitNumber = (n: number): string => String(n).padStart(2, '0')
 /** "06:12:13" from the project's own wall clock, as the server wrote it. */
 export const clockOf = (local: string | null): string | null => /T(\d{2}:\d{2}:\d{2})/.exec(local ?? '')?.[1] ?? null

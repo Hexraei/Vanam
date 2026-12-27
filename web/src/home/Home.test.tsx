@@ -498,7 +498,6 @@ describe('week picker', () => {
     expect(calls).toBe(1) // a 4xx is never retried
     expect(within(week).getByText('1,060')).toBeInTheDocument()
     expect(screen.getByText('12 / 14')).toBeInTheDocument()
-    // still usable afterwards
     expect(within(week).getByRole('button', { name: t('home.week_prev') })).toBeEnabled()
   })
 })

@@ -15,8 +15,10 @@ function PhotoMissing({ small = false }: { small?: boolean }) {
  * A photo from the server, or a plain tile when there is none to show. The server answers "not found"
  * for a photo this role may not open, so the tile never says why.
  */
-export function Photo({ frameId, thumb = false, small = false, className, onShown, onMissing }: {
+export function Photo({ frameId, thumb = false, small = false, lazy = false, className, onShown, onMissing }: {
   frameId: number | null; thumb?: boolean; small?: boolean; className: string
+  /** Long lists: load when scrolled near. Not for photos whose arrival gates something (the grid). */
+  lazy?: boolean
   onShown?(e: SyntheticEvent<HTMLImageElement>): void
   onMissing?(): void
 }) {
@@ -24,6 +26,7 @@ export function Photo({ frameId, thumb = false, small = false, className, onShow
   if (frameId === null || missing === frameId) return <PhotoMissing small={small} />
   return (
     <img className={className} src={`/api/frames/${frameId}${thumb ? '/thumb' : ''}`} alt="" draggable={false}
+      loading={lazy ? 'lazy' : undefined} decoding={lazy ? 'async' : undefined}
       onLoad={onShown} onError={() => { setMissing(frameId); onMissing?.() }} />
   )
 }
