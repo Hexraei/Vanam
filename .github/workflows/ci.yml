@@ -58,6 +58,8 @@ jobs:
       - run: uv run --python 3.11 ruff check src tests scripts
       - run: uv run --python 3.11 mypy src
       - run: uv run --python 3.11 pytest -rs
+        env:
+          VANAM_PERF_SLACK: "3"  # shared runners are slower than the machines the time budgets were set on
       - name: Offline end-to-end (Ubuntu only)
         if: runner.os == 'Linux'
         working-directory: web

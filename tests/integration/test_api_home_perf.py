@@ -15,6 +15,10 @@ from test_api_scaling import statements
 
 from vanam.web.api import home
 
+# Budgets are for a developer machine; shared CI runners are several times slower, so CI sets
+# VANAM_PERF_SLACK (the statement-count tests stay exact either way).
+SLACK = float(os.environ.get("VANAM_PERF_SLACK", "1"))
+
 NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
 GOLDEN = Path(__file__).parents[1] / "fixtures" / "golden" / "home_seeded.json"
 EMPTY_GOLDEN = Path(__file__).parents[1] / "fixtures" / "golden" / "home_empty.json"
@@ -174,7 +178,7 @@ def test_home_200k_captures_under_budget(client, project, role):  # noqa: F811
     assert r.status_code == 200
     body = r.json()
     assert body["events_available"] and body["day"] is not None and body["week"]["total_events"]
-    assert elapsed < 0.9
+    assert elapsed < 0.9 * SLACK
 
 
 def test_home_statements_do_not_grow_with_the_project(client, project):  # noqa: F811
@@ -258,4 +262,4 @@ def test_pick_day_adversarial_future_share(project):
     print(f"\nPICK_DAY_40PCT_FUTURE_SECONDS={elapsed:.3f}")
     assert day is not None
     assert counting.stats["statements"] <= 3
-    assert elapsed < 0.5
+    assert elapsed < 0.5 * SLACK
