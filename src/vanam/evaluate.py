@@ -598,3 +598,155 @@ def summarize_for(rows: Iterable[dict[str, str]]) -> dict[tuple[str, str], dict[
     for k, g in groups.items():
         out[k] = summary_line(g)
     return out
+
+
+# ---- local species suggestions (D-200) -------------------------------------------------------
+# An added, separate section: `vanam eval --local-species suggest` classifies each animal photo
+# once more with the suggestion layer on and writes suggestions.csv next to results.csv; the
+# numbers above (results.csv, report sections) are not touched.
+
+SUGGEST_FIELDS = ["file", "truth", "split", "source_type", "top1_label", "top1_score",
+                  "suggestions", "error"]
+SUGGEST_CAPS = (3, 5)
+
+
+def encode_suggestions(sugg: Sequence) -> str:
+    return "|".join(f"{s.slug}:{s.kind}:{s.score:.4f}" for s in sugg)
+
+
+def decode_suggestions(text: str) -> list[tuple[str, str, float]]:
+    out = []
+    for part in text.split("|"):
+        if part:
+            slug, kind, score = part.split(":")
+            out.append((slug, kind, float(score)))
+    return out
+
+
+def run_suggestion_pass(rows: Sequence[dict[str, str]], *, images_root: Path, det: Detector,
+                        cls: Classifier, out_dir: Path, country: str = "IND",
+                        floor: float = 0.1, chunk: int = CHUNK,
+                        progress: Callable[[str], None] | None = None) -> Path:
+    """Classify every animal-truth photo that has an animal box at or above the floor as the
+    whole frame, with the classifier's suggestions on, and append (top-1, suggestions) to
+    out_dir/suggestions.csv. Resumable. Empty-truth photos are skipped."""
+    mode = getattr(cls, "local_species", "off")
+    if mode != "suggest":
+        raise EvalError("the suggestion pass needs a classifier built with local_species=suggest")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / "suggestions.csv"
+    existing = {r["file"] for r in read_results(path)}
+    todo = [r for r in rows if r["species_slug"] != "empty" and r["file"] not in existing]
+    new_file = not path.is_file()
+    with open(path, "a", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=SUGGEST_FIELDS, lineterminator="\n")
+        if new_file:
+            writer.writeheader()
+        for start in range(0, len(todo), chunk):
+            batch = [r for r in todo[start:start + chunk] if (images_root / r["file"]).is_file()]
+            paths = [str(images_root / r["file"]) for r in batch]
+            detected = det.detect(paths) if paths else []
+            picked = [(r, p) for r, p, d in zip(batch, paths, detected, strict=True)
+                      if not d.error and any(b.category == "animal" and b.conf >= floor
+                                             for b in d.detections)]
+            results = cls.classify([ClassInput(p, None) for _, p in picked], country=country) \
+                if picked else []
+            for (r, _), res in zip(picked, results, strict=True):
+                top = res.top_k[0] if res.top_k else None
+                writer.writerow({
+                    "file": r["file"], "truth": r["species_slug"], "split": r["split"],
+                    "source_type": r["source_type"], "top1_label": top.label if top else "",
+                    "top1_score": f"{top.score:.4f}" if top else "",
+                    "suggestions": encode_suggestions(res.suggestions or ()),
+                    "error": res.error or ""})
+            f.flush()
+            if progress:
+                progress(f"suggestions {min(len(todo), start + chunk)}/{len(todo)}")
+    return path
+
+
+def suggestion_stats(rows: Sequence[dict[str, str]], species: dict[str, Species]
+                     ) -> dict[str, dict[str, float]]:
+    """Per true species (and "ALL"): photos whose top-1 is a rolled-up taxon containing the true
+    species (n), how many have the true species among the suggestions, among the first 3 and
+    first 5, and the summed list lengths (full, capped at 3, capped at 5)."""
+    out: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    for r in rows:
+        truth = r["truth"]
+        if truth == "empty" or r.get("error") or not r["top1_label"] or truth not in species:
+            continue
+        if score_label(species[truth], r["top1_label"]) != "rolled_up":
+            continue
+        slugs = [s for s, _, _ in decode_suggestions(r["suggestions"])]
+        for key in (truth, "ALL"):
+            d = out[key]
+            d["n"] += 1
+            d["len"] += len(slugs)
+            d["hit"] += truth in slugs
+            d["no_list"] += not slugs
+            for cap in SUGGEST_CAPS:
+                d[f"len{cap}"] += min(len(slugs), cap)
+                d[f"hit{cap}"] += truth in slugs[:cap]
+    return {k: dict(v) for k, v in out.items()}
+
+
+def suggestion_section(rows: Sequence[dict[str, str]], species: dict[str, Species],
+                       meta: dict) -> list[str]:
+    out = ["## Local species suggestions", "",
+           "Photos where the model's top-1 is a rolled-up taxon (genus, family, order or class) "
+           "that contains the true species, and whether the true species is in the suggestion "
+           "list the local species layer offers (D-200). The model's own label and score are "
+           "unchanged. The list is ordered by SpeciesNet's raw top-5 from before the country "
+           "filter, then by the list's priority. Hit = true species in the list; 'first 3' and "
+           "'first 5' keep only that many from the top of the list. Lengths are means over the "
+           "n photos. The list file is hand-written and not reviewed by a wildlife expert; this "
+           "is a public proxy set, not a measure for any particular camera or site; no "
+           "accuracy claim is made.", "",
+           f"Run: local_species `{meta.get('local_species', 'suggest')}`, country "
+           f"`{meta.get('country')}`.", ""]
+    for split in ("tune", "test"):
+        sel = [r for r in rows if r["split"] == split]
+        if not sel:
+            continue
+        stats = suggestion_stats(sel, species)
+        out += [f"### Split `{split}`", "",
+                "| true species | n rolled-up | hit | hit rate | mean list length | hit, first 3 "
+                "| hit rate | hit, first 5 | hit rate | mean length, first 5 | empty list |",
+                "|---|---|---|---|---|---|---|---|---|---|---|"]
+        keys = sorted((k for k in stats if k != "ALL"), key=lambda k: (-stats[k]["n"], k))
+        for k in [*keys, "ALL"]:
+            d = stats.get(k)
+            if not d:
+                continue
+            n = int(d["n"])
+            name = "all rolled-up photos (pooled; mix depends on the set)" if k == "ALL" \
+                else species[k].common
+            out.append(
+                f"| {name} | {n} | {int(d['hit'])} | {_pct(int(d['hit']), n)} | "
+                f"{d['len'] / n:.1f} | {int(d['hit3'])} | {_pct(int(d['hit3']), n)} | "
+                f"{int(d['hit5'])} | {_pct(int(d['hit5']), n)} | {d['len5'] / n:.1f} | "
+                f"{int(d['no_list'])} |")
+        out.append("")
+    return out
+
+
+def write_suggestion_section(out_dir: Path, species: dict[str, Species] | None = None,
+                             exclude: Path | None = None) -> Path:
+    """Append the suggestion section to out_dir/report.md (replacing an earlier copy) from
+    out_dir/suggestions.csv, optionally dropping excluded rows, and record the mode in
+    run_meta.json."""
+    species = species or load_species_map()
+    rows = read_results(out_dir / "suggestions.csv")
+    if exclude is not None:
+        rows, _ = apply_exclusions(rows, read_exclusions(exclude))
+    meta_path = out_dir / "run_meta.json"
+    meta = json.loads(meta_path.read_text("utf-8")) if meta_path.is_file() else {}
+    meta["local_species"] = "suggest"
+    meta_path.write_text(json.dumps(meta, indent=2, sort_keys=True), "utf-8")
+    report = out_dir / "report.md"
+    text = report.read_text("utf-8") if report.is_file() else ""
+    head = text.split("## Local species suggestions")[0].rstrip("\n")
+    body = "\n".join(suggestion_section(rows, species, meta))
+    report.write_text((head + "\n\n" if head else "") + body + "\n", encoding="ascii",
+                      errors="replace")
+    return report

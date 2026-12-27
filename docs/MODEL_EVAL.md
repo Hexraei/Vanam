@@ -343,3 +343,46 @@ fitted on 150 tune empties. The test numbers move the same way (49.3% to 24.0%) 
 still false alarms. Recall of the old app setting (any box >= 0.1) was 100% camera trap and 99.0% field on tune, so
 against that floor the loss is larger than shown. The rule is not in `vanam analyze` yet (D-190). Per-run
 reports: `D:\vanam-eval-data\runs\empty-fix-tune\` and `empty-fix-test\`.
+
+## Local species suggestions
+
+When the model's answer is a rolled-up taxon (D-200), `vanam eval --local-species suggest` also asks the
+local species layer for suggestions. The model's own label and score are not changed, and a suggestion is not
+an answer: the idea is a short pick-list for a reviewer. Command (exclusions applied, one split per run):
+
+    vanam eval --labels eval/MANIFEST.csv --images-root <images> --exclude eval/EXCLUDED.csv \
+        --split tune --local-species suggest --out <folder>
+
+Counted: photos whose top-1 is a genus, family, order or class label that contains the true species (the
+"rolled-up" outcome). Hit = the true species is in the list. The list is ordered by SpeciesNet's raw
+top-5 (before the country filter) and then by the list's priority; "first 3" and "first 5" keep only the
+top of that list.
+
+| split | n rolled-up photos | hit, full list | mean list length | hit, first 3 | mean length | hit, first 5 | mean length |
+|---|---|---|---|---|---|---|---|
+| tune | 229 | 229 (100.0%) | 7.0 | 199 (86.9%) | 2.8 | 221 (96.5%) | 4.6 |
+| test (run once) | 209 | 209 (100.0%) | 7.2 | 193 (92.3%) | 2.8 | 206 (98.6%) | 4.4 |
+
+Rolled-up photos are mostly bovidae, canine, cervidae,
+cercopithecidae, weasel and cat families. Per species n, hits and list lengths are in each run's report.md
+(`D:\vanam-eval-data\runs\local-species-tune\` and `local-species-test\`, not in the repo). Examples (n is
+the rolled-up photos of that species): tune, first-3 hit: chital 18/18, golden jackal 16/16, bonnet macaque
+7/14, Indian fox 7/14, nilgai 3/8, rusty-spotted cat 0/2, dhole 0/2; test: Indian fox 1/7, dhole 0/2,
+common palm civet 0/1 (a list of 71 species at class level).
+
+Does the raw top-5 ordering help? Same tune photos, first-3 hit: kind-first (used) 199/229 (86.9%),
+score-first 188 (82.1%), list priority only 179 (78.2%); first-5 hit 221, 220, 219.
+
+How to read it:
+- The full-list hit rate is 100% by construction, not a finding: the list was written by hand from public
+  field-guide knowledge knowing which species the set holds, and has not been reviewed by a wildlife expert.
+  The capped numbers and the list lengths are the informative part, and they too are measured on species
+  the list author knew about. Species missing from the list can never be suggested.
+- Class- or order-level answers ("mammal", "bird", "artiodactyla") give long lists (the maximum was 71);
+  the cap matters there. Small n per species; no confidence intervals; tune was used to pick the ordering
+  (test run once afterwards and not used to change anything).
+- This is a public proxy set (iNaturalist field photos plus non-Indian camera traps), not a measure for any
+  particular camera or site, and there is no accuracy claim: it says how often a reviewer's short list would
+  have contained the true species when the model only said "family", not how often the model is right.
+- Not covered: photos where the model named the wrong species outright (outcome "wrong"), photos with no
+  detection, and any routing of suggestions in the app (a separate step).

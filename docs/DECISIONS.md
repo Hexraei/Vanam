@@ -1576,3 +1576,43 @@ Date: 2026-12-27
   an observation of one run on public demo photos, not evidence of accuracy.
 - `--accept-placeholders` writes demo placeholder settings (event gap, session limits, accepted
   placeholder thresholds) into `vanam.toml`; without it the command lists what is missing.
+
+## D-200: Optional local species suggestions for coarse answers (default off)
+
+Date: 2026-12-27. Owner approved "local species list".
+
+- **Problem.** For India, SpeciesNet's country filter (D-180) blocks its top pick (white-tailed deer for a
+  chital) and the answer rolls up to "cervidae family", "cat family", "mammal". docs/MODEL_EVAL.md shows many
+  Indian species are only ever named at that coarse level.
+- **What was added.** `[model] local_species = "off" | "suggest"` (default `off`; no default changed). In
+  `suggest` mode `StockClassifier` still returns exactly the same `top_k` (label and score), and the
+  `ClassifyResult` gets an optional `suggestions` field: a list of `Suggestion(slug, name, scientific,
+  kind, score)`. With `off` the field is `None` and the result is identical to before (tested). Nothing is
+  wired into analyze storage, the DB or the review UI; routing of these suggestions is a separate step.
+- **D-201: list file.** `src/vanam/data/local_species_IND.csv` (77 species; `local_species_<ISO3>.csv` is
+  looked up by the run's country, no file means no suggestions). Columns: slug, common and scientific name,
+  class/order/family/genus, priority (encounter-rate rank from eval/SPECIES_PRIORITY.md, a plain tie-break),
+  `label_keys` (the species' own SpeciesNet labels, if it has any) and `hint_keys` (look-alike foreign
+  SpeciesNet labels). Written by hand from public field-guide knowledge; **not reviewed by a wildlife
+  expert**. It was written knowing the evaluation species, so "the true species is somewhere in the full
+  list" is close to true by construction: the informative numbers are the capped hit rates and the list
+  length. A test checks every label key against SpeciesNet's taxonomy file when the weights are present.
+- **D-202: when and what.** Only when the model's (country-filtered, rolled-up) top-1 stops above species
+  level and has at least a class: the suggestions are the list's species whose lineage lies under that label
+  (family -> its species; genus -> its species; order/class -> all of them). A species label, blank or the
+  root "animal" gives none; so does a country without a list.
+- **D-203: ordering.** By SpeciesNet's raw top-5 from before the country filter, kind first, then raw score,
+  then the list priority: `raw` (the species' own label is in the raw top-5), `hint` (a look-alike foreign
+  label, e.g. white-tailed deer for chital, is; a hint only), `taxon` (a raw genus label contains it),
+  `listed` (no evidence). The kind is returned so a UI can show hints as hints. Chosen on split=tune against
+  score-first and priority-only ordering (tune, first 3 hit: kind-first 199/229, score-first 188, priority
+  only 179).
+- **D-204: eval.** `vanam eval --local-species suggest` runs one extra whole-frame classification of every
+  animal photo with a box >= the floor, writes `suggestions.csv` and appends a "Local species suggestions"
+  section to report.md; results.csv and every existing report number are unchanged. The mode is recorded as
+  `local_species` in run_meta.json, and in `vanam analyze` run params only when it is not `off`. Stored model
+  labels are not version-suffixed because they are unchanged. The section's denominator is photos whose
+  top-1 is a rolled-up taxon containing the true species (the "rolled_up" outcome), with the exclusion list
+  applied (`--exclude eval/EXCLUDED.csv`).
+- **Results and caveats:** see "Local species suggestions" in docs/MODEL_EVAL.md. Tune was used to pick the
+  ordering; test was run once afterwards. Public proxy set, hand-written list, no accuracy claim.

@@ -164,6 +164,9 @@ def _analyze_locked(project: Project, det: Detector, cls: Classifier, det_info: 
         # from before that differ. Other classifiers keep their params unchanged.
         params["geofence"] = "speciesnet-v1"
         params["classify_input"] = cfg.classify_input
+        if cfg.local_species != "off":
+            # Only when on, so existing runs keep their params (D-200); labels are unchanged.
+            params["local_species"] = cfg.local_species
     if cfg.max_crops_per_frame is not None:
         # Only when set, so existing projects keep their params and are not re-analysed.
         params["max_crops_per_frame"] = cfg.max_crops_per_frame

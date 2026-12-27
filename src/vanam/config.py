@@ -97,6 +97,10 @@ country = "IND"
 # to the photo's animal detections (what the published model was trained on, D-180); "crop"
 # classifies each detector box (the earlier behaviour). Results of the two are kept apart.
 classify_input = "frame"
+# Optional: when the species answer is a coarse taxon (a family such as "cervidae family"), also
+# offer the local species it contains as suggestions for the reviewer. "off" (default) or
+# "suggest". Never changes the model's own label or score (D-200).
+# local_species = "off"
 # Detections below this score are not sent to the classifier. Development placeholder, not
 # validated: set from Phase 0 calibration data.
 classify_min_conf = 0.1
@@ -197,6 +201,7 @@ class Config:
     import_roots: tuple[Path, ...] = ()
     backup_roots: tuple[Path, ...] = ()
     classify_input: str = "crop"
+    local_species: str = "off"
 
     def kind_for(self, path: str | Path) -> str | None:
         """'image', 'video', or None for unsupported file types."""
@@ -326,6 +331,9 @@ def load_config(root: str | Path) -> Config:
     classify_input = model.get("classify_input", "crop")
     if classify_input not in ("frame", "crop"):
         raise ConfigError('model.classify_input must be "frame" or "crop"')
+    local_species = model.get("local_species", "off")
+    if local_species not in ("off", "suggest"):
+        raise ConfigError('model.local_species must be "off" or "suggest"')
     admin1 = model.get("admin1")
     if admin1 is not None and (not isinstance(admin1, str) or len(admin1) != 2):
         raise ConfigError(
@@ -423,6 +431,7 @@ def load_config(root: str | Path) -> Config:
         stock_classifier_dir=model.get("stock_classifier_dir"),
         device=device,
         classify_input=classify_input,
+        local_species=local_species,
         max_crops_per_frame=max_crops,
         max_crops_per_burst=burst_cap,
         crop_burst_window_seconds=None if burst_win is None else float(burst_win),

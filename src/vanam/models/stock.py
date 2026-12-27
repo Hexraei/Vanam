@@ -44,6 +44,8 @@ from vanam.models.api import (
     DetectResult,
     box_is_valid,
 )
+from vanam.models.local_species import MODES as LOCAL_SPECIES_MODES
+from vanam.models.local_species import LocalSpeciesTable, load_table
 
 MDV6_VERSION = "MDV6-apa-rtdetr-e"
 MDV6_SHA256 = "8017129225455be75998195453282f1984aa1c46ebb77b05dd7db97f1bf79117"
@@ -294,10 +296,16 @@ class StockClassifier(Classifier):
     applies_geofence = True
     classify_input = "crop"
     _geo_tables: tuple[dict, dict] | None = None
+    local_species = "off"                  # "suggest" adds ClassifyResult.suggestions (D-200)
+    _local_tables: dict[str, LocalSpeciesTable | None] | None = None
 
-    def __init__(self, model_dir: Path, device: str = "cpu", classify_input: str = "crop"):
+    def __init__(self, model_dir: Path, device: str = "cpu", classify_input: str = "crop",
+                 local_species: str = "off"):
         if classify_input not in CLASSIFY_INPUTS:
             raise ValueError(f"unknown classify_input {classify_input!r}; use frame or crop")
+        if local_species not in LOCAL_SPECIES_MODES:
+            raise ValueError(f"unknown local_species {local_species!r}; use off or suggest")
+        self.local_species = local_species
         model_dir = Path(model_dir)
         if not model_dir.is_dir():
             from vanam.models.registry import ModelUnavailable
@@ -354,6 +362,22 @@ class StockClassifier(Classifier):
             c.label, country, admin1, geofence_map, True)]
         merged = [Cls(label=str(label), score=float(score)), *kept]
         return sorted(merged, key=lambda c: -c.score)   # stable: the processed label leads ties
+
+    def _suggestions(self, shown: list[Cls], raw: list[Cls], country: str | None):
+        """Local species the model's coarse answer contains (D-200), ordered by the raw top-5
+        from before the country filter. None unless local_species = "suggest"; the label and
+        scores in `shown` are never touched."""
+        if self.local_species != "suggest":
+            return None
+        code = (country or "").upper()
+        if self._local_tables is None:
+            self._local_tables = {}
+        if code not in self._local_tables:
+            self._local_tables[code] = load_table(code) if code else None
+        table = self._local_tables[code]
+        if table is None or not shown:
+            return ()
+        return tuple(table.suggest(shown[0].label, raw))
 
     def classify(self, items: Sequence[ClassInput], *, country: str = "IND",
                  admin1: str | None = None) -> list:
@@ -431,13 +455,15 @@ class StockClassifier(Classifier):
                             classifications.get("scores", []), strict=True):
                         top_k.append(Cls(label=str(label), score=float(score)))
                 top_k.sort(key=lambda c: c.score, reverse=True)
-                out[i] = _cls_ok(item, self._geofence(top_k, country, admin1))
+                shown = self._geofence(top_k, country, admin1)
+                out[i] = _cls_ok(item, shown, self._suggestions(shown, top_k, country))
             except Exception as e:  # per-item error, never raise
                 out[i] = _cls_error(item, str(e))
 
-def _cls_ok(item: ClassInput, top_k: list[Cls]):
+def _cls_ok(item: ClassInput, top_k: list[Cls], suggestions=None):
     from vanam.models.api import ClassifyResult
-    return ClassifyResult(path=str(item.path), box=item.box, top_k=top_k)
+    return ClassifyResult(path=str(item.path), box=item.box, top_k=top_k,
+                          suggestions=suggestions)
 
 
 def _cls_error(item: ClassInput, error: str):
