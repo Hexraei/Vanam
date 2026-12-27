@@ -2658,6 +2658,7 @@ export interface operations {
                 camera?: string | null;
                 limit?: number | null;
                 offset?: number;
+                sort?: string;
             };
             header?: never;
             path?: never;

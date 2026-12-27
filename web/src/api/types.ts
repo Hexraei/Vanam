@@ -80,11 +80,14 @@ export type Priority = 'protection' | 'uncertain' | 'normal' | 'low'
 export type QueueState = 'pending' | 'skipped' | 'needs_label' | 'decided' | 'second_review'
 export type EventChip =
   | 'no_images_yet' | 'time_unknown_chip' | 'clock_fallback' | 'partly_analysed' | 'second_review_chip'
+export type QueueSort = 'default' | 'careful_first'
 export interface QueueRow {
   event_id: number; priority: Priority; start_utc: string | null; camera: string | null
   top: LabelView | null; chips: EventChip[]; thumb_frame_id: number | null
   /** Distinct photos of the event; absent from older servers. */
   photo_count?: number
+  /** How the model's answer reads against the project's limits; null when there is no suggestion. */
+  confidence_band?: 'confident' | 'careful' | null
 }
 /** `bbox` is [left, top, width, height] in fractions of the photo. */
 export interface Box { detection_id: number; category: string; conf: number; bbox: number[] }
@@ -345,7 +348,7 @@ export interface GetRoutes {
   '/api/imports': { res: { jobs: ImportJob[] } }
   '/api/imports/{job_id}': { params: { job_id: number }; res: ImportJob }
   '/api/queue': {
-    query: { state?: QueueState; camera?: string | null; limit?: number; offset?: number }; res: QueueRow[]
+    query: { state?: QueueState; camera?: string | null; limit?: number; offset?: number; sort?: QueueSort }; res: QueueRow[]
   }
   '/api/queue/cameras': { res: string[] }
   '/api/queue/counts': { query: { camera?: string | null }; res: QueueCounts }

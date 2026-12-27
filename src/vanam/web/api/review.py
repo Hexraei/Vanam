@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StringConstraints
 
+from vanam.confidence_events import bands_for_events
 from vanam.review import (
     ReviewError,
     _latest_action,
@@ -43,6 +44,8 @@ from vanam.web.api.schemas import (
 from vanam.web.session import WebApp
 
 router = APIRouter()
+
+_PRIORITY_RANK = {"protection": 0, "uncertain": 1, "normal": 2, "low": 3}
 
 
 def _lang(user: sqlite3.Row) -> str:
@@ -149,11 +152,19 @@ def _view(cache: dict[str, dict], web: WebApp, label: str, lang: str) -> dict:
     return cache[label]
 
 
+def _bands(web: WebApp, event_ids: list[int]) -> dict[int, str | None]:
+    """'confident' | 'careful' | None per event, from the project's [review] limits."""
+    cfg = web.project.config
+    return bands_for_events(web.conn, event_ids, min_score=cfg.confident_score,
+                            min_margin=cfg.confident_margin)
+
+
 def queue_rows(web: WebApp, user: sqlite3.Row, items: list, *, blind: bool = False) -> list[dict]:
     """Queue/grid rows for the client; blind rows carry no model label."""
     lang = _lang(user)
     rows = []
     views: dict[str, dict] = {}  # one species lookup per distinct label, not per row
+    bands = {} if blind else _bands(web, [it.event_id for it in items])
     for it in items:
         chips = (["time_unknown_chip"] if it.time_unknown else []) + (
             ["partly_analysed"] if it.analysis_coverage != "complete" else [])
@@ -161,6 +172,7 @@ def queue_rows(web: WebApp, user: sqlite3.Row, items: list, *, blind: bool = Fal
             "event_id": it.event_id, "priority": it.priority_class, "start_utc": it.start_utc,
             "camera": it.camera_code, "chips": chips, "thumb_frame_id": it.thumb_frame_id,
             "photo_count": it.photo_count,
+            "confidence_band": bands.get(it.event_id),
             "top": (_view(views, web, it.top_label, lang)
                     if it.top_label and not blind else None)})
     return rows
@@ -183,6 +195,7 @@ def queue_cameras(request: Request,
 def queue(request: Request, state: str = "pending", camera: str | None = None,
           limit: int | None = Query(default=None, ge=1, le=1000),  # noqa: B008
           offset: int = Query(default=0, ge=0),  # noqa: B008
+          sort: Annotated[str, Query(pattern="^(default|careful_first)$")] = "default",
           user: sqlite3.Row = Depends(require_user)) -> list[dict]:  # noqa: B008
     web = web_of(request)
     blind = state == "second_review"
@@ -194,6 +207,12 @@ def queue(request: Request, state: str = "pending", camera: str | None = None,
             items = queue_events(web.project, state=state, role=user["role"], camera=camera)
     except ReviewError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if sort == "careful_first" and not blind:
+        # Same priority classes, same order within a band; a band only moves an event ahead of
+        # confident ones of its own priority class. Nothing is dropped.
+        bands = _bands(web, [it.event_id for it in items])
+        items = sorted(items, key=lambda it: (
+            _PRIORITY_RANK.get(it.priority_class, 9), bands.get(it.event_id) == "confident"))
     page = items[offset:offset + limit] if limit is not None else items[offset:]
     return queue_rows(web, user, page, blind=blind)
 

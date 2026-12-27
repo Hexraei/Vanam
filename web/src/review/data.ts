@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from 'react'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../api/client'
-import type { EventDetail, LabelView, QueueState, TriageKind } from '../api/types'
+import type { EventDetail, LabelView, QueueSort, QueueState, TriageKind } from '../api/types'
 import { formatStamp, toLocal } from '../home/format'
 import { t, type CopyKey } from '../i18n'
 
@@ -35,10 +35,10 @@ export const describeDecisionError = (e: unknown): CopyKey =>
 export const describeError = (e: unknown): CopyKey =>
   (e instanceof ApiError ? ERRORS[e.code] : undefined) ?? 'review.err_unexpected'
 
-export function useQueue(state: QueueState, camera: string | null) {
+export function useQueue(state: QueueState, camera: string | null, sort: QueueSort = 'default') {
   return useInfiniteQuery({
-    queryKey: ['queue', state, camera],
-    queryFn: ({ pageParam }) => api.get('/api/queue', { query: { state, camera, limit: QUEUE_PAGE, offset: pageParam } }),
+    queryKey: ['queue', state, camera, sort],
+    queryFn: ({ pageParam }) => api.get('/api/queue', { query: { state, camera, limit: QUEUE_PAGE, offset: pageParam, ...(sort === 'default' ? {} : { sort }) } }),
     initialPageParam: 0,
     getNextPageParam: (last, all) => last.length < QUEUE_PAGE ? undefined : all.length * QUEUE_PAGE,
   })

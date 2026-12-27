@@ -229,6 +229,20 @@ describe('one event', () => {
   })
 })
 
+describe('queue confidence band', () => {
+  it('shows a text badge per row and asks for the careful-first order', async () => {
+    const careful = [row(2, { confidence_band: 'careful' }), row(1, { confidence_band: 'confident' })]
+    mockBackend({ ...base([row(1, { confidence_band: 'confident' }), row(2, { confidence_band: 'careful' }), row(3)]),
+      [`${Q('pending')}&offset=0&sort=careful_first`]: () => json(200, careful) })
+    renderApp(['/review'])
+    expect(await screen.findByText(t('review.band_confident'))).toBeInTheDocument()
+    expect(screen.getAllByText(t('review.band_careful'))).toHaveLength(1)
+    await userEvent.selectOptions(screen.getByLabelText(t('review.sort_label')), 'careful_first')
+    const links = await screen.findAllByRole('link', { name: /Spotted Deer/ })
+    expect(links[0]).toHaveAttribute('href', '/review/2')
+  })
+})
+
 describe('queue lists and counts', () => {
   it('shows the counts, lists "Needs a label" and "Decided", and the restricted count only when it is sent', async () => {
     const b = mockBackend({ ...base([row(1, { photo_count: 3 }), row(2, { photo_count: 1 })]),

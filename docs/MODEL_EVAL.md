@@ -386,3 +386,41 @@ How to read it:
   have contained the true species when the model only said "family", not how often the model is right.
 - Not covered: photos where the model named the wrong species outright (outcome "wrong"), photos with no
   detection, and any routing of suggestions in the app (a separate step).
+
+## Confidence routing
+
+Run `fixed`, `eval/EXCLUDED.csv` applied, tune split for choosing, test split reported once (D-210). No
+accuracy claim: these are proxy-set observations. Camera-trap rows come from other countries, so this
+is not validation for the owner's cameras; field photos are daytime iNaturalist photos (a proxy only).
+
+The report (`vanam eval ... --rescore`) now has a `Confidence routing` section with, per source type on
+tune: top-1 score limits 0.30-0.95 (any label, and species-level labels only), then margin limits, each
+with n, coverage and the exact / rolled-up / wrong / blank rates. The camera-trap tune table:
+
+| score limit | n | coverage | exact | rolled-up | wrong |
+|---|---|---|---|---|---|
+| 0.30 | 175 | 98.9% | 80.6% | 7.4% | 12.0% |
+| 0.50 | 168 | 94.9% | 81.0% | 7.7% | 11.3% |
+| 0.70 | 152 | 85.9% | 82.2% | 8.6% | 9.2% |
+| 0.90 | 118 | 66.7% | 82.2% | 11.0% | 6.8% |
+| 0.50, species-level only | 154 | 87.0% | 88.3% | 0 | 11.7% |
+| 0.70, species-level only | 138 | 78.0% | 90.6% | 0 | 9.4% |
+| 0.90, species-level only | 104 | 58.8% | 93.3% | 0 | 6.7% |
+
+Rolled-up labels are the main signal: dropping them lifts exact from about 82% to about 90% at
+no cost beyond the 8% of photos they cover. Score and margin add a few more points; the curve is flat
+because most wrong answers are confidently wrong.
+
+Rule (`[review] confident_score = 0.60`, `confident_margin = 0.60`): species-level label and both limits.
+
+| split | source | answered | confident | coverage | exact among confident | exact among the rest |
+|---|---|---|---|---|---|---|
+| tune | camera trap | 177 | 138 | 78.0% | 92.8% (128) | 33.3% (13/39) |
+| test | camera trap | 168 | 130 | 77.4% | 88.5% (115) | 39.5% (15/38) |
+| tune | field photo | 482 | 79 | 16.4% | 50.6% (40) | 8.9% (36/403) |
+| test | field photo | 473 | 86 | 18.2% | 52.3% (45) | 10.6% (41/387) |
+
+Caveats: tune camera-trap n=177, so a few points of noise either way. On field photos the rule is
+mostly "answer is a family or genus", and the species answers are right about half the time. Of 153
+empty-frame false alarms (tune 80, test 73) the rule marks 2 and 0 as confident. The limits are
+development placeholders; they need the owner's own labelled frames.

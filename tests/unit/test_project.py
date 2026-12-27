@@ -115,3 +115,15 @@ def test_fusion_v2_options_load(tmp_path):
     cfg = load_config(tmp_path / "p")
     assert (cfg.fusion_rule, cfg.fusion_temperature, cfg.fusion_abstain_below) == (
         "fuse_v2", 1.6, 0.7)
+
+
+
+def test_review_band_limits_default_and_validate(tmp_path):
+    init_project(tmp_path / "p", name="p")
+    cfg = load_config(tmp_path / "p")
+    assert (cfg.confident_score, cfg.confident_margin) == (0.60, 0.60)
+    toml = tmp_path / "p" / "vanam.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace(
+        "confident_score = 0.60", "confident_score = 1.5", 1), encoding="utf-8")
+    with pytest.raises(ConfigError, match="review.confident_score"):
+        load_config(tmp_path / "p")

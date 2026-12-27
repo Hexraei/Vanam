@@ -1616,3 +1616,81 @@ Date: 2026-12-27. Owner approved "local species list".
   applied (`--exclude eval/EXCLUDED.csv`).
 - **Results and caveats:** see "Local species suggestions" in docs/MODEL_EVAL.md. Tune was used to pick the
   ordering; test was run once afterwards. Public proxy set, hand-written list, no accuracy claim.
+
+## D-210: Confidence routing rule: species-level label, score >= 0.60, margin >= 0.60 (chosen on tune)
+
+Date: 2026-12-27 (Claude, for Navin's review). Owner policy: route low-confidence answers to a person.
+
+- **What "routing" means here.** The app already puts every animal event in front of a ranger. A
+  routing rule only decides which events are marked "Confident suggestion" and which "Needs a careful
+  look", and (optionally) how the queue is ordered. It never accepts, rejects, hides or deletes
+  anything. Human decisions stay append-only, counts stay "detection events".
+- **What existed before.** The only uses of model confidence were: `suggest_min_score` (a label must
+  reach it to become a suggestion), `protection_conf` (person/vehicle flags), the fuse_v1 rule that
+  marks an event `uncertain` when more than one label passes `suggest_min_score` (queue priority class
+  2 of 4, D-035/D-036), and the optional fuse_v2 `abstain_below`. The queue shows the top suggestion
+  without any statement of how sure the model is. Grid triage (D-054) offers only single-suggestion
+  events and never uncertain ones.
+- **The rule** (src/vanam/confidence.py, `[review] confident_score`, `confident_margin`, both 0.60):
+  confident = the top label names a species (a family, genus, order, class or blank label never does),
+  its classifier score >= 0.60, and score minus the runner-up's score >= 0.60. Anything missing,
+  tied, malformed or out of range is "careful". Scores are model scores, not probabilities.
+- **How it was chosen.** On the camera-trap tune split only (n=177 answered animal photos after
+  eval/EXCLUDED.csv, run `fixed`), over score limits 0.30-0.95 and margins 0-0.8: the highest exact
+  rate among settings that keep about 75% of photos. Score alone gives 88.3% exact at 87% coverage
+  (0.50) down to 93.3% at 59% (0.90); the margin adds a little at the same coverage. The curve is
+  flat: 0.60/0.60 gives 92.8% exact on 78.0% of tune camera-trap photos. The field-photo split was not
+  used to choose.
+- **Test split, evaluated once** (same run, same exclusions), confident photos: camera trap tune
+  128/138 exact (92.8%), test 115/130 (88.5%, 77.4% of the 168 answered photos); field photos tune
+  40/79 (50.6%, 16.4% coverage), test 45/86 (52.3%, 18.2%). The photos not marked confident were
+  exact 33.3% (13/39 tune) and 39.5% (15/38 test) on camera traps. So among camera-trap photos the
+  rule separates a group that is right about nine times in ten from one that is right about one in
+  three, on this proxy set. On field photos most of the 60% rolled-up answers can never be confident,
+  and the species-level ones are right about half the time even above 0.9.
+- **Where it applies.** The `Confidence routing` section of `vanam eval` (tables per source type,
+  tune split) and the queue (D-211). Not used by fusion, grid triage, archive or exports.
+- **Caveats.** The camera-trap proxy rows come from other countries; none of this is validation for
+  the owner's cameras. Field photos are daytime iNaturalist photos, single well-framed animals, so
+  their numbers are a proxy for nothing in particular. Tune n=177 means the 92.8% could be a few
+  points either way; the test drop to 88.5% is within that noise but should not be read as the
+  expected rate. Empty frames: of 80 tune and 73 test false alarms (animal named on an empty frame)
+  the rule calls 2 and 0 confident. The limits are development placeholders until the owner's own
+  labelled frames exist.
+
+## D-211: The queue carries a server-computed `confidence_band`, a badge and an optional order
+
+Date: 2026-12-27 (Claude, for Navin's review)
+
+- `GET /api/queue` rows (and grid rows) gain `confidence_band`: `confident`, `careful` or `null`.
+  It is computed on the server, read only, from stored classification rows
+  (src/vanam/confidence_events.py): the event's best animal box (highest detector confidence) in the
+  run that made the top suggestion, its rank-1 and rank-2 scores, with the rule of D-210. It is
+  `careful` whenever the top suggestion is not that box's own rank-1 label, the event is
+  `uncertain` (several species), or coverage is not complete. It is `null` for events with no
+  suggestion, for protection events (they already have their own cue and group) and for blind
+  second-review rows.
+- The eval signal is a photo's top-1 and top-2 from its best box. The stored fused event score is
+  deliberately not used: fuse_v1 sums detector confidence x classifier score over frames and is not
+  on the same scale.
+- Labels that are not SpeciesNet-style 7-field labels (the mock classifier, a custom label set)
+  are never species level, so they are always `careful`. That is the safe direction.
+- `GET /api/queue?sort=careful_first` keeps the priority classes in order (protection, uncertain,
+  normal, low) and puts `careful` and unbanded events ahead of `confident` ones within a class. It
+  only reorders; every event is still listed and still decided by a person. Default order is
+  unchanged.
+- UI: a small text chip ("Confident suggestion" / "Needs a careful look") in the existing chip row of
+  a queue row, and an "Order" select next to the camera filter. Existing tokens and the `chip` style,
+  no new colours, no change to any contrast. The review screen and the grid are unchanged.
+- Cost if wrong: a "Confident suggestion" chip could make a ranger glance instead of look. It is
+  wrong about one in ten on the proxy set (D-210), the chip says "suggestion", and nothing is
+  pre-decided. If that proves a problem, set `confident_score = 1.0` to turn confident off.
+
+## D-212: Routing never decides
+
+Date: 2026-12-27 (Claude, for Navin's review)
+
+The band is not stored, not audited, not used in any decision, count, export or report other than
+the eval section. It cannot change an event's review state or priority class, cannot filter events
+out of a list, and no endpoint accepts it as input except the sort option. A change of limits in
+vanam.toml takes effect on the next request and touches no data.
