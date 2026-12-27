@@ -155,7 +155,7 @@ def group_batch(proj: Project, batch_id: int, *, job_id: int | None = None,
         captures = conn.execute(
             f"""{_CAPTURE_SELECT}
                 WHERE c.batch_id = ? AND c.state != 'quarantined' AND NOT EXISTS (
-                    SELECT 1 FROM event_capture ec JOIN event e ON e.id = ec.event_id
+                    SELECT 1 FROM event_capture ec JOIN event e ON e.id = +ec.event_id
                     WHERE ec.capture_id = c.id AND e.grouping_run_id = ?)""",
             (batch_id, run_id)).fetchall()
         created = _build_events(conn, run_id, captures, gap, result, coverage="none")

@@ -82,10 +82,13 @@ def _job(conn: sqlite3.Connection, batch_id: int) -> dict | None:
 
 def _left_to_do(conn: sqlite3.Connection, run_id: int, batch_id: int,
                 video_problem: str | None) -> tuple[bool, int]:
-    """(whether preparing would change anything, videos without still pictures)."""
+    """(whether preparing would change anything, videos without still pictures).
+
+    The unary + keeps SQLite on ix_event_capture_capture: without it the planner walks every
+    event of the run for every capture (tens of seconds at 20k captures)."""
     ungrouped, unread, videos = conn.execute(
         """SELECT count(*) FILTER (WHERE NOT EXISTS (
-                      SELECT 1 FROM event_capture ec JOIN event e ON e.id = ec.event_id
+                      SELECT 1 FROM event_capture ec JOIN event e ON e.id = +ec.event_id
                       WHERE ec.capture_id = c.id AND e.grouping_run_id = ?)),
                   count(*) FILTER (WHERE m.kind = 'image' AND NOT EXISTS (
                       SELECT 1 FROM frame f JOIN frame_analysis a ON a.frame_id = f.id
