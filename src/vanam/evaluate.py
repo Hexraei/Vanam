@@ -454,8 +454,8 @@ def build_report(rows: Sequence[dict[str, str]], meta: dict, species: dict[str, 
                 e = empty_stats(sel)
                 if e["n"]:
                     w(f"Empty frames: {e['n']}. Animal false alarms (>= {ALARM_CONF}): "
-                      f"{e['animal']} ({_pct(e['animal'], e['n'])}); in {e['animal_named']} of those the "
-                      f"classifier then named an animal rather than blank. Person >= {ALARM_CONF}: "
+                      f"{e['animal']} ({_pct(e['animal'], e['n'])}); in {e['animal_named']} of those "
+                      f"the classifier then named an animal rather than blank. Person >= {ALARM_CONF}: "
                       f"{e['person']} ({_pct(e['person'], e['n'])}). Vehicle >= {ALARM_CONF}: "
                       f"{e['vehicle']} ({_pct(e['vehicle'], e['n'])}). Errors: {e['error']}.")
                     w("")
