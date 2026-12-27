@@ -208,6 +208,18 @@ describe('preparing an import', () => {
     expect(b.paths().filter((p) => p === '/api/visits/batches')).toHaveLength(seen) // polling has stopped
   })
 
+  it('shows the visits when the job is already done by the time the page asks again', async () => {
+    let now = info([READY])
+    let rows = EMPTY
+    backend(() => json(200, now), EMPTY, 'ranger', {
+      [url('all')]: () => json(200, rows),
+      [PREPARE]: () => { now = info([batch()]); rows = list([visit(), SECOND]); return json(202, { job_id: 9 }) },
+    })
+    renderApp(['/visits'])
+    fireEvent.click(await screen.findByRole('button', { name: t('visits.prepare') }))
+    expect(await visitRow('01')).toBeInTheDocument()
+  })
+
   it('names the settings that have no value and offers no button', async () => {
     backend(info([batch({ ...READY, blocked: 'settings_missing' })],
       { settings: { missing: ['events.event_gap_seconds'], country: 'IND', admin1: null } }), EMPTY)

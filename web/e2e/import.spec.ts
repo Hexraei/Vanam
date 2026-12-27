@@ -186,6 +186,11 @@ test.describe('import', () => {
     await page.getByLabel('Password').fill(process.env.E2E_PASSWORD as string)
     await page.getByRole('button', { name: 'Sign in' }).click()
     await page.getByRole('link', { name: 'Import SD card', exact: true }).click()
+    // Either the import is still copying (its result opens by itself) or it finished while the
+    // session was gone, and the page offers its result as the latest import.
+    const result = page.getByRole('link', { name: 'View result' })
+    await expect(matches(page).or(result)).toBeVisible({ timeout: 180_000 })
+    if (await result.isVisible()) await result.click()
     await expect(matches(page)).toBeVisible({ timeout: 180_000 })
     // The only errors allowed are the 401s that ended the session.
     expect(w.failed).toEqual([])

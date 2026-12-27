@@ -65,8 +65,9 @@ export function usePrepare() {
   return useMutation({
     mutationFn: (batchId: number) =>
       api.post('/api/visits/batches/{batch_id}/prepare', undefined, { params: { batch_id: batchId } }),
-    // Also after a refusal: something else may have changed since the page was loaded.
-    onSettled: () => queryClient.invalidateQueries({ queryKey: visitsKeys.batches }),
+    // Also after a refusal: something else may have changed since the page was loaded. The list too:
+    // a job that is done before the batches are read again is never seen running.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: visitsKeys.all }),
   })
 }
 
