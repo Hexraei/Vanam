@@ -13,7 +13,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 MANIFEST = REPO / "eval" / "MANIFEST.csv"
-DEFAULT_IMAGE_ROOT = Path("D:/vanam-eval-data/images")
+DEFAULT_IMAGE_ROOT = Path("D:/vanam-misc/vanam-eval-data/images")
 USER_AGENT = "vanam-eval/1.0 (open-licence wildlife evaluation set builder)"
 MAX_EDGE = 1280
 
