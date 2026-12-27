@@ -56,6 +56,16 @@ def _info(data: dict) -> ComponentInfo:
     return ComponentInfo(**{**data, "weights_sha256": list(data["weights_sha256"])})
 
 
+def compact(doc: dict) -> dict:
+    """Round every recorded number to 6 decimals so the file stays small."""
+    for frame in doc["frames"].values():
+        frame["detections"] = [[c, round(conf, 6), round(x, 6), round(y, 6), round(w, 6),
+                                round(h, 6)] for c, conf, x, y, w, h in frame["detections"]]
+        frame["classes"] = {k: [[lab, round(sc, 6)] for lab, sc in v]
+                            for k, v in frame["classes"].items()}
+    return doc
+
+
 class Recorder:
     """Wraps the real detector and classifier and remembers every answer for the cache file."""
 
@@ -70,10 +80,12 @@ class Recorder:
         return self._sha[path]
 
     def document(self, params: dict) -> dict:
-        return {"format": CACHE_FORMAT, "source": "stock models run once on the demo photos",
-                "detector": asdict(self.detector.info()),
-                "classifier": asdict(self.classifier.info()), "params": params,
-                "frames": self.frames}
+        return compact({"format": CACHE_FORMAT,
+                        "source": "stock models run once on the demo photos; numbers rounded "
+                                  "to 6 decimals",
+                        "detector": asdict(self.detector.info()),
+                        "classifier": asdict(self.classifier.info()), "params": params,
+                        "frames": self.frames})
 
     def as_detector(self) -> Detector:
         rec = self

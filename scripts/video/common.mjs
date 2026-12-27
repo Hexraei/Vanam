@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const req = createRequire(path.join(here, '../../web/package.json'))
 export const { chromium } = req('@playwright/test')
-export const BASE = process.env.VANAM_URL ?? 'http://127.0.0.1:8092'
-export const BUILD = process.env.LAUNCH_DIR ?? 'D:/vanam-launch-build'
+export const BASE = process.env.VANAM_URL ?? 'http://127.0.0.1:8098'
+export const BUILD = process.env.LAUNCH_DIR ?? 'D:/vanam-project'
 export const CLIPS = process.env.CLIPS_DIR ?? 'D:/vanam-demo/clips'
 export const STATE = (u) => `${BUILD}/state-${u}.json`
 export const W = 1920, H = 1080

@@ -341,10 +341,7 @@ uv sync --python 3.11 --extra stock
 # weights go OUTSIDE the repo, e.g. D:\vanam-weights (the Zenodo file is 1.2 GB; check sha256)
 curl -L -o D:/vanam-weights/MDV6-apa-rtdetr-e.pth "https://zenodo.org/records/15398270/files/MDV6-apa-rtdetr-e.pth?download=1"
 KAGGLEHUB_CACHE=D:/vanam-weights/kagglehub uv run --python 3.11 python -c "import kagglehub; print(kagglehub.model_download('google/speciesnet/pyTorch/v4.0.3b/1'))"
-# demo project from the public photos, then serve it
-uv run --python 3.11 python scripts/build_stock_demo_project.py D:/vanam-stock-demo \
-    D:/vanam-weights/MDV6-apa-rtdetr-e.pth <speciesnet folder>
-uv run --python 3.11 vanam -p D:/vanam-stock-demo/project serve --port 8094
+# then: vanam init, vanam sample-data load, vanam serve (see the top of this section)
 ```
 
 The Kaggle download needed no login here. Expect about 11 s per photo on a laptop CPU. Results

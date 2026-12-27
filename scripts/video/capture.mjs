@@ -1,5 +1,5 @@
 // Records each launch-video beat as its own 1920x1080 clip (silent). Usage: node capture.mjs [beat ...]
-// Needs the server from build_launch_project.py running on :8092. Passwords are read from LOGINS.txt off-camera.
+// Needs the single project (D:/vanam-project, see README) served on :8098. Passwords are read from LOGINS.txt off-camera.
 import fs from 'node:fs'
 import { chromium, loginState, authedContext, BASE, CLIPS, W, H } from './common.mjs'
 const only = process.argv.slice(2)
@@ -37,7 +37,7 @@ async function beat(name, user, fn) {
 
 await beat('import', 'range_officer', async (p, { wait, click }) => {
   await p.goto(`${BASE}/import`); await wait(900)
-  await click(p.getByRole('radio', { name: /card-D-LIVE-IMPORT/ })); await wait(300)
+  await click(p.getByRole('radio', { name: /card-D-fieldphotos/ })); await wait(300)
   const cam = p.getByLabel('Camera'); await cam.selectOption({ index: 1 }); await wait(300)
   await click(p.getByRole('button', { name: 'Start import' }))
   await p.getByRole('heading', { name: 'Every copy matches' }).waitFor({ timeout: 90000 })

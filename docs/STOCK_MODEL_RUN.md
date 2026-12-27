@@ -13,7 +13,7 @@ Observations only. This is one small run, not a validation.
   credentials; classifier file sha256 matched the pin).
 - Photos: demo-data cards A, B and C, 48 licensed public photos (5 + 10 + 33), imported,
   analysed, grouped into 23 detection events and fused with
-  `scripts/build_stock_demo_project.py` (`[model] detector="stock" classifier="stock"`).
+  `scripts/build_sample_cache.py` (its predecessor, `build_stock_demo_project.py`, is gone) (`[model] detector="stock" classifier="stock"`).
   Card D and the staged/video cards were not run.
 - Time: analyse took 537.6 s for 48 photos, about 11 s per photo on this laptop CPU. The
   classifier runs on every box at or above `classify_min_conf` (0.1), which is most of that time.

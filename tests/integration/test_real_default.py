@@ -204,3 +204,31 @@ def test_sample_data_refuses_a_mock_project(tmp_path, monkeypatch):
     r = run("-p", tmp_path / "p", "sample-data", "load", "--demo-data", demo,
             "--accept-placeholders")
     assert r.exit_code == 1 and "mock" in r.output
+
+
+def test_shipped_cache_covers_cards_a_to_c_and_names_the_stock_models(tmp_path):
+    demo = sample_data.default_demo_dir()
+    doc = sample_data.read_cache(demo)
+    assert doc["detector"]["name"] == "MegaDetector"
+    assert doc["classifier"]["name"] == "SpeciesNet"
+    assert doc["classifier"]["version"].startswith("4.0.3b")
+    for folder, *_ in sample_data.CARDS:
+        photos = [p for p in (demo / folder).rglob("*") if p.suffix.lower() in (".jpg", ".jpeg")]
+        assert photos
+        assert all(sample_data._sha(p) in doc["frames"] for p in photos)
+    assert (demo / sample_data.CACHE_FILE).stat().st_size < 2_000_000
+
+
+def test_shipped_cache_loads_into_a_fresh_stock_project(tmp_path):
+    init_project(tmp_path / "p", name="P")
+    p = open_project(tmp_path / "p")
+    try:
+        p, result = sample_data.load_sample(p, sample_data.default_demo_dir(), actor="t",
+                                            accept_placeholders=True)
+        assert result.detect_errors == result.classify_errors == 0
+        names = {r[0] for r in p.conn.execute(
+            "SELECT DISTINCT json_extract(classifier_json, '$.name') FROM model_run")}
+        assert names == {"SpeciesNet"}
+        assert p.conn.execute("SELECT count(*) FROM event_suggestion").fetchone()[0] > 0
+    finally:
+        p.close()
