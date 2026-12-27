@@ -29,7 +29,7 @@ function shot(name, { src, ss, to, dur, z0 = 1, z1 = 1, fx = 0.5, fy = 0.5, stil
   const k = still ? 1 : dur / (to - ss)
   const pre = still ? ['-loop', '1', '-i', src] : ['-ss', String(ss), '-t', String(to - ss), '-i', src]
   const vf = `fps=30,${still ? '' : `setpts=${k}*(PTS-STARTPTS),`}scale=3840:2160:flags=bicubic,tpad=stop_mode=clone:stop_duration=3,` +
-    `zoompan=z='${z0}+(${z1}-${z0})*on/${N}':x='max(0,min(iw-iw/zoom,iw*${fx}-iw/zoom/2))':y='max(0,min(ih-ih/zoom,ih*${fy}-ih/zoom/2))':d=1:s=1920x1080:fps=30`
+    `zoompan=z='${z0}+(${z1}-${z0})*on/${N}':x='max(0,min(iw-iw/zoom,iw*${fx}-iw/zoom/2))':y='max(0,min(ih-ih/zoom,ih*${fy}-ih/zoom/2))':d=1:s=1728x972:fps=30,pad=1920:1080:96:0:color=${BG}`
   ff([...pre, '-vf', vf, '-t', String(dur), ...common, out])
   SEG.push(out)
 }
@@ -43,7 +43,7 @@ const clip = (n) => `${CLIPS}/${n}.webm`
   let last = 'b0'
   hook.forEach((_, i) => {
     const pos = order.indexOf(i), x = (pos % 4) * 480, y = Math.floor(pos / 4) * 360
-    g += `[${i}:v]scale=480:360:force_original_aspect_ratio=increase,crop=480:360,setsar=1[t${i}];[${last}][t${i}]overlay=${x}:${y}:enable='gte(t,${(pos * 0.11).toFixed(2)})'[b${i + 1}];`
+    g += `[${i}:v]scale=480:360:force_original_aspect_ratio=increase,crop=480:360,setsar=1[t${i}];[${last}][t${i}]overlay=${x}:${y}[b${i + 1}];`
     last = `b${i + 1}`
   })
   ff([...ins, '-filter_complex', g + `[${last}]fps=30,format=yuv420p[v]`, '-map', '[v]', '-t', '3', ...common, out]); SEG.push(out)
@@ -51,7 +51,7 @@ const clip = (n) => `${CLIPS}/${n}.webm`
 // 2 PROBLEM 3-8: photos flickering by (concat of stills, 5 s)
 {
   fs.mkdirSync(`${WORK}/fl`, { recursive: true })
-  flick.forEach((p, i) => ff(['-i', p, '-vf', `scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=${BG},setsar=1,format=yuvj420p`, '-frames:v', '1', '-q:v', '2', `${WORK}/fl/${String(i).padStart(3, '0')}.jpg`]))
+  flick.forEach((p, i) => ff(['-i', p, '-vf', `scale=1920:972:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(972-ih)/2:color=${BG},setsar=1,format=yuvj420p`, '-frames:v', '1', '-q:v', '2', `${WORK}/fl/${String(i).padStart(3, '0')}.jpg`]))
   const out = `${WORK}/flick.mp4`
   ff(['-framerate', '6.25', '-i', `${WORK}/fl/%03d.jpg`, '-vf', 'fps=30,tpad=stop_mode=clone:stop_duration=1', '-t', '5', ...common, out]); SEG.push(out)
 }
@@ -59,17 +59,17 @@ const clip = (n) => `${CLIPS}/${n}.webm`
 shot('imp1', { src: clip('import'), ss: 0.6, to: 2.4, dur: 3, z0: 1.0, z1: 1.12, fx: 0.3, fy: 0.45 })
 shot('imp2', { src: clip('import'), ss: 2.4, to: 5.4, dur: 3, z0: 1.12, z1: 1.2, fx: 0.3, fy: 0.3 })
 // 4 REVIEW 14-26
-shot('rev1', { src: clip('review'), ss: 0.5, to: 2.5, dur: 2, z0: 1.0, z1: 1.25, fx: 0.5, fy: 0.45 })
-shot('rev2', { src: clip('review'), ss: 2.5, to: 4.5, dur: 2, z0: 1.1, z1: 1.25, fx: 0.5, fy: 0.4 })
-shot('rev3', { src: clip('review'), ss: 5.8, to: 8.2, dur: 3, z0: 1.0, z1: 1.3, fx: 0.55, fy: 0.55 })
-shot('rev4', { src: clip('review'), ss: 8.2, to: 10.0, dur: 2.5, z0: 1.1, z1: 1.25, fx: 0.5, fy: 0.65 })
-shot('rev5', { src: clip('review'), ss: 10.0, to: 11.9, dur: 2.5, z0: 1.05, z1: 1.25, fx: 0.5, fy: 0.5 })
+shot('rev1', { src: clip('review'), ss: 0.4, to: 2.4, dur: 2, z0: 1.0, z1: 1.6, fx: 0.4, fy: 0.25 })
+shot('rev2', { src: clip('review'), ss: 3.0, to: 5.0, dur: 2, z0: 1.0, z1: 1.1, fx: 0.5, fy: 0.4 })
+shot('rev3', { src: clip('review'), ss: 6.0, to: 9.0, dur: 3, z0: 1.0, z1: 1.2, fx: 0.6, fy: 0.5 })
+shot('rev4', { src: clip('review'), ss: 9.0, to: 10.6, dur: 2.5, z0: 1.1, z1: 1.3, fx: 0.7, fy: 0.5 })
+shot('rev5', { src: clip('review'), ss: 10.6, to: 13.0, dur: 2.5, z0: 1.0, z1: 1.15, fx: 0.7, fy: 0.85 })
 // 5 BURSTS 26-32
-shot('bur1', { src: clip('burst'), ss: 0.5, to: 2.6, dur: 3, z0: 1.0, z1: 1.4, fx: 0.45, fy: 0.38 })
-shot('bur2', { src: clip('burst'), ss: 2.6, to: 5.0, dur: 3, z0: 1.2, z1: 1.35, fx: 0.4, fy: 0.5 })
+shot('bur1', { src: clip('burst'), ss: 0.8, to: 2.4, dur: 3, z0: 1.0, z1: 1.3, fx: 0.45, fy: 0.4 })
+shot('bur2', { src: clip('burst'), ss: 2.4, to: 3.9, dur: 3, z0: 1.3, z1: 1.4, fx: 0.45, fy: 0.45 })
 // 6 ROLES 32-38
-shot('rol1', { src: clip('ranger'), ss: 0.4, to: 3.2, dur: 3, z0: 1.0, z1: 1.3, fx: 0.45, fy: 0.3 })
-shot('rol2', { src: clip('review'), ss: 0.5, to: 2.5, dur: 3, z0: 1.6, z1: 1.8, fx: 0.42, fy: 0.3 })
+shot('rol1', { src: clip('ranger'), ss: 0.4, to: 3.1, dur: 3, z0: 2.2, z1: 2.4, fx: 0.42, fy: 0.2 })
+shot('rol2', { src: clip('review'), ss: 0.4, to: 2.0, dur: 3, z0: 1.6, z1: 1.8, fx: 0.4, fy: 0.35 })
 // 7 ARCHIVE + REPORTS 38-44
 shot('arc1', { src: clip('archive'), ss: 0.3, to: 2.5, dur: 3.2, z0: 1.0, z1: 1.2, fx: 0.35, fy: 0.4 })
 shot('arc2', { src: clip('archive'), ss: 3.2, to: 5.2, dur: 2.8 })
@@ -98,13 +98,13 @@ const caps = [
   ['Review what matters first.', 14.1, 18.0, 'l'], ['Decide in one key.', 18.0, 23.0, 'l'], ['U undoes. Always.', 23.0, 26.0, 'l'],
   ['Bursts become one event.', 26.1, 32.0, 'l'],
   ['Rangers never see people photos.', 32.1, 35.0, 'l'], ['Officers can.', 35.0, 38.0, 'l'],
-  ['Archive with an audit trail.', 38.1, 41.2, 'l'], ['Reports for the range officer.', 41.2, 44.0, 'r'],
+  ['Archive with an audit trail.', 38.1, 41.2, 'l'], ['Reports for the range officer.', 41.2, 44.0, 'l'],
   ['Check models before you trust them.', 44.1, 49.0, 'l'],
   ['Fully offline.', 49.0, 50.5, 'c'], ['Loopback only.', 50.5, 52.0, 'c'], ['Nothing auto-deleted.', 52.0, 53.5, 'c'], ['Every decision<br>append-only.', 53.5, 55.0, 'c'],
   ['CTA', 55.0, 58.0, 'x'],
 ]
 const css = `*{box-sizing:border-box}body{margin:0;width:100vw;height:100vh;font-family:'Segoe UI',Arial,sans-serif;color:${FG};position:relative}
-.p{position:absolute;left:50%;transform:translateX(-50%);background:rgba(3,24,13,.9);border:2px solid rgba(244,241,232,.16);border-radius:22px;padding:18px 44px;font-weight:800;text-align:center;white-space:nowrap;box-shadow:0 8px 40px #0008}
+.p{position:absolute;left:0;right:0;bottom:0;height:108px;display:flex;align-items:center;justify-content:center;background:${BG};border-top:3px solid ${ACC};font-weight:800;text-align:center;white-space:nowrap}
 .c{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;font-weight:800;line-height:1.1}
 .chip{position:absolute;left:24px;bottom:22px;background:rgba(3,24,13,.85);color:${FG};font-weight:600;font-size:22px;padding:7px 16px;border-radius:999px;border:1px solid rgba(244,241,232,.25)}`
 async function render(vertical, outDir) {
@@ -118,8 +118,8 @@ async function render(vertical, outDir) {
     let inner
     if (mode === 'c') inner = `<div class="c" style="font-size:${vertical ? 104 : 128}px;text-shadow:0 4px 30px #000c">${t}</div>`
     else if (mode === 'x') inner = `<div class="c" style="font-size:${vertical ? 40 : 46}px"><img src="${logo}" style="width:${vertical ? 120 : 140}px;display:block;margin:0 auto 10px"><div style="font-size:${vertical ? 150 : 170}px;letter-spacing:4px">Vanam</div><div style="font-weight:600;font-size:${vertical ? 38 : 46}px;margin-top:18px">Offline camera-trap review for forest rangers</div><div style="margin-top:36px;color:${ACC};font-size:${vertical ? 52 : 64}px">github.com/Hexraei/vanam</div><div style="font-weight:600;font-size:${vertical ? 28 : 30}px;margin-top:30px;opacity:.85">Live demo: vanam-demo.vercel.app</div><div style="font-weight:500;font-size:${vertical ? 24 : 26}px;margin-top:10px;opacity:.7">Photos: see demo-data/ATTRIBUTION.md</div></div>`
-    else if (mode === 'r') inner = vertical ? `<div class="p" style="font-size:${fs1}px;top:${1250}px">${t}</div>` : `<div class="p" style="font-size:60px;top:262px;left:360px;transform:none;width:1040px">${t}</div>`
-    else inner = `<div class="p" style="font-size:${fs1}px;${vertical ? 'top:1250px;white-space:normal;width:960px' : 'bottom:84px'}">${t}</div>`
+    
+    else inner = `<div class="p" style="font-size:${vertical ? fs1 : 58}px;${vertical ? 'top:1250px;bottom:auto;height:auto;white-space:normal;width:960px' : ''}">${t}</div>`
     await p.setContent(html(inner))
     await p.screenshot({ path: `${outDir}/cap${i}.png`, omitBackground: true })
     out.push(`${outDir}/cap${i}.png`)
@@ -156,12 +156,12 @@ function compose(vertical, outFile) {
       last = `o${i}`
     })
     let ci = n + 1
-    if (!vertical) { g += `[${n + 1}:v]format=rgba,fade=t=in:st=8.4:d=0.3:alpha=1[st];[${last}][st]overlay=0:0:enable='between(t,8.2,14)':eof_action=pass[os];`; last = 'os'; ci = n + 2 }
+    if (!vertical) { g += `[${n + 1}:v]format=rgba,fade=t=in:st=8.4:d=0.3:alpha=1[st];[${last}][st]overlay=0:0:enable='between(t,8.2,11.1)':eof_action=pass[os];`; last = 'os'; ci = n + 2 }
     g += `[${last}][${ci}:v]overlay=0:0:enable='lt(t,55)':eof_action=pass[oc];[oc][${ci + 1}:v]overlay=x='-${W}+${W}*t/${T}':y=${H - 8}:eof_action=pass,format=yuv420p[v]`
     ff([...ins, '-filter_complex', g, '-map', '[v]', '-t', String(T), '-r', '30', '-c:v', 'libx264', '-crf', '17', '-preset', 'medium', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', outFile])
   })
 }
 await compose(false, `${OUT}/vanam-launch.mp4`)
-if (!process.env.NO_VERTICAL) await compose(true, `${OUT}/vanam-launch-vertical.mp4`)
+if (process.env.VERTICAL) await compose(true, `${OUT}/vanam-launch-vertical.mp4`)
 await b.close()
 console.log('done')

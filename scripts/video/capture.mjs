@@ -46,15 +46,17 @@ await beat('import', 'range_officer', async (p, { wait, click }) => {
 await beat('review', 'range_officer', async (p, { wait, click }) => {
   await p.goto(`${BASE}/review`); await wait(1800)
   await click(p.getByText(/Possible empties/).first()); await wait(2200)
-  await p.goBack(); await wait(900)
-  await click(p.getByText('Start review')); await wait(1500)
-  await click(p.getByRole('checkbox').first()); await wait(500)
+  await p.goBack(); await wait(700)
+  // tiger close-up: no mock suggestion, so the officer sets the human label (decision) and accepts
+  await p.goto(`${BASE}/review/5`); await wait(1500)
+  await click(p.getByRole('button', { name: /Change species|Choose species/ })); await wait(400)
+  await p.getByRole('combobox', { name: 'Species name' }).pressSequentially('Tiger', { delay: 90 }); await wait(500)
+  await click(p.getByRole('option').first()); await wait(900)
   await p.keyboard.press('a'); await wait(1800)
   await p.keyboard.press('u'); await wait(1800)
 })
-await beat('burst', 'range_officer', async (p, { wait, click }) => {
-  await p.goto(`${BASE}/review`); await wait(700)
-  await click(p.getByText('Start review')); await wait(1200)
+await beat('burst', 'range_officer', async (p, { wait }) => {
+  await p.goto(`${BASE}/review/18`); await wait(1400)
   for (let i = 0; i < 3; i++) { await p.keyboard.press('ArrowRight'); await wait(650) }
   await wait(600)
 })
