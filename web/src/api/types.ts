@@ -12,6 +12,8 @@ export interface LoginOut { user: User; token: string }
 export interface Status {
   /** True once any analysis in this project used the mock models. */
   mock: boolean
+  /** True when the real models are configured but their weights are not on this computer. */
+  models_missing?: boolean
   pending: number
   user: User & { ui_lang?: string | null }
   /** Not sent by the server yet; the sidebar shows the project's name when it is. */
@@ -89,7 +91,7 @@ export interface Box { detection_id: number; category: string; conf: number; bbo
 export interface Frame { id: number; t_offset_s: number | null; boxes: Box[] }
 /** The classifier behind a suggestion. `name` and `version` are null when the run did not record them. */
 
-export interface SuggestionModel { name: string | null; version: string | null; is_mock: boolean }
+export interface SuggestionModel { name: string | null; version: string | null; is_mock: boolean; cached?: boolean }
 export interface Suggestion { id: number; rank: number; score: number; label: LabelView; model?: SuggestionModel | null }
 export type StandingAction = 'accept' | 'correct' | 'reject' | 'skip' | 'mark_empty' | 'restore_from_archive'
 export interface EventDetail {

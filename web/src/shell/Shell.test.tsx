@@ -208,6 +208,24 @@ describe('mock banner', () => {
   })
 })
 
+describe('missing models banner', () => {
+  it('tells the user how to get the real models, with no dismiss control', async () => {
+    backend(session({ models_missing: true }))
+    renderApp(['/'])
+    const banner = (await screen.findByText(t('app.models_missing_banner'))).closest('[role="alert"]') as HTMLElement
+    expect(banner).not.toBeNull()
+    expect(banner.textContent).toContain('vanam models fetch')
+    expect(within(banner).queryAllByRole('button')).toHaveLength(0)
+  })
+
+  it('is absent when the models are installed', async () => {
+    backend(session({ models_missing: false }))
+    renderApp(['/'])
+    await mainNav()
+    expect(screen.queryByText(t('app.models_missing_banner'))).toBeNull()
+  })
+})
+
 describe('notices menu', () => {
   const bell = () => screen.getByRole('button', { name: new RegExp(t('toolbar.notices')) })
 

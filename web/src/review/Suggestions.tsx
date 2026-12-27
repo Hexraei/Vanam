@@ -23,7 +23,8 @@ function modelText(model: SuggestionModel | null | undefined): string | null {
   if (!model) return null
   const name = [model.name, model.version].filter((s): s is string => !!s).join(' ')
   if (model.is_mock) return name === '' ? t('review.model_mock_unnamed') : t('review.model_mock', { name })
-  return name === '' ? null : name
+  if (name === '') return null
+  return model.cached ? t('review.model_cached', { name }) : name
 }
 
 export function LabelText({ label }: { label: LabelView }) {

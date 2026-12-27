@@ -64,7 +64,7 @@ colour fields, not real wildlife, and the labels are placeholders.
 - **Reports.** A range report preview, CSV/HTML output and Camtrap DP 1.0.2 tables. Reports refuse
   to run on mock-model output and list missing fields.
 - **Model checks.** Shows which detector and classifier produced the suggestions, whether they are
-  mock or stock, and supports candidate models with manual activation and rollback.
+  real, cached sample results or mock, and supports candidate models with manual activation and rollback.
 - **Roles.** Four local roles control who may see what, including restricted imagery.
 - **Verification and second copies.** `vanam verify` re-hashes originals and reports problems
   without repairing anything. Second copies are written to another disk and hash-checked.
@@ -77,44 +77,51 @@ thousands of captures into reviewed records, often on a laptop with no network.
 ## Quick start
 
 Prerequisites: [uv](https://docs.astral.sh/uv/) (it installs Python 3.11 for you), and Node 24 to
-build the web app once. After that Vanam runs without a network connection.
+build the web app once. Vanam needs the network only for the install and for the one-time model
+download; after that it runs offline.
 
 ```bash
 # 1. Install and build
-uv sync --python 3.11
+uv sync --python 3.11 --extra stock
 npm --prefix web ci
 npm --prefix web run build
 
-# 2. Create a project folder and a first user (the password is prompted)
-uv run --python 3.11 vanam init my-project --name "My Range"
-uv run --python 3.11 vanam -p my-project user add officer --role range_officer
+# 2. Download the real models once (about 1.7 GB, sha256-checked, resumable)
+uv run --python 3.11 vanam models fetch
+uv run --python 3.11 vanam models status
 
-# 3. Edit my-project/vanam.toml: set [app] session_idle_minutes and session_max_hours
-#    (see Configuration), then start the app
-uv run --python 3.11 vanam -p my-project serve
+# 3. Create a project and a first user (the password is prompted)
+uv run --python 3.11 vanam init D:\vanam-project --name "My Range"
+uv run --python 3.11 vanam -p D:\vanam-project user add officer --role range_officer
+
+# 4. Optional: the demo photos with cached results of the real models (no model run)
+uv run --python 3.11 vanam -p D:\vanam-project sample-data load --accept-placeholders
+
+# 5. Edit vanam.toml if needed (see Configuration), then start the app
+uv run --python 3.11 vanam -p D:\vanam-project serve
 ```
 
 Open <http://127.0.0.1:8090> and sign in. `vanam serve` listens on `127.0.0.1` only. Use
 `--port` to change the port.
 
-New projects start with mock models, and the app says so in a banner. To try the pipeline without a
-real card, generate a synthetic one:
+**The real models are the default.** A new project uses MegaDetector MDV6-apa-rtdetr-e and
+SpeciesNet 4.0.3b. If their weights are missing, `vanam serve` and `vanam analyze` stop with exit
+code 1 and name the file and the command that fixes it; Vanam never falls back to fake models.
+The weights live in a per-user folder (`%LOCALAPPDATA%\vanam\weights` on Windows,
+`~/.local/share/vanam/weights` elsewhere, or `VANAM_WEIGHTS_DIR`), not in the project or the repo.
+The models are published, unmodified, and not validated on your cameras.
 
-```bash
-uv run --python 3.11 python tests/fixtures/make_fixtures.py demo/card
-uv run --python 3.11 vanam init demo/project --name "Demo"
-uv run --python 3.11 vanam -p demo/project ingest --source demo/card --label "demo card"
-uv run --python 3.11 vanam -p demo/project verify
-```
+**Mock models are opt-in:** `vanam init PATH --name NAME --mock` (for tests and trials). Their
+output is fake, the app shows a MOCK banner, and Reports refuse it.
+
+**Sample data is separate and optional.** `vanam sample-data load` imports demo cards A-C and
+loads *cached* results the stock models gave on those photos (`demo-data/cache/`), so the sample
+project opens at once. The app labels them as cached sample results. Card D is left for you to
+import live.
 
 Run `uv run --python 3.11 vanam --help` for the full command list (`analyze`, `group`, `backup`,
-`batches`, `offset`, `archive`, `export` and more). Real models are optional and need separately
-downloaded weights; see [docs/RUNBOOK.md](docs/RUNBOOK.md).
-
-## Use the real models
-
-New projects use mock models. To run MegaDetector and SpeciesNet instead, follow "Use the real
-models" in `docs/RUNBOOK.md`; a one-run report is in `docs/STOCK_MODEL_RUN.md`.
+`batches`, `offset`, `archive`, `export` and more). Details: [docs/RUNBOOK.md](docs/RUNBOOK.md);
+a one-run report is in `docs/STOCK_MODEL_RUN.md`.
 
 ## Configuration
 
@@ -129,7 +136,7 @@ silent default: Vanam refuses to start the step that needs them.
 | `backup_roots` | `[app]` | Absolute folders on another disk where the web app may write a second copy. Empty or absent turns it off. |
 | `event_gap_seconds` | `[events]` | Time gap that separates detection events. Required before grouping. |
 | `placeholder_thresholds_accepted` | `[acceptance]` | Must be set to `true` to use the development placeholder thresholds. |
-| `detector`, `classifier` | `[model]` | `mock`, `stock` or `package:<path>`. |
+| `detector`, `classifier` | `[model]` | `stock` (default), `package:<path>` or `mock` (fake, opt-in). |
 | `enabled` | `[archive]` | Auto-archive switch (default `false`; also needs a calibration file). |
 
 Example `[app]` block (the numbers are placeholders, not validated values):
@@ -228,8 +235,10 @@ screenshots in this README against a running demo project.
   time saved or adoption.
 - **Counts are detection events**, meaning photos grouped by time. They are not head-counts of
   individuals and not population estimates.
-- **Mock models unless weights are installed.** Out of the box, outputs are fake and labelled so.
-  Real results need the optional stock models and weights downloaded separately.
+- **Real models by default; mock is opt-in; not validated on your cameras.** New projects use the
+  published MegaDetector and SpeciesNet models, which `vanam models fetch` downloads once. Without
+  the weights the app refuses to analyse; it never silently runs fake models. Nobody has measured
+  how they do on your cameras or species.
 - **Not tested on a real SD card.** Imports so far use folders and a synthetic card.
 - **Tamil is out of scope** for now. The interface is English only.
 - **Not built yet:** the Detection history, Camera traps and Field guide screens (they appear in the

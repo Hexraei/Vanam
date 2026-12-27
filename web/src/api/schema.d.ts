@@ -1236,7 +1236,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "partial_batch" | "mock_run" | "no_verified_copy" | "verify_problems";
+            kind: "partial_batch" | "mock_run" | "no_verified_copy" | "verify_problems" | "models_missing" | "cached_sample";
             /**
              * Severity
              * @enum {string}

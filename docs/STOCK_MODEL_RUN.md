@@ -1,5 +1,8 @@
 # Stock model run on the public demo photos
 
+The real models are now the default for new projects; see "Real models are the default" in
+`docs/RUNBOOK.md`. The cached results of this run ship in `demo-data/cache/` (`vanam sample-data load`).
+
 Observations only. This is one small run, not a validation.
 
 ## What was run

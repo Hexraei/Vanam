@@ -12,6 +12,8 @@ from fastapi import APIRouter, Depends, Request
 
 from vanam.backup import VERIFIED_NOW
 from vanam.batches import NEEDS_ACK
+from vanam.models.registry import models_missing_message
+from vanam.project import Project
 from vanam.web.api.deps import require_user_passive, web_of
 from vanam.web.api.schemas import Notice
 
@@ -35,6 +37,18 @@ def mock_run_notice(conn: sqlite3.Connection) -> Notice | None:
         "SELECT count(*) FROM model_run WHERE is_mock=1").fetchone()[0])
 
 
+def models_missing_notice(project: Project) -> Notice | None:
+    """The real models are configured but their weights are not on this computer."""
+    return _notice("models_missing", 1 if models_missing_message(project) else 0)
+
+
+def cached_sample_notice(conn: sqlite3.Connection) -> Notice | None:
+    """Some results are cached sample results of the stock models, not live analysis."""
+    return _notice("cached_sample", conn.execute(
+        "SELECT count(*) FROM model_run WHERE hardware_json LIKE '%cached_sample%'").fetchone()[0],
+        severity="info")
+
+
 def no_verified_copy_notice(conn: sqlite3.Connection) -> Notice | None:
     return _notice("no_verified_copy", conn.execute(
         "SELECT count(*) FROM media m WHERE NOT EXISTS (SELECT 1 FROM backup_copy b "
@@ -50,16 +64,17 @@ def verify_problems_notice(conn: sqlite3.Connection) -> Notice | None:
         "WHERE v.missing + v.changed + v.unreadable + v.orphans + v.temps > 0").fetchone()[0])
 
 
-def _notice(kind: str, count: int) -> Notice | None:
+def _notice(kind: str, count: int, severity: str = "warning") -> Notice | None:
     if not count:
         return None
-    return Notice(kind=kind, severity="warning", count=count)  # type: ignore[arg-type]
+    return Notice(kind=kind, severity=severity, count=count)  # type: ignore[arg-type]
 
 
 @router.get("/notices")
 def notices(request: Request,
             user: sqlite3.Row = Depends(require_user_passive)) -> list[Notice]:  # noqa: B008
     conn = web_of(request).conn
-    found = (partial_batch_notice(conn), mock_run_notice(conn), no_verified_copy_notice(conn),
+    found = (models_missing_notice(web_of(request).project), partial_batch_notice(conn),
+             mock_run_notice(conn), cached_sample_notice(conn), no_verified_copy_notice(conn),
              verify_problems_notice(conn))
     return [n for n in found if n is not None]
