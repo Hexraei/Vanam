@@ -4,13 +4,13 @@ import { ApiError, api, isSessionLost } from '../api/client'
 import type { ImportBody, ImportJob, ImportStatus, ImportStep, Role, StepName } from '../api/types'
 import type { CopyKey } from '../i18n'
 
-// --- who may do what (the server checks again; this only decides what to show) ---
+// who may do what (the server checks again; this only decides what to show)
 export const canImport = (role: Role): boolean => role !== 'protection'
 export const canAcknowledge = (role: Role): boolean => role === 'range_officer' || role === 'admin'
 
-// --- reading ---
-export const POLL_MS = 1000
-export const importKeys = {
+// reading
+const POLL_MS = 1000
+const importKeys = {
   all: ['import'] as const,
   cards: ['import', 'cards'] as const,
   jobs: ['import', 'jobs'] as const,
@@ -71,7 +71,7 @@ async function loadJob(id: number): Promise<ImportJob> {
 }
 
 /** Puts a job the server just sent where the page looks for it. */
-export function rememberJob(queryClient: QueryClient, job: ImportJob): void {
+function rememberJob(queryClient: QueryClient, job: ImportJob): void {
   queryClient.setQueryData<ImportJob>(importKeys.job(job.id), job)
   queryClient.setQueryData<ImportJob[]>(importKeys.jobs, (list) => list === undefined ? list
     : list.some((j) => j.id === job.id) ? list.map((j) => (j.id === job.id ? job : j)) : [job, ...list])
@@ -104,7 +104,7 @@ export function useJob(id: number | null) {
   return query
 }
 
-// --- writing ---
+// writing
 /** Refetches everything on the Import page, plus what the toolbar shows. */
 function useInvalidateAll() {
   const queryClient = useQueryClient()
@@ -173,7 +173,7 @@ export function useAcknowledge() {
   })
 }
 
-// --- what a job says ---
+// what a job says
 export type Outcome = 'queued' | 'running' | 'complete' | 'partial' | 'failed' | 'cancelled'
 /** "complete" is claimed only when the server's own summary says that no file was left behind. */
 export function outcomeOf(j: ImportJob): Outcome {
@@ -224,7 +224,7 @@ const PROBLEM: Record<string, CopyKey> = {
   folder_unreadable: 'import.problem_folder_unreadable',
 }
 /** The server's note is "code" or "code (ErrorType)"; anything else in it is never used or shown. */
-export function problemCode(error: string): string | null {
+function problemCode(error: string): string | null {
   if (error === 'file no longer present on source') return 'file_missing'
   return /^([a-z_]+)(?: \(\w+\))?$/.exec(error)?.[1] ?? null
 }

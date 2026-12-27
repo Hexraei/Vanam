@@ -10,7 +10,7 @@ type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B 
 const exactly = <Want>() => <Got>(got: Got, proof: Equal<Want, Got>) => [got, proof]
 const isTrue = <T extends true>(proof?: T) => proof
 
-// --- the hand-written route table against the schema generated from the server ---
+// the hand-written route table against the schema generated from the server
 type ServerWith<M extends 'get' | 'post'> = {
   [P in keyof Server]: Server[P] extends Record<M, { responses: unknown }> ? P : never
 }[keyof Server]

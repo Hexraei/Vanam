@@ -2,7 +2,7 @@ import { useState, type SyntheticEvent } from 'react'
 import { camera } from '../assets/manifest'
 import { t } from '../i18n'
 
-export function PhotoMissing({ small = false }: { small?: boolean }) {
+function PhotoMissing({ small = false }: { small?: boolean }) {
   return (
     <span className={small ? 'photo-missing photo-missing--small' : 'photo-missing'}>
       <img src={camera} alt="" aria-hidden="true" />

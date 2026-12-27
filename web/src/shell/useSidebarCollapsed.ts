@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 
-export const SIDEBAR_KEY = 'vanam.sidebar.collapsed'
+const SIDEBAR_KEY = 'vanam.sidebar.collapsed'
 const NARROW = '(max-width: 1100px)'
 
 function readStored(): boolean | null {

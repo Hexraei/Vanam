@@ -8,8 +8,8 @@ import type {
 } from '../api/types'
 import { isoWeekOf, shiftWeek } from '../home/format'
 
-export const DEMO_PASSWORD = 'demo1234'
-export const DEMO_USERS: User[] = [
+const DEMO_PASSWORD = 'demo1234'
+const DEMO_USERS: User[] = [
   { id: 1, name: 'ranger', role: 'ranger' },
   { id: 2, name: 'range_officer', role: 'range_officer' },
   { id: 3, name: 'protection', role: 'protection' },
@@ -19,7 +19,7 @@ const USER_KEY = 'vanam.demo.user'
 const STATE_KEY = 'vanam.demo.state.v2'
 const HOUR = 3_600_000
 
-// --- the reserve: three cameras named as on the demo cards, with the licensed photos in demo-data/ ----
+// the reserve: three cameras named as on the demo cards, with the licensed photos in demo-data/
 const CAMERAS = [
   ['CAM-01', 'Waterhole', 11.61, 76.41], ['CAM-02', 'NightTrail', 11.64, 76.45], ['CAM-03', 'RoadCrossing', 11.58, 76.47],
 ] as const
@@ -80,7 +80,7 @@ const startUtc = (e: Ev) => new Date(startMs(e)).toISOString().replace(/\.\d+Z$/
 const localText = (ms: number) => new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 19)
 const evOf = (id: number) => EVENTS.find((e) => e.id === id)
 
-// --- the state the visitor changes (kept in memory and in localStorage) ----------------------------
+// the state the visitor changes (kept in memory and in localStorage)
 interface Decision {
   id: number; eventId: number; kind: HistoryItem['kind']; labels: string[]; rejected: string[]
   note: string | null; at: string; by: string; undoesId: number | null; undone: boolean; agrees: boolean | null
@@ -113,7 +113,7 @@ function seed(): State {
     activeCandidate: null,
   }
 }
-let S: State = (() => {
+const S: State = (() => {
   try {
     const raw = window.localStorage.getItem(STATE_KEY)
     if (raw) return JSON.parse(raw) as State
@@ -121,9 +121,8 @@ let S: State = (() => {
   return seed()
 })()
 const save = () => { try { window.localStorage.setItem(STATE_KEY, JSON.stringify(S)) } catch { /* private mode */ } }
-export function resetDemo(): void { S = seed(); save() }
 
-// --- helpers ----------------------------------------------------------------------------------------
+// helpers
 class Refusal extends Error {
   constructor(readonly status: number, readonly body: unknown) { super('refused') }
 }
@@ -178,7 +177,7 @@ const needEvent = (id: number, role: Role): Ev => {
   return e
 }
 
-// --- screens ----------------------------------------------------------------------------------------
+// screens
 function detail(role: Role, id: number, mode: string, camera: string | null): EventDetail {
   const e = needEvent(id, role)
   const second = mode === 'second_review'
@@ -469,7 +468,7 @@ function modelChecks(): ModelChecksOut {
   }
 }
 
-// --- the router -------------------------------------------------------------------------------------
+// the router
 interface Ctx { m: string[]; q: URLSearchParams; body: any; user: User } // eslint-disable-line @typescript-eslint/no-explicit-any
 type Out = unknown | { __raw: Response }
 const raw = (r: Response): Out => ({ __raw: r })

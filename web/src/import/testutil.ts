@@ -2,7 +2,7 @@ import type { BackupTarget, CardsOut, ImportJob, Role } from '../api/types'
 import { EMPTY_HOME, SESSION, json, mockBackend, type Handler } from '../test/harness'
 import { CARDS, statusFor } from './fixtures'
 
-export const CAMERAS = [{ code: 'C01', name: 'Waterhole' }, { code: 'C02', name: null }].map((c, id) => ({
+const CAMERAS = [{ code: 'C01', name: 'Waterhole' }, { code: 'C02', name: null }].map((c, id) => ({
   ...c, id, lat: null, lon: null, band: 'none' as const, last_photo_local: null, time_quality: null,
 }))
 

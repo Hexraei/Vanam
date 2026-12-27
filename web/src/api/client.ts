@@ -51,7 +51,7 @@ async function toApiError(res: Response): Promise<ApiError> {
 export const isSessionLost = (e: unknown): boolean =>
   e instanceof ApiError && (e.status === 401 || e.code === 'token_rejected')
 
-export interface RequestOptions {
+interface RequestOptions {
   /** Values for `{name}` placeholders in the path (typed per route in `api`). */
   params?: Record<string, string | number>
   /** Do not invoke the onUnauthorized callback when the session is over (e.g. for the login request). */

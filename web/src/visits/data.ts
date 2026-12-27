@@ -6,8 +6,8 @@ import { formatNumber } from '../home/format'
 import { t, tCount, type CopyKey } from '../i18n'
 
 export const POLL_MS = 1000
-export const PAGE = 50
-export const visitsKeys = {
+const PAGE = 50
+const visitsKeys = {
   all: ['visits'] as const,
   batches: ['visits', 'batches'] as const,
   list: (batchId: number, show: VisitsShow) => ['visits', 'list', batchId, show] as const,
@@ -81,7 +81,7 @@ export function describeError(e: unknown): CopyKey {
   return PREPARE_ERROR[e.code] ?? 'visits.err_unexpected'
 }
 
-// --- words ---
+// words
 export const visitNumber = (n: number): string => String(n).padStart(2, '0')
 /** "06:12:13" from the project's own wall clock, as the server wrote it. */
 export const clockOf = (local: string | null): string | null => /T(\d{2}:\d{2}:\d{2})/.exec(local ?? '')?.[1] ?? null

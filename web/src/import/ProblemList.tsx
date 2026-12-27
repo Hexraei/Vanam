@@ -3,7 +3,7 @@ import { t } from '../i18n'
 import { formatNumber } from '../home/format'
 import { describeProblem, problemsTotal, stateLabel } from './data'
 
-export const PROBLEM_CAP = 200
+const PROBLEM_CAP = 200
 
 /** Scrollable list of problem files (at most 200 rows) with an "and N more" line. */
 export function ProblemList({ job }: { job: ImportJob }) {

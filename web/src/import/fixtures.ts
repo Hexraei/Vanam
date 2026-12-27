@@ -4,7 +4,7 @@ import type {
 } from '../api/types'
 
 export const CARD = { path: 'D:\\cards\\CARD_A', label: 'CARD_A' }
-export const CARD_B = { path: 'D:\\cards\\CARD_B', label: 'CARD_B' }
+const CARD_B = { path: 'D:\\cards\\CARD_B', label: 'CARD_B' }
 export const CARDS: CardsOut = { import_enabled: true, cards: [CARD, CARD_B] }
 export const DISK: BackupTarget = { id: 'bk-1', label: 'Backup disk', display_path: 'F:\\', kind: 'folder' }
 

@@ -6,7 +6,7 @@ import type { CopyKey } from '../i18n'
 /** Same roles as the server's REPORT_ROLES, which checks again; this only decides what to show. */
 export const canUseReports = (role: Role): boolean => role === 'range_officer' || role === 'admin'
 
-export const reportKeys = {
+const reportKeys = {
   list: ['reports', 'list'] as const,
   preview: (kind: ReportKind) => ['reports', 'preview', kind] as const,
   one: (id: string) => ['reports', 'one', id] as const,

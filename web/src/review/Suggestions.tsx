@@ -19,7 +19,7 @@ function ScoreTicks({ score }: { score: number }) {
 }
 
 /** The model's name and version; a mock model says so. Null when the server did not say. */
-export function modelText(model: SuggestionModel | null | undefined): string | null {
+function modelText(model: SuggestionModel | null | undefined): string | null {
   if (!model) return null
   const name = [model.name, model.version].filter((s): s is string => !!s).join(' ')
   if (model.is_mock) return name === '' ? t('review.model_mock_unnamed') : t('review.model_mock', { name })

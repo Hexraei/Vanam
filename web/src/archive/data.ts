@@ -5,7 +5,7 @@ import type { ArchiveRef, ArchiveRow, AuditOut, AuditResult, Role } from '../api
 import { formatStamp, toLocal } from '../home/format'
 import { t, type CopyKey } from '../i18n'
 
-// --- who may do what (the server checks again; this only decides what to show) ---
+// who may do what (the server checks again; this only decides what to show)
 export const canArchive = (role: Role): boolean => role !== 'protection'
 export const canAudit = (role: Role): boolean => role === 'range_officer' || role === 'admin'
 
