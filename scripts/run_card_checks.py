@@ -412,7 +412,6 @@ class Checks:
               f"{summarise(st2)}; card unchanged by import: {before == after}")
         ok = denied and partial and folder_listed and before == after
         self.run.add(item, "PASS" if ok else "FAIL", ev)
-        self.retry_after_unlock = (rs, st2["status"])
 
     # 6 + 7 + 8 + 9 -------------------------------------------------------------------------
     def hazard_card(self) -> None:
