@@ -171,3 +171,143 @@ confident answers are often family-level or wrong). Do not read scores as probab
 Per-photo CSVs and the complete reports (per-species tables per split, confusion pairs, calibration):
 `D:\vanam-eval-data\runs\baseline\` and `D:\vanam-eval-data\runs\fixed\` (`results.csv`, `report.md`,
 `run_meta.json`). They are not in the repo. Reproduce with the command in docs/RUNBOOK.md.
+
+## After removing bad rows
+
+Owner request: clean the bad rows of the test set and re-run so the numbers are fair. This section lists what was removed and re-scores the existing runs. Nothing was re-run on the GPU: `vanam eval --rescore <results.csv> --exclude eval/EXCLUDED.csv` rebuilds the report from the per-photo results already in `D:\vanam-eval-data\runs\{fixed,baseline}\results.csv`, so the model answers for the kept rows are exactly the ones in the tables above.
+
+**How rows were judged, and the limits of that.** One reviewer (an AI assistant, not a domain expert) looked at contact sheets of 256 px thumbnails, 20 per sheet, for every species folder and all 300 empty frames (118 sheets, nothing skipped), plus automatic checks for images under 200 px (none) and near-duplicates (dHash distance <= 4 across the whole set, then confirmed on pixel difference). Species labels were not otherwise verified, and subtle mislabels (for example a muntjac vs a small deer, a sheep vs a goat) were not caught. Rows were excluded only when the image is clearly not a fair test of the label: blurry-but-visible animals stayed. Each excluded row, reason code and one-line note is in `eval/EXCLUDED.csv`; `eval/MANIFEST.csv` and the images are untouched, and the exclusions are not applied unless `--exclude` is passed. **Excluding rows can make numbers look better, so both the before and after tables are kept.** Thumbnail-level judgement is also fallible in both directions.
+
+**Excluded 430 of 2024 rows** (21.2%): not_the_animal 166, tiny_or_partial 161, dead_animal 83, mislabelled 13, not_empty 6, duplicate_or_leak 1.
+
+| reason | n | what it covers |
+|---|---|---|
+| not_the_animal | 166 | dung, pellets, quills, feathers, tracks, bones, ground or building with no animal |
+| tiny_or_partial | 161 | no animal discernible (empty/blown-out/dark frame, landscape) or only a few pixels |
+| dead_animal | 83 | road-kill or carcass |
+| mislabelled | 13 | a different animal (moth, lizard, ostrich, bat, storks) or domestic chickens in a yard |
+| not_empty | 6 | animal visible in a frame labelled empty (including a black bear) |
+| duplicate_or_leak | 1 | exact duplicate image (both copies were `test`; one kept) |
+
+Excluded by species and split (reasons in brackets):
+
+| species | in set | excluded | kept | tune / test excluded | reasons |
+|---|---|---|---|---|---|
+| Indian crested porcupine | 50 | 46 | 4 | 24 / 22 | not_the_animal 43, dead_animal 2, tiny_or_partial 1 |
+| Common palm civet | 50 | 31 | 19 | 16 / 15 | dead_animal 20, not_the_animal 9, tiny_or_partial 2 |
+| Small Indian civet | 38 | 29 | 9 | 15 / 14 | dead_animal 28, tiny_or_partial 1 |
+| Chinkara | 50 | 28 | 22 | 15 / 13 | not_the_animal 22, tiny_or_partial 6 |
+| Indian hare | 50 | 25 | 25 | 16 / 9 | not_the_animal 18, tiny_or_partial 5, dead_animal 2 |
+| Jungle cat | 50 | 17 | 33 | 8 / 9 | dead_animal 8, tiny_or_partial 8, duplicate_or_leak 1 |
+| Sloth bear | 50 | 17 | 33 | 10 / 7 | not_the_animal 14, tiny_or_partial 3 |
+| Leopard | 50 | 16 | 34 | 8 / 8 | not_the_animal 10, tiny_or_partial 5, dead_animal 1 |
+| Red junglefowl | 50 | 13 | 37 | 6 / 7 | mislabelled 8, tiny_or_partial 2, not_the_animal 2, dead_animal 1 |
+| Asian elephant | 50 | 12 | 38 | 6 / 6 | tiny_or_partial 7, not_the_animal 5 |
+| Domestic goat | 40 | 12 | 28 | 5 / 7 | tiny_or_partial 12 |
+| Striped hyena | 48 | 12 | 36 | 5 / 7 | tiny_or_partial 5, not_the_animal 4, dead_animal 3 |
+| Golden jackal | 50 | 11 | 39 | 4 / 7 | tiny_or_partial 7, dead_animal 2, mislabelled 1, not_the_animal 1 |
+| Muntjac (barking deer) | 50 | 10 | 40 | 7 / 3 | tiny_or_partial 8, not_the_animal 1, dead_animal 1 |
+| Nilgai | 50 | 10 | 40 | 3 / 7 | not_the_animal 6, tiny_or_partial 3, dead_animal 1 |
+| Indian fox | 46 | 9 | 37 | 3 / 6 | tiny_or_partial 5, dead_animal 3, mislabelled 1 |
+| Indian grey mongoose | 50 | 9 | 41 | 6 / 3 | tiny_or_partial 4, dead_animal 2, not_the_animal 2, mislabelled 1 |
+| Indian peafowl | 50 | 9 | 41 | 4 / 5 | tiny_or_partial 5, not_the_animal 4 |
+| Domestic sheep | 44 | 8 | 36 | 6 / 2 | tiny_or_partial 7, mislabelled 1 |
+| Tiger | 50 | 8 | 42 | 7 / 1 | not_the_animal 5, tiny_or_partial 3 |
+| Chital | 50 | 7 | 43 | 4 / 3 | tiny_or_partial 5, not_the_animal 2 |
+| Clouded leopard | 27 | 7 | 20 | 3 / 4 | tiny_or_partial 6, not_the_animal 1 |
+| Domestic dog | 49 | 7 | 42 | 3 / 4 | tiny_or_partial 7 |
+| Rusty-spotted cat | 13 | 7 | 6 | 3 / 4 | dead_animal 6, tiny_or_partial 1 |
+| Smooth-coated otter | 50 | 7 | 43 | 3 / 4 | tiny_or_partial 4, not_the_animal 3 |
+| Blackbuck | 50 | 6 | 44 | 1 / 5 | not_the_animal 3, tiny_or_partial 3 |
+| Dhole | 50 | 6 | 44 | 4 / 2 | not_the_animal 3, tiny_or_partial 3 |
+| empty | 300 | 6 | 294 | 4 / 2 | not_empty 6 |
+| Gaur | 50 | 6 | 44 | 2 / 4 | tiny_or_partial 5, not_the_animal 1 |
+| Grey junglefowl | 50 | 6 | 44 | 2 / 4 | tiny_or_partial 4, not_the_animal 2 |
+| Bonnet macaque | 50 | 5 | 45 | 1 / 4 | tiny_or_partial 4, not_the_animal 1 |
+| Domestic cattle | 46 | 5 | 41 | 2 / 3 | tiny_or_partial 5 |
+| Grey langur | 50 | 5 | 45 | 5 / 0 | tiny_or_partial 4, dead_animal 1 |
+| Sambar | 50 | 4 | 46 | 2 / 2 | tiny_or_partial 4 |
+| Wild boar | 50 | 4 | 46 | 2 / 2 | tiny_or_partial 3, not_the_animal 1 |
+| Wild water buffalo | 50 | 4 | 46 | 2 / 2 | dead_animal 1, tiny_or_partial 1, not_the_animal 1, mislabelled 1 |
+| Four-horned antelope | 11 | 3 | 8 | 2 / 1 | not_the_animal 2, tiny_or_partial 1 |
+| Rhesus macaque | 50 | 2 | 48 | 0 / 2 | tiny_or_partial 2 |
+| Asiatic black bear | 4 | 1 | 3 | 1 / 0 | dead_animal 1 |
+
+Species with no excluded row: Indian pangolin.
+
+Excluded by split and source: test camera_trap 31; test field_photo 179; tune camera_trap 34; tune field_photo 186.
+**Reading the effect.** Most recalls rise (a few points, up to about ten; a few small-n species fall) because unusable photos are gone, and the lead of `fixed` over `baseline` is about the same size as before (for example test field photos exact-or-rolled-up 60.0% vs 8.2% after, 47.2% vs 6.0% before). The reviewer looked at images only, not at model outputs, but picked the folders to scrutinise first from the species the earlier run flagged (porcupine, chinkara, nilgai, civets, mongoose, jungle cat, hare), so the exclusions are weighted toward species that scored badly. Test-split rows were looked at and excluded the same way as tune rows (31 + 179 test rows), with no setting changed afterwards.
+
+### Summary, before and after (animal photos, with n)
+
+| split | source | variant | n before | exact before | exact or rolled-up before | n after | exact after | exact or rolled-up after |
+|---|---|---|---|---|---|---|---|---|
+| tune | camera_trap | baseline | 207 | 83 (40.1%) | 83 (40.1%) | 177 | 78 (44.1%) | 78 (44.1%) |
+| tune | camera_trap | fixed | 207 | 154 (74.4%) | 168 (81.2%) | 177 | 141 (79.7%) | 154 (87.0%) |
+| tune | field_photo | baseline | 668 | 47 (7.0%) | 57 (8.5%) | 482 | 45 (9.3%) | 55 (11.4%) |
+| tune | field_photo | fixed | 668 | 82 (12.3%) | 323 (48.4%) | 482 | 76 (15.8%) | 292 (60.6%) |
+| test | camera_trap | baseline | 197 | 66 (33.5%) | 67 (34.0%) | 168 | 65 (38.7%) | 66 (39.3%) |
+| test | camera_trap | fixed | 197 | 139 (70.6%) | 153 (77.7%) | 168 | 130 (77.4%) | 141 (83.9%) |
+| test | field_photo | baseline | 652 | 33 (5.1%) | 39 (6.0%) | 473 | 33 (7.0%) | 39 (8.2%) |
+| test | field_photo | fixed | 652 | 93 (14.3%) | 308 (47.2%) | 473 | 86 (18.2%) | 284 (60.0%) |
+
+### Empty frames, before and after
+
+| split | variant | empty before | animal false alarm before | empty after | animal false alarm after | person >= 0.5 after |
+|---|---|---|---|---|---|---|
+| tune | baseline | 150 | 81 (54.0%) | 146 | 80 (54.8%) | 4 |
+| tune | fixed | 150 | 81 (54.0%) | 146 | 80 (54.8%) | 4 |
+| test | baseline | 150 | 74 (49.3%) | 148 | 73 (49.3%) | 4 |
+| test | fixed | 150 | 74 (49.3%) | 148 | 73 (49.3%) | 4 |
+
+The 6 removed empty frames each contain an animal (one is a black bear). The detector had flagged only 2 of them (81 -> 80 and 74 -> 73), so the empty-frame false-alarm rate is essentially unchanged: about half of the truly empty frames still carry an animal box >= 0.5. No empty frame was removed for being hard.
+
+### Per species, before and after (tune and test pooled; per-split tables are in the reports)
+
+`n` is animal photos; each cell is `before -> after` exact recall (exact or rolled-up recall in the last two columns).
+
+| species | n | fixed exact | fixed exact or rolled-up | baseline exact | baseline exact or rolled-up |
+|---|---|---|---|---|---|
+| Asian elephant | 50 -> 38 | 32.0% -> 42.1% | 56.0% -> 73.7% | 22.0% -> 28.9% | 22.0% -> 28.9% |
+| Blackbuck | 50 -> 44 | 0.0% -> 0.0% | 58.0% -> 65.9% | 0.0% -> 0.0% | 0.0% -> 0.0% |
+| Bonnet macaque | 50 -> 45 | 0.0% -> 0.0% | 54.0% -> 60.0% | 0.0% -> 0.0% | 4.0% -> 4.4% |
+| Chinkara | 50 -> 22 | 0.0% -> 0.0% | 42.0% -> 77.3% | 0.0% -> 0.0% | 0.0% -> 0.0% |
+| Chital | 50 -> 43 | 10.0% -> 11.6% | 86.0% -> 93.0% | 6.0% -> 7.0% | 6.0% -> 7.0% |
+| Common palm civet | 50 -> 19 | 6.0% -> 0.0% | 12.0% -> 10.5% | 0.0% -> 0.0% | 0.0% -> 0.0% |
+| Dhole | 50 -> 44 | 62.0% -> 70.5% | 70.0% -> 79.5% | 16.0% -> 18.2% | 18.0% -> 20.5% |
+| Gaur | 50 -> 44 | 30.0% -> 31.8% | 32.0% -> 34.1% | 16.0% -> 18.2% | 16.0% -> 18.2% |
+| Golden jackal | 50 -> 39 | 4.0% -> 5.1% | 66.0% -> 74.4% | 2.0% -> 2.6% | 4.0% -> 5.1% |
+| Grey junglefowl | 50 -> 44 | 2.0% -> 2.3% | 16.0% -> 15.9% | 0.0% -> 0.0% | 2.0% -> 2.3% |
+| Grey langur | 50 -> 45 | 44.0% -> 48.9% | 76.0% -> 80.0% | 8.0% -> 8.9% | 8.0% -> 8.9% |
+| Indian grey mongoose | 50 -> 41 | 0.0% -> 0.0% | 56.0% -> 68.3% | 0.0% -> 0.0% | 0.0% -> 0.0% |
+| Indian hare | 50 -> 25 | 0.0% -> 0.0% | 40.0% -> 72.0% | 0.0% -> 0.0% | 4.0% -> 8.0% |
+| Indian peafowl | 50 -> 41 | 28.0% -> 34.1% | 64.0% -> 73.2% | 6.0% -> 7.3% | 14.0% -> 17.1% |
+| Indian crested porcupine | 50 -> 4 | 4.0% -> 50.0% | 6.0% -> 50.0% | 2.0% -> 25.0% | 2.0% -> 25.0% |
+| Jungle cat | 50 -> 33 | 0.0% -> 0.0% | 24.0% -> 27.3% | 0.0% -> 0.0% | 0.0% -> 0.0% |
+| Leopard | 50 -> 34 | 38.0% -> 55.9% | 72.0% -> 100.0% | 6.0% -> 8.8% | 6.0% -> 8.8% |
+| Muntjac (barking deer) | 50 -> 40 | 68.0% -> 77.5% | 92.0% -> 97.5% | 38.0% -> 47.5% | 38.0% -> 47.5% |
+| Nilgai | 50 -> 40 | 0.0% -> 0.0% | 26.0% -> 32.5% | 0.0% -> 0.0% | 0.0% -> 0.0% |
+| Red junglefowl | 50 -> 37 | 38.0% -> 48.6% | 64.0% -> 78.4% | 14.0% -> 18.9% | 14.0% -> 18.9% |
+| Rhesus macaque | 50 -> 48 | 0.0% -> 0.0% | 32.0% -> 33.3% | 0.0% -> 0.0% | 4.0% -> 4.2% |
+| Sambar | 50 -> 46 | 64.0% -> 67.4% | 84.0% -> 87.0% | 54.0% -> 54.3% | 54.0% -> 54.3% |
+| Sloth bear | 50 -> 33 | 0.0% -> 0.0% | 58.0% -> 87.9% | 0.0% -> 0.0% | 0.0% -> 0.0% |
+| Smooth-coated otter | 50 -> 43 | 0.0% -> 0.0% | 70.0% -> 79.1% | 0.0% -> 0.0% | 0.0% -> 0.0% |
+| Tiger | 50 -> 42 | 78.0% -> 92.9% | 78.0% -> 92.9% | 68.0% -> 81.0% | 68.0% -> 81.0% |
+| Wild boar | 50 -> 46 | 88.0% -> 89.1% | 92.0% -> 93.5% | 36.0% -> 39.1% | 36.0% -> 39.1% |
+| Wild water buffalo | 50 -> 46 | 0.0% -> 0.0% | 30.0% -> 32.6% | 0.0% -> 0.0% | 2.0% -> 2.2% |
+| Domestic dog | 49 -> 42 | 89.8% -> 95.2% | 93.9% -> 97.6% | 38.8% -> 40.5% | 38.8% -> 40.5% |
+| Striped hyena | 48 -> 36 | 66.7% -> 77.8% | 77.1% -> 88.9% | 37.5% -> 50.0% | 37.5% -> 50.0% |
+| Domestic cattle | 46 -> 41 | 97.8% -> 100.0% | 97.8% -> 100.0% | 58.7% -> 61.0% | 58.7% -> 61.0% |
+| Indian fox | 46 -> 37 | 0.0% -> 0.0% | 54.3% -> 56.8% | 0.0% -> 0.0% | 6.5% -> 8.1% |
+| Domestic sheep | 44 -> 36 | 54.5% -> 58.3% | 54.5% -> 58.3% | 25.0% -> 27.8% | 25.0% -> 27.8% |
+| Domestic goat | 40 -> 28 | 2.5% -> 3.6% | 5.0% -> 3.6% | 2.5% -> 3.6% | 2.5% -> 3.6% |
+| Small Indian civet | 38 -> 9 | 18.4% -> 11.1% | 26.3% -> 33.3% | 2.6% -> 0.0% | 2.6% -> 0.0% |
+| Clouded leopard | 27 -> 20 | 63.0% -> 75.0% | 81.5% -> 95.0% | 18.5% -> 25.0% | 18.5% -> 25.0% |
+| Rusty-spotted cat | 13 -> 6 | 0.0% -> 0.0% | 46.2% -> 33.3% | 0.0% -> 0.0% | 0.0% -> 0.0% |
+| Four-horned antelope | 11 -> 8 | 0.0% -> 0.0% | 9.1% -> 12.5% | 0.0% -> 0.0% | 0.0% -> 0.0% |
+| Indian pangolin | 8 -> 8 | 0.0% -> 0.0% | 37.5% -> 37.5% | 0.0% -> 0.0% | 0.0% -> 0.0% |
+| Asiatic black bear | 4 -> 3 | 0.0% -> 0.0% | 75.0% -> 100.0% | 0.0% -> 0.0% | 0.0% -> 0.0% |
+
+Rows with a small kept n (porcupine 4 kept, rusty-spotted cat 6, small Indian civet 9, black bear 3) are anecdotes, not recall estimates.
+
+Reports with exclusions applied (per-species tables per split and source, confusions, calibration; the header states how many rows were removed): `D:\vanam-eval-data\runs\fixed_clean\report.md` and `...\baseline_clean\report.md`. Rescoring without exclusions (`fixed_all`, `baseline_all`) reproduces the original reports exactly, apart from the new header line stating that exclusions were not applied.

@@ -219,3 +219,85 @@ def test_empty_stats_split_person_vehicle_and_named_alarms() -> None:
          "max_person_conf": "0", "max_vehicle_conf": "0.7"}]
     assert empty_stats(rows) == {"n": 3, "animal": 2, "animal_named": 1, "person": 1,
                                  "vehicle": 1, "error": 0}
+
+
+# ---- exclusions and --rescore ----------------------------------------------------------------
+
+def _results_file(folder: Path) -> Path:
+    from vanam.evaluate import RESULT_FIELDS
+    folder.mkdir()
+    rows = [("a.jpg", "chital", "exact"), ("b.jpg", "chital", "wrong"),
+            ("c.jpg", "chital", "exact"), ("e.jpg", "empty", "correct_empty")]
+    path = folder / "results.csv"
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=RESULT_FIELDS, lineterminator="\n")
+        w.writeheader()
+        for fn, truth, outcome in rows:
+            w.writerow({"file": fn, "truth": truth, "split": "test", "source_type": "field_photo",
+                        "source": "S", "licence": "CC0", "country": "IN", "top1_score": "0.9000",
+                        "outcome": outcome, "max_person_conf": "0", "max_vehicle_conf": "0",
+                        "seconds": "0.1"})
+    (folder / "run_meta.json").write_text('{"variant": "fixed"}', "utf-8")
+    return path
+
+
+def _excluded_file(path: Path, rows: list[tuple[str, str]]) -> Path:
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(["file", "species_slug", "reason", "note"])
+        for fn, reason in rows:
+            w.writerow([fn, "chital", reason, "n"])
+    return path
+
+
+def test_read_and_apply_exclusions(tmp_path: Path) -> None:
+    from vanam.evaluate import apply_exclusions, read_exclusions
+    ex = read_exclusions(_excluded_file(tmp_path / "x.csv", [("b.jpg", "dead_animal"),
+                                                              ("zzz.jpg", "tiny_or_partial")]))
+    assert ex == {"b.jpg": "dead_animal", "zzz.jpg": "tiny_or_partial"}
+    rows = [{"file": "a.jpg"}, {"file": "b.jpg"}]
+    kept, removed = apply_exclusions(rows, ex)
+    assert kept == [{"file": "a.jpg"}] and dict(removed) == {"dead_animal": 1}
+    assert len(rows) == 2
+
+
+def test_exclusion_file_errors(tmp_path: Path) -> None:
+    from vanam.evaluate import read_exclusions
+    with pytest.raises(EvalError, match="not found"):
+        read_exclusions(tmp_path / "nope.csv")
+    with pytest.raises(EvalError, match="unknown reason"):
+        read_exclusions(_excluded_file(tmp_path / "x.csv", [("a.jpg", "because")]))
+    (tmp_path / "y.csv").write_text("a,b\n1,2\n", "utf-8")
+    with pytest.raises(EvalError, match="not an exclusion list"):
+        read_exclusions(tmp_path / "y.csv")
+
+
+def test_rescore_without_and_with_exclusions(tmp_path: Path) -> None:
+    from vanam.evaluate import rescore
+    src = _results_file(tmp_path / "run")
+    before = src.read_bytes()
+    plain = rescore(src, tmp_path / "plain", species=load_species_map()).read_text("ascii")
+    assert "Exclusions: NOT applied" in plain and "Animal photos 3: exact 66.7%" in plain
+    ex = _excluded_file(tmp_path / "x.csv", [("b.jpg", "dead_animal")])
+    cut = rescore(src, tmp_path / "cut", ex, load_species_map()).read_text("ascii")
+    assert "Exclusions: APPLIED" in cut and "1 of 4 rows removed (dead_animal 1)" in cut
+    assert "Animal photos 2: exact 100.0%" in cut and "one reviewer" in cut
+    assert src.read_bytes() == before                       # source results untouched
+    assert (tmp_path / "cut" / "run_meta.json").is_file()
+    assert (tmp_path / "cut" / "results.csv").read_bytes() == before   # copy stays whole
+
+
+def test_rescore_refuses_same_folder_and_missing_file(tmp_path: Path) -> None:
+    from vanam.evaluate import rescore
+    src = _results_file(tmp_path / "run")
+    with pytest.raises(EvalError, match="different folder"):
+        rescore(src, tmp_path / "run")
+    with pytest.raises(EvalError, match="not found"):
+        rescore(tmp_path / "none.csv", tmp_path / "o")
+
+
+def test_write_report_exclusion_is_not_sticky(tmp_path: Path) -> None:
+    src = _results_file(tmp_path / "run")
+    ex = _excluded_file(tmp_path / "x.csv", [("b.jpg", "dead_animal")])
+    assert "APPLIED" in write_report(src.parent, exclude=ex).read_text("ascii")
+    assert "NOT applied" in write_report(src.parent).read_text("ascii")

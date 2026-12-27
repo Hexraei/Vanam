@@ -217,6 +217,39 @@ def select_rows(rows: Sequence[dict[str, str]], *, split: str,
     return out
 
 
+EXCLUSION_REASONS = ("not_the_animal", "dead_animal", "tiny_or_partial", "mislabelled",
+                     "duplicate_or_leak", "person_visible", "not_empty", "other")
+
+
+def read_exclusions(path: Path) -> dict[str, str]:
+    """eval/EXCLUDED.csv -> {file: reason}. Never applied unless the caller asks for it."""
+    if not path.is_file():
+        raise EvalError(f"exclusion file not found: {path}")
+    with open(path, encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(ln for ln in f if not ln.startswith("#")))
+    if not rows or not {"file", "reason"} <= set(rows[0]):
+        raise EvalError(f"{path} is not an exclusion list (needs file and reason columns)")
+    bad = sorted({r["reason"] for r in rows} - set(EXCLUSION_REASONS))
+    if bad:
+        raise EvalError(f"{path}: unknown reason code(s) {bad}; use {list(EXCLUSION_REASONS)}")
+    return {r["file"]: r["reason"] for r in rows}
+
+
+def apply_exclusions(rows: Sequence[dict[str, str]], excluded: dict[str, str]
+                     ) -> tuple[list[dict[str, str]], Counter[str]]:
+    """Drop rows whose file is listed; return the kept rows and a count of removed rows by
+    reason. Rows are matched by their 'file' column; the inputs are not modified."""
+    kept: list[dict[str, str]] = []
+    removed: Counter[str] = Counter()
+    for r in rows:
+        reason = excluded.get(r["file"])
+        if reason is None:
+            kept.append(r)
+        else:
+            removed[reason] += 1
+    return kept, removed
+
+
 def read_results(path: Path) -> list[dict[str, str]]:
     if not path.is_file():
         return []
@@ -405,6 +438,16 @@ def build_report(rows: Sequence[dict[str, str]], meta: dict, species: dict[str, 
     ct_countries = sorted({r["country"] for r in rows if r["source_type"] == "camera_trap"})
     w("## What this is (read first)")
     w("")
+    ex = meta.get("exclusions")
+    if ex:
+        by_reason = ", ".join(f"{k} {v}" for k, v in sorted(ex.get("by_reason", {}).items()))
+        w(f"- Exclusions: APPLIED from `{ex.get('file')}`: {ex.get('removed', 0)} of "
+          f"{ex.get('before', n_all + ex.get('removed', 0))} rows removed ({by_reason or 'none'}). "
+          "The exclusions were judged by one reviewer looking at thumbnails; labels were not "
+          "otherwise verified. Removing rows can make numbers look better: compare with the "
+          "unexcluded run.")
+    else:
+        w("- Exclusions: NOT applied (every manifest row that was run is counted).")
     w(f"- Data: {n_all} labelled photos, {len({r['truth'] for r in rows if r['truth'] != 'empty'})}"
       f" species classes plus {sum(r['truth'] == 'empty' for r in rows)} empty frames.")
     w("- Sources: " + "; ".join(f"{k}: {v}" for k, v in sorted(src.items())) + ".")
@@ -478,14 +521,42 @@ def build_report(rows: Sequence[dict[str, str]], meta: dict, species: dict[str, 
     return "\n".join(out) + "\n"
 
 
-def write_report(out_dir: Path, species: dict[str, Species] | None = None) -> Path:
+def write_report(out_dir: Path, species: dict[str, Species] | None = None,
+                 exclude: Path | None = None) -> Path:
+    """Write out_dir/report.md from out_dir/results.csv, optionally dropping excluded rows."""
     species = species or load_species_map()
     rows = read_results(out_dir / "results.csv")
     meta_path = out_dir / "run_meta.json"
     meta = json.loads(meta_path.read_text("utf-8")) if meta_path.is_file() else {}
+    meta.pop("exclusions", None)
+    if exclude is not None:
+        before = len(rows)
+        rows, removed = apply_exclusions(rows, read_exclusions(exclude))
+        meta["exclusions"] = {"file": exclude.as_posix(), "before": before,
+                              "removed": sum(removed.values()), "by_reason": dict(removed)}
     path = out_dir / "report.md"
     path.write_text(build_report(rows, meta, species), encoding="ascii", errors="replace")
     return path
+
+
+def rescore(results_csv: Path, out_dir: Path, exclude: Path | None = None,
+            species: dict[str, Species] | None = None) -> Path:
+    """Rebuild a report from an existing results.csv without running any model.
+
+    Copies the results (and the run_meta.json next to them, if any) into out_dir, which must not
+    be the folder the results came from, then writes out_dir/report.md. The copied results are
+    left whole; exclusions only change the report, so the same folder can be re-reported with or
+    without them."""
+    if not results_csv.is_file():
+        raise EvalError(f"results file not found: {results_csv}")
+    if out_dir.resolve() == results_csv.resolve().parent:
+        raise EvalError("--out must be a different folder from the one holding --rescore")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "results.csv").write_bytes(results_csv.read_bytes())
+    meta = results_csv.parent / "run_meta.json"
+    if meta.is_file():
+        (out_dir / "run_meta.json").write_bytes(meta.read_bytes())
+    return write_report(out_dir, species, exclude)
 
 
 def summarize_for(rows: Iterable[dict[str, str]]) -> dict[tuple[str, str], dict[str, int]]:

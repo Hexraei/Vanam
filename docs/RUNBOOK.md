@@ -433,6 +433,11 @@ vanam eval --labels eval/MANIFEST.csv --images-root D:\vanam-eval-data\images --
   per-species exact and rolled-up recall with counts, camera-trap and field photos separately,
   top confusions, empty-frame false alarms, and a calibration table. It has no single accuracy
   number on purpose, and it is not validation for any other site.
+- `--exclude eval/EXCLUDED.csv` drops the listed bad rows (not the right animal, dead, tiny, wrong label,
+  duplicate; see `eval/README.md`). It is never applied by default, and the report header says
+  whether exclusions were applied and how many rows they removed.
+- `--rescore runs\fixed\results.csv --out runs\fixed_clean [--exclude eval/EXCLUDED.csv]` rebuilds
+  the report from an existing `results.csv` without running any model (no GPU, no weights).
 - Exit codes: 0 done, 2 bad input (missing file, unknown option value), 1 the models could not run.
 
 ## Learning-loop commands (M10)

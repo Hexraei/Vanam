@@ -1040,9 +1040,16 @@ def benchmark_cmd(ctx: typer.Context,
 
 
 @app.command("eval")
-def eval_cmd(labels: Annotated[Path, typer.Option("--labels", help="eval/MANIFEST.csv")],
-             images_root: Annotated[Path, typer.Option("--images-root")],
-             out: Annotated[Path, typer.Option("--out", help="Result folder (resumable).")],
+def eval_cmd(out: Annotated[Path, typer.Option("--out", help="Result folder (resumable).")],
+             labels: Annotated[Path | None, typer.Option("--labels", help="eval/MANIFEST.csv")
+                               ] = None,
+             images_root: Annotated[Path | None, typer.Option("--images-root")] = None,
+             exclude: Annotated[Path | None, typer.Option(
+                 "--exclude", help="eval/EXCLUDED.csv: drop these rows (never applied by default)")
+                 ] = None,
+             rescore: Annotated[Path | None, typer.Option(
+                 "--rescore", help="Rebuild the report from an existing results.csv; no models")
+                 ] = None,
              split: Annotated[str, typer.Option("--split", help="tune, test or all")] = "all",
              variant: Annotated[str, typer.Option(
                  "--variant", help="baseline (crops, no country filter) or fixed")] = "fixed",
@@ -1055,16 +1062,28 @@ def eval_cmd(labels: Annotated[Path, typer.Option("--labels", help="eval/MANIFES
     from vanam.evaluate import (
         VARIANTS,
         EvalError,
+        apply_exclusions,
         load_species_map,
+        read_exclusions,
         read_manifest,
         run_eval,
         select_rows,
         write_report,
     )
+    from vanam.evaluate import rescore as rescore_report
     from vanam.models.registry import ModelUnavailable
     from vanam.models.stock import StockClassifier, StockDetector, stock_weights_from_env
 
+    if rescore is not None:
+        try:
+            report = rescore_report(rescore, out, exclude)
+        except EvalError as e:
+            raise _fail(str(e), 2) from e
+        typer.echo(f"rescored {rescore}; report: {report}")
+        return
     try:
+        if labels is None or images_root is None:
+            raise EvalError("--labels and --images-root are required unless --rescore is given")
         if variant not in VARIANTS:
             raise EvalError(f"unknown variant {variant!r}; use baseline or fixed")
         if device not in ("cuda", "cpu", "auto"):
@@ -1072,6 +1091,8 @@ def eval_cmd(labels: Annotated[Path, typer.Option("--labels", help="eval/MANIFES
         if not images_root.is_dir():
             raise EvalError(f"images folder not found: {images_root}")
         rows = select_rows(read_manifest(labels), split=split, limit_per_species=limit_per_species)
+        if exclude is not None:
+            rows, _ = apply_exclusions(rows, read_exclusions(exclude))
         if not rows:
             raise EvalError("no photos match this split")
     except EvalError as e:
@@ -1088,7 +1109,7 @@ def eval_cmd(labels: Annotated[Path, typer.Option("--labels", help="eval/MANIFES
                            out_dir=out, country=country, floor=classify_min_conf, split=split,
                            species=load_species_map(),
                            progress=lambda m: typer.echo(f"progress {m}"))
-        report = write_report(out)
+        report = write_report(out, exclude=exclude)
     except EvalError as e:
         raise _fail(str(e), 2) from e
     except (ModelUnavailable, OSError, RuntimeError) as e:

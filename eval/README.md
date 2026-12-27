@@ -5,6 +5,10 @@ camera-trap species. Only the manifest is committed; the images are **not** (the
 the repo, default `D:\vanam-eval-data\images`, and `.gitignore` blocks image files under `eval/`).
 
 - `SPECIES_PRIORITY.md` - which species matter most and why (work down this list).
+- `EXCLUDED.csv` - `file, species_slug, reason, note`: rows judged not a fair test of their label
+  (one reviewer, thumbnails only; reason codes not_the_animal, dead_animal, tiny_or_partial, mislabelled,
+  duplicate_or_leak, person_visible, not_empty, other). Not applied unless `vanam eval --exclude` is
+  given; MANIFEST.csv and the images are never edited. See docs/MODEL_EVAL.md, "After removing bad rows".
 - `MANIFEST.csv` - one row per image: `file, species_label, species_slug, scientific_name,
   source, source_url, author, licence, source_type, country, split, sha256, width, height,
   image_url`. `source_url` is the record page (GBIF occurrence / LILA dataset page);
