@@ -352,3 +352,48 @@ def test_default_run_records_cpu_and_no_crop_cap(ingested):
     assert "max_crops_per_frame" not in json.loads(run[0])
     hw = json.loads(run[1])
     assert hw["device"] == "cpu" and hw["sessions"][0]["device"] == "cpu"
+
+
+class RecordingClassifier(MockClassifier):
+    calls: list = []
+    applies_geofence = True        # records classify_input in the run's params, as stock does
+
+    def classify(self, items, **kw):
+        type(self).calls.append((list(items), kw))
+        return super().classify(items, **kw)
+
+
+def _set_classify_input(project, value):
+    toml = project.root / "vanam.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace(
+        'classify_input = "frame"', f'classify_input = "{value}"'), encoding="utf-8")
+    project.config = load_config(project.root)
+
+
+def test_frame_mode_classifies_each_photo_once_and_labels_every_animal_box(ingested):
+    RecordingClassifier.calls = []
+    result = analyze(ingested, actor="tester", classifier=RecordingClassifier())
+    items = [i for call, _ in RecordingClassifier.calls for i in call]
+    assert items and all(i.box is None for i in items)           # whole frames
+    assert len({i.path for i in items}) == len(items)            # once per photo
+    assert RecordingClassifier.calls[0][1] == {"country": "IND", "admin1": None}
+    run = json.loads(q(ingested, "SELECT params_json FROM model_run WHERE id=?",
+                       result.run_id)[0][0])
+    assert run["classify_input"] == "frame"
+    for (fid,) in q(ingested, "SELECT DISTINCT frame_id FROM detection WHERE model_run_id=? "
+                              "AND category='animal' AND conf>=0.1", result.run_id):
+        labels = {tuple(r) for r in q(
+            ingested, "SELECT group_concat(c.label || c.score) FROM detection d JOIN "
+                      "classification c ON c.detection_id=d.id WHERE d.frame_id=? AND "
+                      "d.model_run_id=? GROUP BY d.id", fid, result.run_id)}
+        assert len(labels) <= 1                                   # same result on every box
+
+
+def test_crop_mode_keeps_one_input_per_box_and_a_separate_run(ingested):
+    frame_run = analyze(ingested, actor="tester", classifier=RecordingClassifier())
+    _set_classify_input(ingested, "crop")
+    RecordingClassifier.calls = []
+    crop_run = analyze(ingested, actor="tester", classifier=RecordingClassifier())
+    items = [i for call, _ in RecordingClassifier.calls for i in call]
+    assert items and all(i.box is not None for i in items)
+    assert crop_run.run_id != frame_run.run_id

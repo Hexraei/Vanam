@@ -10,8 +10,8 @@ Findings that shaped this file are recorded in docs/DECISIONS.md (D-040, D-042):
   which also avoids that package's eager ultralytics/yolov5 imports.
 - The SpeciesNet classifier takes external bounding boxes directly
   (SpeciesNetClassifier.preprocess(img, bboxes) + batch_predict), so MDV6 detections feed it
-  without re-running its own detector. Raw classifier top-k is returned; SpeciesNet's
-  geographic filtering lives in its ensemble step and is NOT applied here.
+  without re-running its own detector. The country filter (SpeciesNet's geofence and roll-up
+  on the top-5) is applied by StockClassifier (D-180).
 - Neither library reads video; Vanam's own frame extraction (M4) covers that.
 
 Weights are NEVER downloaded at call time: both adapters load from local paths only. Get the
@@ -279,10 +279,26 @@ def _to_dets(labels, boxes, scores, width: int, height: int) -> list[Det]:
     return dets
 
 
-class StockClassifier(Classifier):
-    """SpeciesNet classifier on crops from external (MDV6) boxes, or the whole frame."""
+CLASSIFY_INPUTS = ("crop", "frame")
+# Photos preprocessed (and held in memory as 480x480 arrays) before one classifier call.
+CLASSIFY_CHUNK = 32
 
-    def __init__(self, model_dir: Path, device: str = "cpu"):
+
+class StockClassifier(Classifier):
+    """SpeciesNet classifier, fed either the whole frame or a crop of an external (MDV6) box.
+
+    classify_input = "frame": every item is classified as the whole frame, as SpeciesNet's
+    own pipeline does (the published model is a full_image model, D-180). "crop" keeps the
+    earlier behaviour (D-051): the detector box is cropped first. The country filter (the
+    SpeciesNet geofence and taxonomic roll-up) is applied to each top-5 in both modes."""
+
+    applies_geofence = True
+    classify_input = "crop"
+    _geo_tables: tuple[dict, dict] | None = None
+
+    def __init__(self, model_dir: Path, device: str = "cpu", classify_input: str = "crop"):
+        if classify_input not in CLASSIFY_INPUTS:
+            raise ValueError(f"unknown classify_input {classify_input!r}; use frame or crop")
         model_dir = Path(model_dir)
         if not model_dir.is_dir():
             from vanam.models.registry import ModelUnavailable
@@ -298,44 +314,89 @@ class StockClassifier(Classifier):
                 "speciesnet is not installed. Install the stock extras: "
                 "uv sync --extra stock") from e
         self._dir = model_dir
+        self.classify_input = classify_input
         self.device = resolve_device(device)
         self._model = SpeciesNetClassifier(model_name=str(model_dir), device=self.device)
         self._labels_path = Path(self._model.model_info.classifier_labels)
+        self._geo_tables: tuple[dict, dict] | None = None
 
     def info(self) -> ComponentInfo:
+        full_image = self._model.model_info.type_ == "full_image"
+        suffix = ("+vanam-frame-v1" if self.classify_input == "frame" else "+vanam-crop-v1")
         return ComponentInfo(
             role="classifier", name="SpeciesNet",
-            version=(self._model.model_info.version + "+vanam-crop-v1"
-                     if self._model.model_info.type_ == "full_image"
-                     else self._model.model_info.version),
+            version=self._model.model_info.version + (suffix if full_image else ""),
             label_set_id=f"speciesnet-{self._model.model_info.version}",
             weights_sha256=[_sha256(Path(self._model.model_info.classifier))],
             license="Apache-2.0", use_restriction=None, source_url=SPECIESNET_SOURCE)
 
+    def _tables(self) -> tuple[dict, dict]:
+        """SpeciesNet's taxonomy and geofence tables, read offline from the model folder
+        (no weights are loaded by this)."""
+        if self._geo_tables is None:
+            from speciesnet.ensemble import SpeciesNetEnsemble
+            ens = SpeciesNetEnsemble(model_name=str(self._dir), geofence=True)
+            self._geo_tables = (ens.taxonomy_map, ens.geofence_map)
+        return self._geo_tables
+
+    def _geofence(self, top_k: list[Cls], country: str | None, admin1: str | None) -> list[Cls]:
+        """SpeciesNet's own geofence + roll-up on the top-5: the processed label first, then
+        the other labels that are allowed in this country (blocked ones are dropped)."""
+        if not top_k or not country:
+            return top_k
+        from speciesnet.geofence_utils import (
+            geofence_animal_classification,
+            should_geofence_animal_classification,
+        )
+        taxonomy_map, geofence_map = self._tables()
+        label, score, _source = geofence_animal_classification(
+            labels=[c.label for c in top_k], scores=[c.score for c in top_k],
+            country=country, admin1_region=admin1, taxonomy_map=taxonomy_map,
+            geofence_map=geofence_map, enable_geofence=True)
+        kept = [c for c in top_k if c.label != label and not should_geofence_animal_classification(
+            c.label, country, admin1, geofence_map, True)]
+        merged = [Cls(label=str(label), score=float(score)), *kept]
+        return sorted(merged, key=lambda c: -c.score)   # stable: the processed label leads ties
+
     def classify(self, items: Sequence[ClassInput], *, country: str = "IND",
                  admin1: str | None = None) -> list:
-        # country/admin1 are accepted by the contract; the raw SpeciesNet classifier does
-        # not geofence (that is its ensemble step). Vanam does not silently filter here;
-        # see D-040.
+        """One decode per photo, one classifier call per chunk of photos (not per box)."""
+        out: list = [None] * len(items)
+        for start in range(0, len(items), CLASSIFY_CHUNK):
+            self._classify_chunk(items, range(start, min(len(items), start + CLASSIFY_CHUNK)),
+                                 out, country, admin1)
+        return out
+
+    def _classify_chunk(self, items, indices, out, country, admin1) -> None:
         from PIL import Image
         from speciesnet.utils import BBox
 
-        out = []
-        for item in items:
+        type_ = self._model.model_info.type_
+        pending: list[int] = []
+        paths: list[str] = []
+        crops_list: list = []
+        cached_path: str | None = None
+        cached_img: Image.Image | None = None
+        for i in indices:
+            item = items[i]
             try:
-                if item.box is not None and not box_is_valid(*item.box):
-                    out.append(_cls_error(item, f"box {item.box} lies outside the image"))
+                box = None if self.classify_input == "frame" else item.box
+                if box is not None and not box_is_valid(*box):
+                    out[i] = _cls_error(item, f"box {item.box} lies outside the image")
                     continue
-                with Image.open(item.path) as im:
-                    img = im.convert("RGB")
+                if item.path != cached_path:               # items of one photo are adjacent
+                    with Image.open(item.path) as im:
+                        cached_img = im.convert("RGB")
+                    cached_path = item.path
+                img = cached_img
+                assert img is not None
                 bboxes = None
-                box = item.box
-                if self._model.model_info.type_ == "always_crop" and box is None:
+                if type_ == "always_crop" and box is None:
                     box = (0.0, 0.0, 1.0, 1.0)  # contract: no box = whole image
                 if box is not None:
-                    if self._model.model_info.type_ == "full_image":
-                        # SpeciesNet full_image ignores bboxes. Honor our crop contract
-                        # before its own border-crop/resize preprocessing (D-051).
+                    if type_ == "full_image":
+                        # A crop run: SpeciesNet full_image ignores bboxes, so honour the
+                        # box before its own border-crop/resize preprocessing (D-051).
                         x, y, w, h = box
                         width, height = img.size
                         left, top = int(x * width), int(y * height)
@@ -343,14 +404,27 @@ class StockClassifier(Classifier):
                         bottom = max(top + 1, min(height, int((y + h) * height)))
                         img = img.crop((left, top, right, bottom))
                     else:
-                        bboxes = [BBox(xmin=box[0], ymin=box[1],
-                                       width=box[2], height=box[3])]
-                crops = self._model.preprocess(img, bboxes)
-                predictions = self._model.batch_predict([item.path], [crops],
-                                                        num_classes=5)
-                entry = predictions[0]
+                        bboxes = [BBox(xmin=box[0], ymin=box[1], width=box[2], height=box[3])]
+                crops_list.append(self._model.preprocess(img, bboxes))
+                pending.append(i)
+                paths.append(str(item.path))
+            except Exception as e:  # per-item error, never raise
+                out[i] = _cls_error(item, str(e))
+        if not pending:
+            return
+        try:
+            predictions = self._model.batch_predict(paths, crops_list, num_classes=5)
+            if len(predictions) != len(pending):
+                raise RuntimeError("classifier returned a different number of results")
+        except Exception as e:
+            for i in pending:
+                out[i] = _cls_error(items[i], str(e))
+            return
+        for i, entry in zip(pending, predictions, strict=True):
+            item = items[i]
+            try:
                 if "failures" in entry:
-                    out.append(_cls_error(item, ",".join(entry["failures"])))
+                    out[i] = _cls_error(item, ",".join(entry["failures"]))
                     continue
                 top_k = []
                 # speciesnet 5.0.6: each entry is {"classes": [...], "scores": [...]}.
@@ -360,11 +434,9 @@ class StockClassifier(Classifier):
                             classifications.get("scores", []), strict=True):
                         top_k.append(Cls(label=str(label), score=float(score)))
                 top_k.sort(key=lambda c: c.score, reverse=True)
-                out.append(_cls_ok(item, top_k))
+                out[i] = _cls_ok(item, self._geofence(top_k, country, admin1))
             except Exception as e:  # per-item error, never raise
-                out.append(_cls_error(item, str(e)))
-        return out
-
+                out[i] = _cls_error(item, str(e))
 
 def _cls_ok(item: ClassInput, top_k: list[Cls]):
     from vanam.models.api import ClassifyResult

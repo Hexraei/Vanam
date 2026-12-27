@@ -158,6 +158,11 @@ def _analyze_locked(project: Project, det: Detector, cls: Classifier, det_info: 
     params = {"classify_min_conf": cfg.classify_min_conf, "country": cfg.country,
               "admin1": cfg.admin1, "detector_spec": cfg.detector,
               "classifier_spec": cfg.classifier}
+    if getattr(cls, "applies_geofence", False):
+        # The classifier filters by country and takes its input as configured (D-180); runs
+        # from before that differ. Other classifiers keep their params unchanged.
+        params["geofence"] = "speciesnet-v1"
+        params["classify_input"] = cfg.classify_input
     if cfg.max_crops_per_frame is not None:
         # Only when set, so existing projects keep their params and are not re-analysed.
         params["max_crops_per_frame"] = cfg.max_crops_per_frame
@@ -505,12 +510,27 @@ def _classify_pass(project: Project, cls: Classifier, run_id: int, cls_info: Com
                 picked = sorted(picked, key=lambda p: (-p[0], p[1]))[:cfg.max_crops_per_burst]
                 picked.sort(key=lambda p: (p[2], p[1]))
             work.extend((fid, det_id, item) for _, det_id, fid, item in picked)
-        items = [w[2] for w in work]
+        # country/admin1 reach the classifier, which applies SpeciesNet's geofence to its
+        # top-5 (D-180); a classifier that cannot filter ignores them. In "frame" mode each
+        # photo with animal boxes is classified once, as the whole frame, and every picked
+        # box of that photo gets the frame's result (boxes stay the detector's).
+        if cfg.classify_input == "frame":
+            frame_items: dict[int, ClassInput] = {}
+            for fid, _, item in work:
+                frame_items.setdefault(fid, ClassInput(item.path, None))
+            items = list(frame_items.values())
+        else:
+            items = [w[2] for w in work]
         results = cls.classify(items, country=cfg.country, admin1=cfg.admin1) if items else []
         _check_classify(items, results)
+        if cfg.classify_input == "frame":
+            by_frame = dict(zip(frame_items, results, strict=True))
+            rows = [(fid, det_id, by_frame[fid]) for fid, det_id, _ in work]
+        else:
+            rows = [(fid, det_id, r) for (fid, det_id, _), r in zip(work, results, strict=True)]
         frame_errors: dict[int, list[str]] = {}
         with transaction(conn):
-            for (fid, det_id, _), r in zip(work, results, strict=True):
+            for fid, det_id, r in rows:
                 if r.error:
                     frame_errors.setdefault(fid, []).append(f"detection {det_id}: {r.error}")
                     continue

@@ -26,6 +26,7 @@ def test_full_image_speciesnet_does_not_ignore_detection_crop(tmp_path, monkeypa
 
     classifier = object.__new__(StockClassifier)
     classifier._model = Fake()
+    classifier._geofence = lambda top_k, country, admin1: top_k    # filter tested elsewhere
     result = classifier.classify([ClassInput(str(path), (0.1, 0.2, 0.5, 0.5))])
     assert sizes == [(50, 40)]
     assert result[0].error is None
