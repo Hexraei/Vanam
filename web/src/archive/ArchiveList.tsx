@@ -39,7 +39,7 @@ export function ArchiveList() {
           <ul className="archive-list">
             {data.rows.map((row) => (
               <li key={row.event_id} className="archive-item">
-                <Photo className="archive-item__photo" alt="" src={`/api/frames/${row.thumb_frame_id}/thumb`} />
+                <Photo className="archive-item__photo" alt="" lazy src={`/api/frames/${row.thumb_frame_id}/thumb`} />
                 <div className="archive-item__text">
                   <h2 className="archive-item__name">{t('archive.event', { id: row.event_id })}</h2>
                   <p className="archive__small">{placeAndTime(row)}</p>

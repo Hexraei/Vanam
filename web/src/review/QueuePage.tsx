@@ -21,7 +21,7 @@ function Row({ row, to }: { row: QueueRow; to: string }) {
     <li>
       <Link className="visit" to={to}>
         <span className="visit__camera"><bdi>{cameraName(row.camera)}</bdi></span>
-        <span className="visit__photo"><Photo frameId={row.thumb_frame_id} thumb small className="visit__img" /></span>
+        <span className="visit__photo"><Photo frameId={row.thumb_frame_id} thumb small lazy className="visit__img" /></span>
         <span className="visit__label">
           <span className="label">{row.top ? <LabelText label={row.top} /> : t('review.no_suggestion')}</span>
           {typeof row.photo_count === 'number' && (

@@ -122,7 +122,6 @@ const S: State = (() => {
 })()
 const save = () => { try { window.localStorage.setItem(STATE_KEY, JSON.stringify(S)) } catch { /* private mode */ } }
 
-// helpers
 class Refusal extends Error {
   constructor(readonly status: number, readonly body: unknown) { super('refused') }
 }
@@ -177,7 +176,6 @@ const needEvent = (id: number, role: Role): Ev => {
   return e
 }
 
-// screens
 function detail(role: Role, id: number, mode: string, camera: string | null): EventDetail {
   const e = needEvent(id, role)
   const second = mode === 'second_review'
@@ -249,7 +247,6 @@ function triageRows(role: Role, kind: string, label: string | null) {
   return { total: rows.length, rows: rows.map(rowOf) }
 }
 
-// Home
 function mondayOf(week: string): string {
   const m = /^(\d{4})-W(\d{2})$/.exec(week)
   if (!m) return week
@@ -295,7 +292,6 @@ function home(role: Role, week: string | null): HomeOut {
   }
 }
 
-// Import
 const filesOf = (batch: number) => EVENTS.filter((e) => e.batch === batch).reduce((n, e) => n + e.frames.length, 0)
 const eventsOf = (batch: number) => EVENTS.filter((e) => e.batch === batch).length
 const RUN_MS = 7000
@@ -340,7 +336,6 @@ function runView(r: Run): { job: ImportJob; status: ImportStatus } {
 const runOf = (id: number) => { const r = S.runs.find((x) => x.id === id); if (!r) throw refuse(404, 'no such import', 'not_found'); return r }
 const running = () => S.runs.find((r) => r.cancelledAt === null && Date.now() - r.startedAt < RUN_MS)
 
-// Visits
 function visitRows(role: Role, batch: number): VisitRow[] {
   if (batch === 12 && S.preparedAt === null) return []
   return sorted(EVENTS.filter((e) => e.batch === batch && visible(e, role))).sort((a, b) => b.hoursAgo - a.hoursAgo)
@@ -374,7 +369,6 @@ function visitBatches(role: Role): VisitsBatch[] {
   })
 }
 
-// Archive
 const archRow = (e: Ev) => ({ event_id: e.id, start_utc: startUtc(e), camera: e.cam, chips: [] as string[],
   thumb_frame_id: e.frames[0] ?? null, frame_ids: e.frames })
 const page = <T,>(rows: T[], q: URLSearchParams) =>
@@ -395,7 +389,6 @@ function auditOut(): AuditOut {
   return { audit_sample_photos: 3, miss_rate_limit: null, not_drawn_yet: S.archived.length, samples, todo }
 }
 
-// Reports
 function summary(kind: ReportKind, role: Role): ReportSummary {
   const evs = EVENTS.filter((e) => visible(e, role))
   if (kind === 'camtrap') {
@@ -437,7 +430,6 @@ function fileBody(id: string, name: string, role: Role): { body: string; type: s
   return { body: lines.join('\n') + '\n# mock data: nothing here is real\n', type: 'text/csv' }
 }
 
-// Model checks
 const cmp = (id: number, passed: boolean): ModelComparison => ({
   id, at: ago(48), test_set: 'frozen demo set', passed, withdrawn: false, trusted: true,
   baseline: { id: 1, name: 'demo-baseline', version: '1' }, targets: { min_match: 0.9, max_drop: 0 },
@@ -468,7 +460,6 @@ function modelChecks(): ModelChecksOut {
   }
 }
 
-// the router
 interface Ctx { m: string[]; q: URLSearchParams; body: any; user: User } // eslint-disable-line @typescript-eslint/no-explicit-any
 type Out = unknown | { __raw: Response }
 const raw = (r: Response): Out => ({ __raw: r })
@@ -477,7 +468,6 @@ const ROUTES: Array<[string, RegExp, (c: Ctx) => Out]> = [
     user: c.user, project_name: 'Demo reserve (mock data)' })],
   ['GET', /^\/api\/notices$/, () => [{ kind: 'mock_run', count: 1, severity: 'info' }]],
   ['GET', /^\/api\/home$/, (c) => home(c.user.role, c.q.get('week'))],
-  // import
   ['GET', /^\/api\/imports\/cards$/, () => ({ import_enabled: true, cards: [
     { path: 'DEMO:/cards/CARD_D', label: 'CARD_D (demo)' }] })],
   ['GET', /^\/api\/imports$/, () => ({ jobs: [...S.runs].reverse().map((r) => runView(r).job) })],
@@ -509,7 +499,6 @@ const ROUTES: Array<[string, RegExp, (c: Ctx) => Out]> = [
     return { batch_id: 10 + r.id, job_id: r.id, kind: 'backup' }
   }],
   ['POST', /^\/api\/import\/batches\/(\d+)\/acknowledge$/, (c) => runView(runOf(Number(c.m[1]) - 10)).status],
-  // review
   ['GET', /^\/api\/queue$/, (c) => listFor(c.user.role, (c.q.get('state') ?? 'pending') as QueueState, c.q.get('camera'))
     .map(rowOf).slice(Number(c.q.get('offset') ?? 0), Number(c.q.get('offset') ?? 0) + Number(c.q.get('limit') ?? 200))],
   ['GET', /^\/api\/queue\/cameras$/, (c) => CAMERAS.map((x) => x[0]).filter((k) => EVENTS.some((e) => e.cam === k && visible(e, c.user.role)))],
@@ -553,7 +542,6 @@ const ROUTES: Array<[string, RegExp, (c: Ctx) => Out]> = [
     save()
     return { undone, refused: [] }
   }],
-  // visits
   ['GET', /^\/api\/visits\/batches$/, (c) => ({ settings: { missing: [], country: 'IND', admin1: 'TN' },
     video: { ready: true, reason: null }, batches: visitBatches(c.user.role) })],
   ['POST', /^\/api\/visits\/batches\/(\d+)\/prepare$/, () => { S.preparedAt = Date.now(); save(); return { job_id: 900 } }],
@@ -573,7 +561,6 @@ const ROUTES: Array<[string, RegExp, (c: Ctx) => Out]> = [
     return { event_id: e.id, frames: e.frames.map((f, i) => ({ frame_id: f, viewable: true, t_offset_s: i * 2,
       boxes: [] })) }
   }],
-  // archive
   ['GET', /^\/api\/archive\/candidates$/, (c) => {
     const rows = EVENTS.filter((e) => visible(e, c.user.role) && !isArchived(e) && standing(e)?.kind === 'mark_empty')
     return { total: rows.length, rows: page(rows.map(archRow), c.q), not_fully_analysed: 0, photos_not_checked: 0 }
@@ -619,7 +606,6 @@ const ROUTES: Array<[string, RegExp, (c: Ctx) => Out]> = [
     save()
     return auditOut()
   }],
-  // reports
   ['GET', /^\/api\/reports$/, (c) => ({ reports: [...S.reports].reverse().map((r): ReportListItem => {
     const s = savedOf(r, c.user.role)
     return { id: s.id, kind: r.kind, created_at: s.created_at, by: s.by, files: s.files, valid: s.valid, checklist_count: s.checklist.length }
@@ -644,7 +630,6 @@ const ROUTES: Array<[string, RegExp, (c: Ctx) => Out]> = [
     if (!r) throw refuse(404, 'no such report', 'not_found')
     return savedOf(r, c.user.role)
   }],
-  // model checks
   ['GET', /^\/api\/model-checks$/, () => modelChecks()],
   ['POST', /^\/api\/model-checks\/candidates\/(\d+)\/activate$/, (c) => {
     S.activeCandidate = Number(c.m[1]); save()
