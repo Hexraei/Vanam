@@ -1066,6 +1066,9 @@ def eval_cmd(out: Annotated[Path, typer.Option("--out", help="Result folder (res
              blank_empty_max_conf: Annotated[float, typer.Option(
                  "--blank-empty-max-conf", help="Empty-frame rule: ... when the best box is "
                  "below this.")] = 0.7,
+             local_species: Annotated[str, typer.Option(
+                 "--local-species", help="off, or suggest: also score the local species "
+                 "suggestions (D-200) in a separate report section.")] = "off",
              ) -> None:
     """Score the stock detector and classifier on a labelled photo set (a public proxy set)."""
     from vanam.empty_rule import EmptyRule
@@ -1077,8 +1080,10 @@ def eval_cmd(out: Annotated[Path, typer.Option("--out", help="Result folder (res
         read_exclusions,
         read_manifest,
         run_eval,
+        run_suggestion_pass,
         select_rows,
         write_report,
+        write_suggestion_section,
     )
     from vanam.evaluate import rescore as rescore_report
     from vanam.models.registry import ModelUnavailable
@@ -1098,6 +1103,8 @@ def eval_cmd(out: Annotated[Path, typer.Option("--out", help="Result folder (res
             raise EvalError(f"unknown variant {variant!r}; use baseline or fixed")
         if device not in ("cuda", "cpu", "auto"):
             raise EvalError(f"unknown device {device!r}; use cuda, cpu or auto")
+        if local_species not in ("off", "suggest"):
+            raise EvalError(f"unknown --local-species {local_species!r}; use off or suggest")
         if not images_root.is_dir():
             raise EvalError(f"images folder not found: {images_root}")
         rule = None
@@ -1121,12 +1128,18 @@ def eval_cmd(out: Annotated[Path, typer.Option("--out", help="Result folder (res
                                    "VANAM_STOCK_CLASSIFIER_DIR to the stock weights")
         det = StockDetector(det_w, device=device)
         cls = StockClassifier(cls_dir, device=device,
-                              classify_input="frame" if variant == "fixed" else "crop")
+                              classify_input="frame" if variant == "fixed" else "crop",
+                              local_species=local_species)
         summary = run_eval(rows, images_root=images_root, det=det, cls=cls, variant=variant,
                            out_dir=out, country=country, floor=classify_min_conf, split=split,
                            species=load_species_map(), empty_rule=rule,
                            progress=lambda m: typer.echo(f"progress {m}"))
         report = write_report(out, exclude=exclude)
+        if local_species == "suggest":
+            run_suggestion_pass(rows, images_root=images_root, det=det, cls=cls, out_dir=out,
+                                country=country, floor=classify_min_conf,
+                                progress=lambda m: typer.echo(f"progress {m}"))
+            report = write_suggestion_section(out, exclude=exclude)
     except EvalError as e:
         raise _fail(str(e), 2) from e
     except (ModelUnavailable, OSError, RuntimeError) as e:

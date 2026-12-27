@@ -66,11 +66,23 @@ class Cls:
 
 
 @dataclass(frozen=True)
+class Suggestion:
+    """A local species a reviewer may pick when the model's own label is a coarse taxon.
+    Never the model's answer: the label and scores in top_k are untouched (D-200)."""
+    slug: str
+    name: str                       # common name
+    scientific: str
+    kind: str                       # raw | taxon | hint | listed (see vanam.models.local_species)
+    score: float                    # raw SpeciesNet score behind the suggestion, 0 for listed
+
+
+@dataclass(frozen=True)
 class ClassifyResult:
     path: str
     box: Box | None
     top_k: Sequence[Cls]            # sorted descending, k >= 5 where the model allows
     error: str | None = None
+    suggestions: Sequence[Suggestion] | None = None   # only when local_species = "suggest"
 
 
 class Classifier(Protocol):
