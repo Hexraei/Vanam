@@ -70,7 +70,6 @@ class _Waiting(Exception):
     """Another import or analysis holds the project lock: try again later."""
 
 
-# --- submit / recover / retry --------------------------------------------------------------
 
 def submit_import(project: Project, *, source: str, camera: str | None, label: str | None,
                   user_id: int | None) -> tuple[int, bool]:
@@ -219,7 +218,6 @@ def submit_action(project: Project, kind: str, batch_id: int, *, user_id: int,
     return job_id
 
 
-# --- running -------------------------------------------------------------------------------
 
 def run_next(project: Project, *, actor: str) -> int | None:
     """Run the oldest queued job to its end. Returns its id, or None if nothing ran (no
@@ -503,7 +501,6 @@ def _fresh_progress() -> dict:
             "steps": {s: {"state": "pending"} for s in STEPS}}
 
 
-# --- reading -------------------------------------------------------------------------------
 
 PROBLEM_STATES = ("source_unreadable", "source_changed", "copy_failed", "hash_mismatch")
 

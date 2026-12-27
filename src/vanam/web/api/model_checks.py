@@ -74,7 +74,6 @@ def _has_package(p: Project, candidate_id: int) -> bool:
                           (f"candidate_path:{candidate_id}",)).fetchone() is not None
 
 
-# --- models in use -----------------------------------------------------------------------
 
 def _last_runs(p: Project) -> dict[str, dict]:
     """Per role, the component of the newest finished analysis. A candidate's test predictions
@@ -121,7 +120,6 @@ def _in_use(p: Project) -> list[dict]:
     return out
 
 
-# --- recorded comparisons ---------------------------------------------------------------
 
 def _result(metrics: dict) -> dict:
     n = metrics["n"]
@@ -191,7 +189,6 @@ def _candidates(p: Project) -> list[dict]:
     return out
 
 
-# --- calibration, benchmarks, settings ---------------------------------------------------
 
 def _calibration(p: Project) -> dict:
     folder = p.root / "calibration"
@@ -255,7 +252,7 @@ def overview(request: Request, user: sqlite3.Row = Depends(require_viewer)) -> d
             "benchmarks_unreadable": unreadable, "settings": _settings(p)}
 
 
-# --- the admin's switch -----------------------------------------------------------------
+# the admin's switch
 
 def _conflict(code: str, message: str) -> JSONResponse:
     return JSONResponse({"error": {"code": code, "message": message}}, status_code=409)

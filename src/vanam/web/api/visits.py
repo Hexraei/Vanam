@@ -47,7 +47,6 @@ _FUSED_EMPTY = """e.analysis_coverage = 'none' AND e.review_state = 'pending'
     AND NOT EXISTS (SELECT 1 FROM event_suggestion s WHERE s.event_id = e.id)"""
 
 
-# --- settings and readiness ------------------------------------------------------------------
 
 def _missing_settings(cfg: Config) -> list[str]:
     """Settings the job needs and vanam.toml does not give. There is no default for any of them."""
@@ -156,7 +155,6 @@ def batches(request: Request,
     }
 
 
-# --- prepare ---------------------------------------------------------------------------------
 
 def _refuse(code: str, message: str) -> JSONResponse:
     return JSONResponse({"error": {"code": code, "message": message}}, status_code=409)
@@ -223,7 +221,6 @@ def _queue(conn: sqlite3.Connection, batch: sqlite3.Row, user_id: int) -> int:
     return job_id
 
 
-# --- reading ---------------------------------------------------------------------------------
 
 def _facts(web: WebApp, run_id: int, batch_id: int, hide: int) -> list[dict]:
     """Every visit of the import this role may see, with its counts, in the order shown."""

@@ -34,7 +34,6 @@ def refusals(*codes: int) -> dict[int | str, dict[str, Any]]:
     return {c: {"model": Refusal} for c in codes}
 
 
-# --- notices ---------------------------------------------------------------------------------
 
 class Notice(BaseModel):
     kind: Literal["partial_batch", "mock_run", "no_verified_copy", "verify_problems"]
@@ -42,7 +41,7 @@ class Notice(BaseModel):
     count: int
 
 
-# --- Home. Every count is of detection events, never of animals. -----------------------------
+# Home. Every count is of detection events, never of animals.
 
 class Totals(BaseModel):
     events: int | None
@@ -102,7 +101,6 @@ class HomeOut(BaseModel):
     latest_photos: list[LatestPhoto]
 
 
-# --- one import and its actions --------------------------------------------------------------
 
 ImportState = Literal["none", "running", "complete", "partial", "interrupted", "failed"]
 ImportKind = Literal["import", "backup", "recheck"]
@@ -217,7 +215,7 @@ class AckIn(BaseModel):
                                              max_length=500)]
 
 
-# --- review: history and queue counts --------------------------------------------------------
+# review: history and queue counts
 
 class HistoryItem(BaseModel):
     id: int

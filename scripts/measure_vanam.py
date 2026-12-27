@@ -96,7 +96,6 @@ CCT_TAXON = {
 }
 
 
-# --------------------------------------------------------------------------- utilities
 
 def log(msg: str) -> None:
     print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
@@ -155,7 +154,6 @@ def save_json(path: Path, data) -> None:
     tmp.replace(path)
 
 
-# --------------------------------------------------------------------------- weights
 
 def get_weights(wdir: Path, skip_small: bool) -> dict:
     wdir.mkdir(parents=True, exist_ok=True)
@@ -187,7 +185,6 @@ def get_weights(wdir: Path, skip_small: bool) -> dict:
     return out
 
 
-# --------------------------------------------------------------------------- sample
 
 def build_sample(out: Path, n_seqs: int, labels_zip: str | None, image_base: str | None):
     """Pick whole sequences: half all-empty, half one animal species. Returns sequences."""
@@ -256,7 +253,6 @@ def build_sample(out: Path, n_seqs: int, labels_zip: str | None, image_base: str
     return sample
 
 
-# --------------------------------------------------------------------------- detector
 
 def load_mdv6(weights: Path, variant: str):
     """Same loader as vanam.models.stock._load_megadetector, with the variant selectable."""
@@ -388,7 +384,6 @@ def batch_speed(factory, paths: list[str], bs: int) -> tuple[float, float]:
     return t1, tb
 
 
-# --------------------------------------------------------------------------- classifier
 
 class Species:
     """Vanam StockClassifier.classify() for one crop, plus a batched path for timing."""
@@ -428,7 +423,6 @@ class Species:
         return [self._parse(e) for e in preds]
 
 
-# --------------------------------------------------------------------------- policies
 
 def species_ok(label: str | None, truth: str) -> bool:
     if not label or truth not in CCT_TAXON:
@@ -526,7 +520,6 @@ def classify_needed(species, seqs, det_caches, cls_cache, cls_file) -> list[floa
     return times
 
 
-# --------------------------------------------------------------------------- main
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
@@ -614,7 +607,7 @@ def main() -> int:
             cls_batch = cls_cache["__batch__"] = [t1, tb]
             save_json(cls_file, cls_cache)
 
-    # ------------------------------------------------------------------ policies
+    # policies
     R = []
 
     def add(r):

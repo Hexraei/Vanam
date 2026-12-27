@@ -77,7 +77,6 @@ LIMITS = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95]
 COVERAGES = [1.0, 0.9, 0.8, 0.7]
 
 
-# --------------------------------------------------------------------------- sample
 
 def build_animal_sample(out: Path, n: int, labels_zip: str | None, image_base: str | None,
                         caches: list[Path], seed: int) -> dict:
@@ -173,7 +172,6 @@ def build_animal_sample(out: Path, n: int, labels_zip: str | None, image_base: s
     return sample
 
 
-# --------------------------------------------------------------------------- models
 
 def detect_all(sample: dict, wdir: Path, device: str, out: Path) -> dict:
     cache_file = out / "detections.json"
@@ -308,7 +306,6 @@ def classify_all(crops: list[dict], model_dir: Path, device: str, out: Path) -> 
     return meta
 
 
-# --------------------------------------------------------------------------- statistics
 
 def boot_ci(flags, rng_seed: int = 0) -> tuple[float, float, float]:
     import numpy as np  # noqa: PLC0415
@@ -362,7 +359,6 @@ def location_folds(locations: list[str], k: int, seed: int) -> list[int]:
     return [fold_of[loc] for loc in locations]
 
 
-# --------------------------------------------------------------------------- analysis
 
 def analyse(bursts: list[dict], meta: dict, logits, feats, folds_k: int, seed: int) -> dict:
     import numpy as np  # noqa: PLC0415
@@ -619,7 +615,6 @@ def analyse(bursts: list[dict], meta: dict, logits, feats, folds_k: int, seed: i
             "folds": k, "A": part_a, "B": part_b, "C": part_c, "D": part_d}
 
 
-# --------------------------------------------------------------------------- report
 
 def pct(x) -> str:
     return "n/a" if x is None or (isinstance(x, float) and math.isnan(x)) else f"{100 * x:.1f}%"
@@ -697,7 +692,6 @@ def write_report(out: Path, res: dict, setup: dict) -> None:
     (out / "results.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-# --------------------------------------------------------------------------- self test
 
 def selftest(out: Path) -> int:
     """Synthetic data through the full analysis, to check the code runs (no weights)."""
@@ -734,7 +728,6 @@ def selftest(out: Path) -> int:
     return 0
 
 
-# --------------------------------------------------------------------------- main
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])

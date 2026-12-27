@@ -258,7 +258,7 @@ def build_all(out: Path, *, seed: int = 0, bulk: int = 0) -> dict[str, object]:
             "outside": str(outside)}
 
 
-# --- Windows helpers: used by run_card_checks.py, never run unless called -------------------
+# Windows helpers: used by run_card_checks.py, never run unless called
 
 @contextlib.contextmanager
 def deny_read(folder: Path) -> Iterator[None]:

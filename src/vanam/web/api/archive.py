@@ -91,7 +91,7 @@ def _refuse(status: int, code: str, message: str, **extra: object) -> JSONRespon
                         status_code=status)
 
 
-# --- policy values: never a silent default ---------------------------------------------------
+# policy values: never a silent default
 
 def _settings(web: WebApp) -> dict:
     """The two open policy values, or None. The keys are new on purpose: the project template
@@ -114,7 +114,6 @@ def policy(request: Request, user: sqlite3.Row = Depends(require_user)) -> dict:
     return {"state": "off", **_settings(web_of(request))}
 
 
-# --- possible empties ------------------------------------------------------------------------
 
 def _args(web: WebApp, role: str) -> list:
     """The active grouping run (-1 matches nothing), and whether to hide restricted events."""
@@ -210,7 +209,6 @@ def archive_events(body: ArchiveBody, request: Request,
     return {"archived": archived}
 
 
-# --- the archive -----------------------------------------------------------------------------
 
 def _archive_log(conn: sqlite3.Connection, event_ids: list[int]) -> dict[int, dict]:
     """How each event last got into the archive, from the append-only audit log."""
@@ -293,7 +291,6 @@ def restore(body: RestoreBody, request: Request,
     return {"restored": restored, "refused": refused}
 
 
-# --- random audit ----------------------------------------------------------------------------
 
 def exact_interval(hits: int, n: int, level: float = 0.95) -> tuple[float, float]:
     """The exact binomial (Clopper-Pearson) interval, by bisection on the binomial tail."""

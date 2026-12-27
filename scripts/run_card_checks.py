@@ -64,7 +64,6 @@ class Run:
         print(f"[{result}] {item}\n        {evidence}", flush=True)
 
 
-# --- the server and the API ---------------------------------------------------------------
 
 def free_port() -> int:
     with socket.socket() as s:
@@ -153,7 +152,6 @@ class Server:
         self.proc = None
 
 
-# --- helpers --------------------------------------------------------------------------------
 
 def hash_tree(root: Path) -> str:
     """One hash over every file name, size, time and content under root (links not followed)."""
@@ -232,7 +230,6 @@ def summarise(st: dict) -> str:
             f"{st.get('total')} states={st.get('counts_by_state')}")
 
 
-# --- the checklist --------------------------------------------------------------------------
 
 class Checks:
     def __init__(self, base: Path, bulk: int, run: Run) -> None:
@@ -563,7 +560,6 @@ class Checks:
                      ev + "; this does NOT prove how a real reader reports an eject")
 
 
-# --- small helpers --------------------------------------------------------------------------
 
 def _serial(root: str) -> str | None:
     from vanam.ingest.volume import volume_identity
@@ -601,7 +597,6 @@ def disk_full_simulation() -> tuple[str, str]:
     return ("PASS" if r.returncode == 0 else "FAIL"), tail
 
 
-# --- main -----------------------------------------------------------------------------------
 
 def render(run: Run, notes: list[str]) -> str:
     out = ["| Checklist item | Result | Evidence |", "|---|---|---|"]
