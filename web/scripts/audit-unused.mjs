@@ -1,7 +1,7 @@
 // Reports CSS classes, i18n keys and asset files in web/ that nothing references.
 // Run from web/: node scripts/audit-unused.mjs. "dynamic" lines need a manual look at the template literal.
 import { readFileSync, readdirSync, statSync } from 'node:fs'
-import { join, extname, basename } from 'node:path'
+import { join, basename } from 'node:path'
 
 const walk = (d) =>
   readdirSync(d).flatMap((n) => {
