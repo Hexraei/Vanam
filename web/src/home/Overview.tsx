@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { pawPrintOnLight } from '../assets/manifest'
 import { t, tCount } from '../i18n'
 import type { HomeOut } from './data'
@@ -42,6 +43,13 @@ export function Overview({ data }: { data: HomeOut }) {
       </dl>
       {available && unknown !== null && unknown > 0 && (
         <p className="note">{tCount('home.events_time_unknown', unknown, { n: formatNumber(unknown) })}</p>
+      )}
+      {available && totals.model_empty_events > 0 && (
+        <p className="note">
+          <Link to="/review?state=model_empty">
+            {t('home.model_empty_link', { n: formatNumber(totals.model_empty_events) })}
+          </Link>
+        </p>
       )}
       {available && species.length > 0 ? (
         <table className="species">

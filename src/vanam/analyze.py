@@ -35,6 +35,7 @@ from vanam.burst_gate import (
 )
 from vanam.config import Config
 from vanam.db.repo import audit, transaction
+from vanam.empty_frames import apply_rule as apply_empty_rule
 from vanam.ingest.lock import LockedError, ProjectLock
 from vanam.models.api import (
     CATEGORIES,
@@ -72,6 +73,7 @@ class AnalyzeResult:
     reuse_rule: str | None = None  # burst reuse gate rule when [analysis] reuse_gate = true
     classify_done: int = 0
     classify_errors: int = 0
+    empty_rule_photos: int = 0    # photos given an empty-frame verdict in this session (D-220)
     detections: dict[str, int] = field(default_factory=dict)   # whole run, by category
     videos_without_frames: int = 0
     errors: list[tuple[str, str, str]] = field(default_factory=list)  # (stage, file, error)
@@ -197,6 +199,9 @@ def _analyze_locked(project: Project, det: Detector, cls: Classifier, det_info: 
                            frames_todo=len(todo), videos_without_frames=videos_waiting,
                            detector=det_info, classifier=cls_info, reuse_rule=rule)
     if not todo and unfinished is None:
+        # Nothing to detect, but the empty-frame rule may have been turned on or changed since.
+        for rid in same:
+            result.empty_rule_photos += apply_empty_rule(project, rid, actor=actor)
         return result
 
     if unfinished is not None:
@@ -233,6 +238,7 @@ def _analyze_locked(project: Project, det: Detector, cls: Classifier, det_info: 
     t1 = time.perf_counter()
     _classify_pass(project, cls, run_id, cls_info, batch_size, result)
     _copy_classifications(project, run_id, batch_size, result)
+    result.empty_rule_photos += apply_empty_rule(project, run_id, actor=actor)
     t2 = time.perf_counter()
 
     with transaction(conn):

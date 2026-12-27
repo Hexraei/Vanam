@@ -180,6 +180,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/events/{event_id}/put-back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put Back Event
+         * @description 'There is an animal': an event the empty-frame rule marked empty returns to the queue.
+         *     Appends a decision (D-220); same visibility and CSRF rules as any decision.
+         */
+        post: operations["put_back_event_api_events__event_id__put_back_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/events/{event_id}/put-back/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo Put Back Event */
+        post: operations["undo_put_back_event_api_events__event_id__put_back_undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/events/{event_id}/second-review": {
         parameters: {
             query?: never;
@@ -1263,6 +1301,8 @@ export interface components {
         QueueCounts: {
             /** Decided */
             decided: number;
+            /** Model Empty */
+            model_empty: number;
             /** Needs Label */
             needs_label: number;
             /** Pending */
@@ -1418,6 +1458,11 @@ export interface components {
             events: number | null;
             /** Events Time Unknown */
             events_time_unknown: number | null;
+            /**
+             * Model Empty Events
+             * @default 0
+             */
+            model_empty_events: number;
             /** Species Labels */
             species_labels: number | null;
         };
@@ -1797,6 +1842,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HistoryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_back_event_api_events__event_id__put_back_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_put_back_event_api_events__event_id__put_back_undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StringConstraints
 
+from vanam.empty_frames import RestoreError, is_model_empty, put_back, undo_put_back
 from vanam.review import (
     ReviewError,
     _latest_action,
@@ -204,7 +205,7 @@ def queue_counts(request: Request, camera: str | None = None,
     web = web_of(request)
     role = user["role"]
     n = {state: queue_count(web.project, state=state, role=role, camera=camera)
-         for state in ("pending", "skipped", "needs_label", "decided")}
+         for state in ("pending", "skipped", "needs_label", "decided", "model_empty")}
     second = len(events_as_queue(web.project, awaiting_second_review(
         web.project, user_id=user["id"]), role=role, camera=camera))
     waiting = restricted_waiting(web.project, camera=camera) if may_view_restricted(role) else None
@@ -306,7 +307,16 @@ def event_detail(event_id: int, request: Request, mode: str = "review",
         "next_event_id": _after(pending, event_id, wrap=True), "mode": "review",
         "can_decide": can_decide, "visit_number": number, "visit_total": total,
         "frames_agree": _frames_agree(web, frames),
+        "model_empty": is_model_empty(web.conn, web.project.config, event_id),
+        "put_back": _put_back_standing(web, event_id),
     }
+
+
+def _put_back_standing(web: WebApp, event_id: int) -> bool:
+    """True while a ranger's 'there is an animal' on a rule-empty event stands."""
+    row = web.conn.execute("SELECT action FROM empty_decision WHERE event_id=? "
+                           "ORDER BY id DESC LIMIT 1", (event_id,)).fetchone()
+    return bool(row and row["action"] == "not_empty")
 
 
 @router.get("/events/{event_id}/history")
@@ -406,6 +416,33 @@ def decision(event_id: int, body: DecisionBody, request: Request, camera: str | 
 
 class UndoBody(BaseModel):
     action_id: int | None = None  # the decision being undone; refused if no longer standing
+
+
+@router.post("/events/{event_id}/put-back", response_model=None)
+def put_back_event(event_id: int, request: Request,
+                   user: sqlite3.Row = Depends(require_csrf)) -> dict | JSONResponse:  # noqa: B008
+    """'There is an animal': an event the empty-frame rule marked empty returns to the queue.
+    Appends a decision (D-220); same visibility and CSRF rules as any decision."""
+    web = web_of(request)
+    _visible_event(web, user, event_id, write=True)
+    try:
+        put_back(web.project, event_id, user_id=user["id"], actor=f"web:{user['name']}")
+    except RestoreError as exc:
+        return _error(409, str(exc))
+    return {"event_id": event_id}
+
+
+@router.post("/events/{event_id}/put-back/undo", response_model=None)
+def undo_put_back_event(event_id: int, request: Request,
+                        user: sqlite3.Row = Depends(require_csrf),  # noqa: B008
+                        ) -> dict | JSONResponse:
+    web = web_of(request)
+    _visible_event(web, user, event_id, write=True)
+    try:
+        undo_put_back(web.project, event_id, user_id=user["id"], actor=f"web:{user['name']}")
+    except RestoreError as exc:
+        return _error(409, str(exc))
+    return {"event_id": event_id}
 
 
 @router.post("/events/{event_id}/undo", response_model=None)

@@ -13,6 +13,7 @@ import sqlite3
 from dataclasses import dataclass
 
 from vanam.db.repo import audit, transaction
+from vanam.empty_frames import model_empty_sql
 from vanam.project import Project
 from vanam.timeutil import now_utc
 
@@ -50,7 +51,7 @@ def active_run_id(conn: sqlite3.Connection) -> int | None:
     return row[0] if row else None
 
 
-QUEUE_STATES = ("pending", "skipped", "needs_label", "decided")
+QUEUE_STATES = ("pending", "skipped", "needs_label", "decided", "model_empty")
 
 
 # One definition of "restricted", used per event and inside the batched queue queries:
@@ -90,7 +91,7 @@ def queue_events(proj: Project, *, state: str = "pending", role: str | None = No
     if state not in QUEUE_STATES:
         raise ReviewError(f"unknown queue state {state!r}")
     rows = proj.conn.execute(
-        f"""{_QUEUE_SELECT} {_queue_where(state)}
+        f"""{_QUEUE_SELECT} {_queue_where(state, proj)}
             ORDER BY {PRIORITY_ORDER}, e.start_utc IS NULL, e.start_utc, e.id""",
         _queue_args(proj, role, camera)).fetchall()
     return [_queue_item(r) for r in rows]
@@ -103,13 +104,19 @@ def queue_ids(proj: Project, *, state: str = "pending", role: str | None = None,
         raise ReviewError(f"unknown queue state {state!r}")
     return [r[0] for r in proj.conn.execute(
         f"""SELECT e.id FROM event e LEFT JOIN camera c ON c.id = e.camera_id
-            {_queue_where(state)}
+            {_queue_where(state, proj)}
             ORDER BY {PRIORITY_ORDER}, e.start_utc IS NULL, e.start_utc, e.id""",
         _queue_args(proj, role, camera))]
 
 
-def _queue_where(state: str) -> str:
-    return f"""WHERE e.grouping_run_id = ? AND {_STATE_SQL[state]}
+def _queue_where(state: str, proj: Project) -> str:
+    # D-220: "pending" is the default queue and leaves out what the empty-frame rule marked empty
+    # (a constant 0 when the rule is off); "model_empty" lists exactly those, still pending.
+    empty = model_empty_sql(proj.config)
+    extra = f"AND NOT {empty}" if state == "pending" else (
+        f"AND e.review_state = 'pending' AND {empty}" if state == "model_empty" else "")
+    cond = _STATE_SQL.get(state, "1")
+    return f"""WHERE e.grouping_run_id = ? AND {cond} {extra}
                  AND (? IS NULL OR c.code = ?) AND (? = 0 OR NOT {RESTRICTED_SQL})"""
 
 
@@ -126,7 +133,7 @@ def queue_count(proj: Project, *, state: str = "pending", role: str | None = Non
         raise ReviewError(f"unknown queue state {state!r}")
     row = proj.conn.execute(
         f"SELECT count(*) FROM event e LEFT JOIN camera c ON c.id = e.camera_id "
-        f"{_queue_where(state)}", _queue_args(proj, role, camera)).fetchone()
+        f"{_queue_where(state, proj)}", _queue_args(proj, role, camera)).fetchone()
     return int(row[0])
 
 
@@ -136,6 +143,7 @@ def restricted_waiting(proj: Project, *, camera: str | None = None) -> int:
     row = proj.conn.execute(
         f"SELECT count(*) FROM event e LEFT JOIN camera c ON c.id = e.camera_id "
         f"WHERE e.grouping_run_id = ? AND {_STATE_SQL['pending']} "
+        f"AND NOT {model_empty_sql(proj.config)} "
         f"AND (? IS NULL OR c.code = ?) AND {RESTRICTED_SQL}",
         (active_run_id(proj.conn) or -1, camera, camera)).fetchone()
     return int(row[0])

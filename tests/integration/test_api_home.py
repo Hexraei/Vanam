@@ -47,7 +47,8 @@ def test_empty_project(client):
     assert b["events_available"] is False
     assert b["totals"] == {"events": None, "events_time_unknown": None,
                            "species_labels": None,
-                           "cameras_with_photos": 0, "cameras_registered": 0}
+                           "cameras_with_photos": 0, "cameras_registered": 0,
+                           "model_empty_events": 0}
     assert b["species"] == [] and b["cameras"] == [] and b["latest_photos"] == []
     assert b["week"]["total_events"] is None
     assert len(b["week"]["days"]) == 7

@@ -154,7 +154,7 @@ def test_queue_counts_by_role(env):
     assert client.get("/api/queue/counts").status_code == 401
     login(client, "rani")
     c = client.get("/api/queue/counts").json()
-    assert c == {"pending": 2, "skipped": 0, "needs_label": 1, "decided": 1,
+    assert c == {"pending": 2, "skipped": 0, "needs_label": 1, "decided": 1, "model_empty": 0,
                  "second_review": 0, "restricted_waiting": None}
     login(client, "ofra")
     c = client.get("/api/queue/counts").json()

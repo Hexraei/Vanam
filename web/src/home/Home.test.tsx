@@ -38,7 +38,8 @@ const cam = (over: Partial<Camera> & Pick<Camera, 'id' | 'code'>): Camera => ({
 const FULL: HomeOut = {
   day: '2026-12-20',
   events_available: true,
-  totals: { events: 186, events_time_unknown: 3, species_labels: 4, cameras_with_photos: 12, cameras_registered: 14 },
+  totals: { events: 186, events_time_unknown: 3, species_labels: 4, cameras_with_photos: 12, cameras_registered: 14,
+    model_empty_events: 0 },
   species: [
     { label: 'Spotted deer', scientific_name: 'Axis axis', last_location: 'East trail',
       last_seen_local: '2026-12-20T18:36:00+05:30', time_quality: 'exif', events: 84 },
@@ -64,7 +65,7 @@ const FULL: HomeOut = {
 }
 const EMPTY: HomeOut = {
   day: null, events_available: true,
-  totals: { events: 0, events_time_unknown: 0, species_labels: 0, cameras_with_photos: 0, cameras_registered: 0 },
+  totals: { events: 0, events_time_unknown: 0, species_labels: 0, cameras_with_photos: 0, cameras_registered: 0, model_empty_events: 0 },
   species: [], week: weekOut('2026-12-14', '2026-W51', [0, 0, 0, 0, 0, 0, 0]),
   cameras: [], latest_photos: [],
 }

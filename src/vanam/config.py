@@ -99,6 +99,16 @@ classify_input = "frame"
 # Detections below this score are not sent to the classifier. Development placeholder, not
 # validated: set from Phase 0 calibration data.
 classify_min_conf = 0.1
+# Empty-frame rule (D-190, D-220): "off" (default) or "on". On, a photo whose animal boxes are all
+# weak (below empty_alarm_conf), or whose best box is below empty_blank_max_conf while the whole-
+# frame classifier says blank at empty_blank_score or more, is marked "model says empty": it
+# leaves the default review queue and the animal-event counts, and stays one click away under
+# "Model says empty". Photos with a person or vehicle are never marked. Needs classify_input =
+# "frame" and real (non-mock) models. Chosen on a public proxy set, not validated on your cameras.
+empty_rule = "off"
+# empty_alarm_conf = 0.4
+# empty_blank_score = 0.9
+# empty_blank_max_conf = 0.7
 # Stock model weights (needed only when detector/classifier = "stock"). Project-relative.
 # Download once, offline from then on; see docs/RUNBOOK.md. No default: absent means the
 # stock adapter is unavailable, never a silent swap to another model.
@@ -196,6 +206,10 @@ class Config:
     import_roots: tuple[Path, ...] = ()
     backup_roots: tuple[Path, ...] = ()
     classify_input: str = "crop"
+    empty_rule: str = "off"
+    empty_alarm_conf: float = 0.4
+    empty_blank_score: float = 0.9
+    empty_blank_max_conf: float = 0.7
 
     def kind_for(self, path: str | Path) -> str | None:
         """'image', 'video', or None for unsupported file types."""
@@ -321,6 +335,19 @@ def load_config(root: str | Path) -> Config:
     classify_input = model.get("classify_input", "crop")
     if classify_input not in ("frame", "crop"):
         raise ConfigError('model.classify_input must be "frame" or "crop"')
+    empty_rule = model.get("empty_rule", "off")
+    if empty_rule not in ("off", "on"):
+        raise ConfigError('model.empty_rule must be "off" or "on"')
+    empty_vals: dict[str, float] = {}
+    for key, default in (("empty_alarm_conf", 0.4), ("empty_blank_score", 0.9),
+                         ("empty_blank_max_conf", 0.7)):
+        val = model.get(key, default)
+        if isinstance(val, bool) or not isinstance(val, int | float) or not 0.0 <= val <= 1.0:
+            raise ConfigError(f"model.{key} must be a number between 0 and 1")
+        empty_vals[key] = float(val)
+    if empty_rule == "on" and classify_input != "frame":
+        raise ConfigError('model.empty_rule = "on" needs model.classify_input = "frame" '
+                          "(the rule reads the whole-frame classifier answer)")
     admin1 = model.get("admin1")
     if admin1 is not None and (not isinstance(admin1, str) or len(admin1) != 2):
         raise ConfigError(
@@ -418,6 +445,10 @@ def load_config(root: str | Path) -> Config:
         stock_classifier_dir=model.get("stock_classifier_dir"),
         device=device,
         classify_input=classify_input,
+        empty_rule=str(empty_rule),
+        empty_alarm_conf=empty_vals["empty_alarm_conf"],
+        empty_blank_score=empty_vals["empty_blank_score"],
+        empty_blank_max_conf=empty_vals["empty_blank_max_conf"],
         max_crops_per_frame=max_crops,
         max_crops_per_burst=burst_cap,
         crop_burst_window_seconds=None if burst_win is None else float(burst_win),

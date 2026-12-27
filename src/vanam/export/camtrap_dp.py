@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from vanam.batches import EVENT_REPORTABLE_SQL, REPORTABLE_SQL, report_notes
+from vanam.empty_frames import model_empty_sql
 from vanam.export.csvsafe import safe_cell
 from vanam.export.report import ExportError, _check_not_mock, _latest_grouping_run
 from vanam.project import Project
@@ -146,6 +147,10 @@ def export_camtrap_dp(project: Project, out_dir: Path) -> CamtrapResult:
             "classificationProbability": score,
         })
 
+    # D-220: an event the empty-frame rule marked empty gets no machine species observation.
+    model_empty = {r[0] for r in conn.execute(
+        f"SELECT e.id FROM event e WHERE e.grouping_run_id=? AND "
+        f"{model_empty_sql(project.config)}", (run["id"],))}
     for e in events:
         if not e["start_utc"]:
             checklist.append(f"event {e['id']}: event times unknown - eventStart/End "
@@ -170,6 +175,10 @@ def export_camtrap_dp(project: Project, out_dir: Path) -> CamtrapResult:
             for r in rows:
                 if r["label"]:
                     add_obs(e, r["label"], "human", reviewer["name"], None, actions["at"])
+        if actions is None and e["id"] in model_empty:
+            checklist.append(f"event {e['id']}: marked empty by the model's empty-frame rule; "
+                             "no machine species observation exported")
+            continue
         sugg = conn.execute(
             "SELECT s.id, s.label, s.fused_score, mr.detector_json FROM event_suggestion s "
             "JOIN model_run mr ON mr.id=s.model_run_id WHERE s.event_id=? "
