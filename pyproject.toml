@@ -54,7 +54,8 @@ artifacts = ["src/vanam/web/static/**"]
 [tool.hatch.build.targets.sdist]
 artifacts = ["src/vanam/web/static/**"]
 exclude = ["node_modules", "/frontend", "/demo-data", "/web/test-results", "/web/playwright-report",
-           "/web/e2e/screenshots", "/.claude", "/.superpowers"]
+           "/web/e2e/screenshots", "/.claude", "/.superpowers",
+           "/web/public-demo", "/web/src/hostdemo", "/docs/images", "/web/e2e-tools"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
