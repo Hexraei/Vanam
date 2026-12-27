@@ -72,6 +72,12 @@ def _reports_root(project: Project) -> Path:
     return root
 
 
+def _shown_label(label: str) -> str:
+    """A stock SpeciesNet taxonomy string reads as its common name; the CSV keeps the raw text."""
+    parts = label.split(";")
+    return (parts[6].strip() or label) if len(parts) == 7 else label
+
+
 def _range_summary(folder: Path) -> dict[str, Any]:
     """The report's own CSV, read back: counts up to the first empty line, then the rest."""
     with (folder / "range_report.csv").open(encoding="utf-8", newline="") as f:
@@ -79,7 +85,7 @@ def _range_summary(folder: Path) -> dict[str, Any]:
     end = lines.index([])
     rest = {line[0]: line for line in lines[end:] if len(line) == 5}
     return {
-        "rows": [{"camera": cam, "section": section, "label": label, "source": source,
+        "rows": [{"camera": cam, "section": section, "label": _shown_label(label), "source": source,
                   "count": int(n)} for cam, section, label, source, n in lines[1:end]],
         "archived": int(rest["detection events archived automatically"][4]),
         "restored": int(rest["restores from archive"][4]),

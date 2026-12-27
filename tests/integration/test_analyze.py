@@ -225,7 +225,9 @@ def test_missing_classify_min_conf_is_refused(ingested):
         analyze(ingested, actor="t")
 
 
-def test_stock_models_refuse_clearly_without_weights(ingested):
+def test_stock_models_refuse_clearly_without_weights(ingested, monkeypatch):
+    monkeypatch.delenv("VANAM_STOCK_DETECTOR_WEIGHTS", raising=False)
+    monkeypatch.delenv("VANAM_STOCK_CLASSIFIER_DIR", raising=False)
     toml = ingested.root / "vanam.toml"
     toml.write_text(toml.read_text(encoding="utf-8").replace('detector = "mock"',
                                                              'detector = "stock"'),

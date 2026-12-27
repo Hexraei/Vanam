@@ -307,6 +307,24 @@ uv run python -I scripts/burst_gate_eval.py --compare-runs --project PROJ --run-
 ```
 Both modes only read. Run data you did not create with `python -I`.
 
+## Use the real models (commands that were run on Windows)
+
+New projects stay on the mock models. To try the stock models on a project:
+
+```
+uv sync --python 3.11 --extra stock
+# weights go OUTSIDE the repo, e.g. D:\vanam-weights (the Zenodo file is 1.2 GB; check sha256)
+curl -L -o D:/vanam-weights/MDV6-apa-rtdetr-e.pth "https://zenodo.org/records/15398270/files/MDV6-apa-rtdetr-e.pth?download=1"
+KAGGLEHUB_CACHE=D:/vanam-weights/kagglehub uv run --python 3.11 python -c "import kagglehub; print(kagglehub.model_download('google/speciesnet/pyTorch/v4.0.3b/1'))"
+# demo project from the public photos, then serve it
+uv run --python 3.11 python scripts/build_stock_demo_project.py D:/vanam-stock-demo \
+    D:/vanam-weights/MDV6-apa-rtdetr-e.pth <speciesnet folder>
+uv run --python 3.11 vanam -p D:/vanam-stock-demo/project serve --port 8094
+```
+
+The Kaggle download needed no login here. Expect about 11 s per photo on a laptop CPU. Results
+of that run: `docs/STOCK_MODEL_RUN.md`.
+
 ## Stock models (M7)
 
 Install the pinned extras and download the weights ONCE (online step); everything after is

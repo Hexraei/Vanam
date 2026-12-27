@@ -57,7 +57,9 @@ def test_mock_components_say_they_are_fake():
         assert info.use_restriction and "fake" in info.use_restriction
 
 
-def test_registry_flags_mock_and_explains_unavailable_adapters():
+def test_registry_flags_mock_and_explains_unavailable_adapters(monkeypatch):
+    monkeypatch.delenv("VANAM_STOCK_DETECTOR_WEIGHTS", raising=False)
+    monkeypatch.delenv("VANAM_STOCK_CLASSIFIER_DIR", raising=False)
     assert is_mock(load_detector("mock")) and is_mock(load_classifier("mock"))
     with pytest.raises(ModelUnavailable, match="weights"):
         load_detector("stock")

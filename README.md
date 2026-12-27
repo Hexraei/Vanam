@@ -111,6 +111,11 @@ Run `uv run --python 3.11 vanam --help` for the full command list (`analyze`, `g
 `batches`, `offset`, `archive`, `export` and more). Real models are optional and need separately
 downloaded weights; see [docs/RUNBOOK.md](docs/RUNBOOK.md).
 
+## Use the real models
+
+New projects use mock models. To run MegaDetector and SpeciesNet instead, follow "Use the real
+models" in `docs/RUNBOOK.md`; a one-run report is in `docs/STOCK_MODEL_RUN.md`.
+
 ## Configuration
 
 Settings live in `<project>/vanam.toml`. Values that must be agreed with the division have no

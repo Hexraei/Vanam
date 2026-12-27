@@ -351,3 +351,12 @@ def test_a_failure_half_way_leaves_nothing(client, reportenv, monkeypatch):
     assert tree(reportenv) == []
     assert reportenv.conn.execute(
         "SELECT count(*) FROM audit_log WHERE action='report_generated'").fetchone()[0] == 0
+
+
+def test_stock_taxonomy_labels_show_their_common_name():
+    from vanam.web.api.reports import _shown_label
+
+    tiger = "e1c6c5b2-b808-4d50-bf01-90aa46f964c2;mammalia;carnivora;felidae;panthera;tigris;tiger"
+    assert _shown_label(tiger) == "tiger"
+    assert _shown_label("f1856211-cfb7-4a5b-9158-c0f72fd09ee6;;;;;;blank") == "blank"
+    assert _shown_label("deer") == "deer"
