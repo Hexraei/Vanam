@@ -90,7 +90,8 @@ def build(project, *, rule: str = "on"):
     _configure(project.root, None)
     text = toml.read_text(encoding="utf-8").replace(
         "event_gap_seconds = 30", "event_gap_seconds = 1")
-    toml.write_text(text.replace('empty_rule = "off"', f'empty_rule = "{rule}"'),
+    toml.write_text(text.replace('empty_rule = "off"', f'empty_rule = "{rule}"')
+                    .replace('classify_input = "crop"', 'classify_input = "frame"'),
                     encoding="utf-8")
     project.config = load_config(project.root)
     add_user(project, "rani", "ranger", "rani-password-1")
