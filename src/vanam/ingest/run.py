@@ -171,7 +171,8 @@ def _ingest_locked(project: Project, source: Path, camera_id: int | None, label:
         if resumed:
             _requeue_broken(project, batch_id)
         todo = conn.execute(
-            f"SELECT id, source_relpath FROM ingest_file WHERE batch_id=? AND state NOT IN "
+            f"SELECT id, source_relpath, src_size, src_mtime_ns FROM ingest_file "
+            f"WHERE batch_id=? AND state NOT IN "
             f"({','.join('?' * len(DONE_STATES))}) ORDER BY source_relpath",
             (batch_id, *DONE_STATES)).fetchall()
         total = len(entries)
@@ -193,7 +194,7 @@ def _ingest_locked(project: Project, source: Path, camera_id: int | None, label:
                 continue
             try:
                 _process_file(project, source, batch_id, camera_id, row["id"], entry, actor,
-                              result)
+                              result, (row["src_size"], row["src_mtime_ns"]))
             except Exception as e:      # one bad file never stops the card (D-071)
                 log.warning("a file could not be imported", exc_info=True)
                 _set_state(conn, row["id"], "copy_failed",
@@ -253,7 +254,8 @@ def _set_state(conn: sqlite3.Connection, file_id: int, state: str, *, error: str
 
 
 def _process_file(project: Project, source: Path, batch_id: int, camera_id: int | None,
-                  file_id: int, entry: Entry, actor: str, result: IngestResult) -> None:
+                  file_id: int, entry: Entry, actor: str, result: IngestResult,
+                  recorded: tuple[int | None, int | None]) -> None:
     conn = project.conn
     if entry.is_link:
         _set_state(conn, file_id, "skipped_type", error=LINK_NOT_FOLLOWED)
@@ -273,8 +275,11 @@ def _process_file(project: Project, source: Path, batch_id: int, camera_id: int 
             return
         try:
             st = entry.path.stat()
-            conn.execute("UPDATE ingest_file SET src_size=?, src_mtime_ns=? WHERE id=?",
-                         (st.st_size, int64(st.st_mtime_ns), file_id))
+            now_stat = (st.st_size, int64(st.st_mtime_ns))
+            if now_stat != recorded:        # only a changed file costs a commit here
+                conn.execute("UPDATE ingest_file SET src_size=?, src_mtime_ns=? WHERE id=?",
+                             (*now_stat, file_id))
+                recorded = now_stat
             sha = sha256_file(entry.path)
         except OSError as e:
             _set_state(conn, file_id, "source_unreadable",
